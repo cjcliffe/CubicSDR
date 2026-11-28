@@ -24,7 +24,7 @@
 #include "GainCanvas.h"
 #include "FFTVisualDataThread.h"
 #include "SDRDeviceInfo.h"
-#include "ModemProperties.h"
+#include "ModemPropsCanvas.h"
 #include "FrequencyDialog.h"
 #include "BookmarkView.h"
 #include "AboutDialog.h"
@@ -209,7 +209,7 @@ private:
 	SDRDeviceInfo *devInfo = nullptr;
 	std::atomic_bool deviceChanged;
 
-	ModemProperties *modemProps;
+	ModemPropsCanvas *modemProps;
 	std::atomic_bool modemPropertiesUpdated;
 
 	std::vector<std::string> antennaNames;
@@ -282,7 +282,7 @@ private:
 	MeterCanvas *makeWaterfallSpeedMeter(wxWindow *parent);
     ScopeCanvas *makeScopeCanvas(wxPanel *parent);
     ModeSelectorCanvas *makeModemAdvSelectorPanel(wxPanel *parent);
-    ModemProperties *makeModemProperties(wxPanel *parent);
+    ModemPropsCanvas *makeModemProperties(wxPanel *parent);
 
     void initConfigurationSettings();
     void restoreSplitterPositions();

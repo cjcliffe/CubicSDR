@@ -11,6 +11,7 @@
 #include <cfloat>
 #include <chrono>
 #include <cstdint>
+#include <cstring>
 
 #if defined(__linux__)
 #include <gdk/gdk.h>
@@ -128,6 +129,26 @@ float BgfxCanvas::mouseX() const {
 
 float BgfxCanvas::mouseY() const {
     return lastMouseY;
+}
+
+void BgfxCanvas::queueKey(EditKey key) {
+    if (pending.numKeys < 8) {
+        pending.keys[pending.numKeys++] = key;
+    }
+}
+
+void BgfxCanvas::queueText(const char *utf8) {
+    if (utf8 == nullptr) {
+        return;
+    }
+    size_t used = std::strlen(pending.text);
+    size_t avail = sizeof(pending.text) - used - 1;
+    size_t n = std::strlen(utf8);
+    if (n > avail) {
+        n = avail;
+    }
+    std::memcpy(pending.text + used, utf8, n);
+    pending.text[used + n] = '\0';
 }
 
 void BgfxCanvas::onEnterView() {

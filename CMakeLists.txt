@@ -371,7 +371,7 @@ SET (cubicsdr_sources
     src/FrequencyDialog.cpp
     src/DemodLabelDialog.cpp
     src/IOThread.cpp
-    src/ModemProperties.cpp
+    src/visual/ModemPropsCanvas.cpp
     src/BookmarkMgr.cpp
     src/SessionMgr.cpp
     src/sdr/SDRDeviceInfo.cpp
@@ -481,7 +481,7 @@ SET (cubicsdr_headers
     src/FrequencyDialog.h
     src/DemodLabelDialog.h
     src/IOThread.h
-    src/ModemProperties.h
+    src/visual/ModemPropsCanvas.h
     src/BookmarkMgr.h
     src/SessionMgr.h
     src/sdr/SDRDeviceInfo.h

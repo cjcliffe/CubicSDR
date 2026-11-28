@@ -533,8 +533,8 @@ void AppFrame::initConfigurationSettings() {
 #endif
 }
 
-ModemProperties *AppFrame::makeModemProperties(wxPanel *parent) {
-    auto *pProperties = new ModemProperties(parent, wxID_ANY);
+ModemPropsCanvas *AppFrame::makeModemProperties(wxPanel *parent) {
+    auto *pProperties = new ModemPropsCanvas(parent);
     pProperties->SetMinSize(wxSize(APPFRAME_MODEMPROPS_MAXSIZE, -1));
     pProperties->SetMaxSize(wxSize(APPFRAME_MODEMPROPS_MAXSIZE, -1));
 
@@ -3377,6 +3377,42 @@ void AppFrame::gkNudge(const DemodulatorInstancePtr& demod, int snap) {
     }
 }
 
+static bool modemPropKey(int code, EditKey &key) {
+    switch (code) {
+    case WXK_LEFT:
+        key = EditKey::Left;
+        return true;
+    case WXK_RIGHT:
+        key = EditKey::Right;
+        return true;
+    case WXK_HOME:
+        key = EditKey::Home;
+        return true;
+    case WXK_END:
+        key = EditKey::End;
+        return true;
+    case WXK_BACK:
+        key = EditKey::Backspace;
+        return true;
+    case WXK_DELETE:
+        key = EditKey::Delete;
+        return true;
+    case WXK_RETURN:
+    case WXK_NUMPAD_ENTER:
+        key = EditKey::Enter;
+        return true;
+    case WXK_ESCAPE:
+        key = EditKey::Escape;
+        return true;
+    case WXK_TAB:
+        key = EditKey::Tab;
+        return true;
+    default:
+        break;
+    }
+    return false;
+}
+
 int AppFrame::OnGlobalKeyDown(wxKeyEvent &event) {
     if (!this->IsActive()) {
         return -1;
@@ -3389,13 +3425,32 @@ int AppFrame::OnGlobalKeyDown(wxKeyEvent &event) {
 #endif
     
     if (modemProps && (modemProps->HasFocus() || modemProps->isMouseInView())) {
+        int keyCode = event.GetKeyCode();
+        if (event.ControlDown() && !event.AltDown()) {
+            if (keyCode == 'C' || keyCode == 'c' || keyCode == 3) {
+                modemProps->editCopy();
+            } else if (keyCode == 'X' || keyCode == 'x' || keyCode == 24) {
+                modemProps->editCut();
+            } else if (keyCode == 'V' || keyCode == 'v' || keyCode == 22) {
+                modemProps->editPaste();
+            } else if (keyCode == 'A' || keyCode == 'a' || keyCode == 1) {
+                modemProps->editSelectAll();
+            }
+            modemProps->Refresh();
+            return 1;
+        }
+        EditKey editKey;
+        if (modemPropKey(keyCode, editKey)) {
+            modemProps->queueKey(editKey);
+            modemProps->Refresh();
+        }
         return -1;
     }
-    
+
     if (bookmarkView && bookmarkView->isMouseInView()) {
         return -1;
     }
-    
+
     // Ctrl+B shares the bookmark menu toggle path, Ctrl+D the device
     // selector path. Only B and D are claimed here; every other Ctrl
     // combination keeps its previous behavior below.
@@ -3525,7 +3580,7 @@ int AppFrame::OnGlobalKeyUp(wxKeyEvent &event) {
 #endif
     
     if (modemProps && (modemProps->HasFocus() || modemProps->isMouseInView())) {
-        return -1;
+        return 1;
     }
 
     if (bookmarkView && bookmarkView->isMouseInView()) {
@@ -3714,7 +3769,15 @@ int AppFrame::OnGlobalChar(wxKeyEvent &event) {
 #endif
 
     if (modemProps && (modemProps->HasFocus() || modemProps->isMouseInView())) {
-        return -1;
+        if (!event.ControlDown() && !event.AltDown()) {
+            int uni = event.GetUnicodeKey();
+            if (uni >= 32 && uni != WXK_NONE) {
+                wxString ch((wxChar)uni, 1);
+                modemProps->queueText(ch.ToUTF8().data());
+            }
+        }
+        modemProps->Refresh();
+        return 1;
     }
 
     if (bookmarkView && bookmarkView->isMouseInView()) {

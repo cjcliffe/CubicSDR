@@ -7,6 +7,8 @@
 
 #include <bgfx/bgfx.h>
 
+enum class EditKey { Left, Right, Home, End, Backspace, Delete, Enter, Escape, Tab };
+
 struct BgfxEdges {
     bool leftPressed = false;
     int leftClicks = 0;
@@ -18,6 +20,9 @@ struct BgfxEdges {
     int wheelRotV = 0;
     int wheelRotH = 0;
     bool mouseLeft = false;
+    EditKey keys[8] = {};
+    int numKeys = 0;
+    char text[48] = {0};
 };
 
 class BgfxCanvas : public wxWindow {
@@ -32,6 +37,8 @@ public:
     bool isMouseInView() const;
     bool isShiftDown() const;
     bool isAltDown() const;
+    void queueKey(EditKey key);
+    void queueText(const char *utf8);
 
 protected:
     virtual void drawView(const BgfxEdges &edges, float mx, float my) = 0;

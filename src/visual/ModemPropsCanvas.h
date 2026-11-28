@@ -1,0 +1,50 @@
+// Copyright (c) Charles J. Cliffe
+// SPDX-License-Identifier: GPL-2.0+
+
+#pragma once
+
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "ui/imgui/BgfxCanvas.h"
+#include "DemodulatorInstance.h"
+#include "ModemProps.h"
+#include "Modem.h"
+
+class ModemPropsCanvas : public BgfxCanvas {
+public:
+    explicit ModemPropsCanvas(wxWindow *parent);
+    ~ModemPropsCanvas() override;
+
+    void initProperties(ModemArgInfoList newArgs, const DemodulatorInstancePtr &demodInstance);
+    void setCollapsed(bool state);
+    bool isCollapsed() const;
+    void fitColumns();
+    void updateTheme();
+    void editCopy();
+    void editCut();
+    void editPaste();
+    void editSelectAll();
+
+private:
+    void drawView(const BgfxEdges &edges, float mx, float my) override;
+    void applyWrite(const std::string &key, const std::string &value);
+
+    std::string title = "Modem Settings";
+    std::vector<ModemProps::GridRow> rows;
+    DemodulatorInstancePtr demodContext;
+    bool collapsed = false;
+    float scrollY = 0.0f;
+    float labelFrac = 0.45f;
+    int editRow = -1;
+    ModemProps::EditState edit;
+    int dropRow = -1;
+    float dropScroll = 0.0f;
+    bool dragScroll = false;
+    float dragGrabY = 0.0f;
+    int tipRow = -2;
+
+    bool audioEnumerated = false;
+    std::vector<std::pair<std::string, std::string>> audioOutputs;
+};
