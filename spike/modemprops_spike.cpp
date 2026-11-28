@@ -271,8 +271,14 @@ void updateGrid(
 
     bool onScrollBar = contentH > h && mx >= w - kScrollW;
     if (edges.leftPressed && inPanel && !onScrollBar) {
+        if (s.collapsed) {
+            s.collapsed = false;
+            s.status = "expanded";
+            return;
+        }
         if (hitHeader(my, 0.0f, kHeaderH, s.scrollY)) {
             commitEdit(s);
+            s.dropRow = -1;
             s.collapsed = !s.collapsed;
             s.status = s.collapsed ? "collapsed" : "expanded";
             return;
@@ -420,18 +426,22 @@ void drawGrid(AppState &s, ImDrawList *dl, float ox, float oy, float w, float h,
     float splitX = ox + w * kSplitFrac;
     float fontPx = 15.0f;
 
-    dl->AddRectFilled(ImVec2(ox, oy - s.scrollY), ImVec2(ox + w, oy - s.scrollY + kHeaderH), headerCol);
-    float triCx = ox + 12.0f;
-    float triCy = oy - s.scrollY + kHeaderH * 0.5f;
     if (s.collapsed) {
+        dl->AddRectFilled(ImVec2(ox, oy), ImVec2(ox + w, oy + h), headerCol);
+        float triCx = ox + 11.0f;
+        float triCy = oy + 12.0f;
         dl->AddTriangleFilled(ImVec2(triCx - 4.0f, triCy - 5.0f), ImVec2(triCx - 4.0f, triCy + 5.0f),
             ImVec2(triCx + 4.0f, triCy), darkCol);
+        drawVerticalText(dl, s.title.c_str(), ox + 7.0f, oy + 24.0f, fontPx, darkCol);
     } else {
+        dl->AddRectFilled(ImVec2(ox, oy - s.scrollY), ImVec2(ox + w, oy - s.scrollY + kHeaderH), headerCol);
+        float triCx = ox + 12.0f;
+        float triCy = oy - s.scrollY + kHeaderH * 0.5f;
         dl->AddTriangleFilled(ImVec2(triCx - 5.0f, triCy - 3.0f), ImVec2(triCx + 5.0f, triCy - 3.0f),
             ImVec2(triCx, triCy + 4.0f), darkCol);
+        drawTrackedText(dl, s.title.c_str(), ox + 24.0f, oy - s.scrollY + kHeaderH * 0.5f, fontPx, darkCol,
+            TextAlign::Left);
     }
-    drawTrackedText(dl, s.title.c_str(), ox + 24.0f, oy - s.scrollY + kHeaderH * 0.5f, fontPx, darkCol,
-        TextAlign::Left);
 
     int hover = -1;
     if (inPanel) {
@@ -577,6 +587,7 @@ void drawControl(AppState &s) {
     ImGui::SameLine();
     if (ImGui::Button("Collapse")) {
         commitEdit(s);
+        s.dropRow = -1;
         s.collapsed = !s.collapsed;
     }
     ImGui::Text("status: %s", s.status.c_str());
@@ -777,6 +788,9 @@ int main(int argc, char **argv) {
         timeS += dt;
 
         float gridW = ww < 520 ? (float)ww : 440.0f;
+        if (s.collapsed) {
+            gridW = 48.0f;
+        }
         bool inGrid = mouseIn && mx < gridW;
         updateGrid(s, edges, mx, my, left, inGrid, gridW, (float)wh);
 

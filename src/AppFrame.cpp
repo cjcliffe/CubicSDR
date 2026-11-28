@@ -113,8 +113,6 @@ static int latencyLabelRate() {
     return 48000;
 }
 
-#define APPFRAME_MODEMPROPS_MINSIZE 20
-#define APPFRAME_MODEMPROPS_MAXSIZE 240
 
 AppFrame::AppFrame() :
         wxFrame(nullptr, wxID_ANY, CUBICSDR_TITLE), lastHandledDemod(nullptr) {
@@ -535,8 +533,8 @@ void AppFrame::initConfigurationSettings() {
 
 ModemPropsCanvas *AppFrame::makeModemProperties(wxPanel *parent) {
     auto *pProperties = new ModemPropsCanvas(parent);
-    pProperties->SetMinSize(wxSize(APPFRAME_MODEMPROPS_MAXSIZE, -1));
-    pProperties->SetMaxSize(wxSize(APPFRAME_MODEMPROPS_MAXSIZE, -1));
+    pProperties->SetMinSize(wxSize(pProperties->expandedWidth(), -1));
+    pProperties->SetMaxSize(wxSize(pProperties->expandedWidth(), -1));
 
     ModemArgInfoList dummyInfo;
     pProperties->initProperties(dummyInfo, nullptr);
@@ -2705,14 +2703,16 @@ void AppFrame::handleModemProperties() {
         demodTray->Layout();
     }
 
-    if (modemProps->IsShown() && modemProps->isCollapsed() && modemProps->GetMinWidth() > 22) {
-        modemProps->SetMinSize(wxSize(APPFRAME_MODEMPROPS_MINSIZE, -1));
-        modemProps->SetMaxSize(wxSize(APPFRAME_MODEMPROPS_MINSIZE, -1));
+    if (modemProps->IsShown() && modemProps->isCollapsed()
+        && modemProps->GetMinWidth() != modemProps->collapsedWidth()) {
+        modemProps->SetMinSize(wxSize(modemProps->collapsedWidth(), -1));
+        modemProps->SetMaxSize(wxSize(modemProps->collapsedWidth(), -1));
         demodTray->Layout();
         modemProps->fitColumns();
-    } else if (modemProps->IsShown() && !modemProps->isCollapsed() && modemProps->GetMinWidth() < 200) {
-        modemProps->SetMinSize(wxSize(APPFRAME_MODEMPROPS_MAXSIZE, -1));
-        modemProps->SetMaxSize(wxSize(APPFRAME_MODEMPROPS_MAXSIZE, -1));
+    } else if (modemProps->IsShown() && !modemProps->isCollapsed()
+        && modemProps->GetMinWidth() != modemProps->expandedWidth()) {
+        modemProps->SetMinSize(wxSize(modemProps->expandedWidth(), -1));
+        modemProps->SetMaxSize(wxSize(modemProps->expandedWidth(), -1));
         demodTray->Layout();
         modemProps->fitColumns();
     }

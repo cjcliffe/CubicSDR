@@ -130,6 +130,8 @@ void ModemPropsCanvas::initProperties(ModemArgInfoList newArgs, const Demodulato
 
 void ModemPropsCanvas::setCollapsed(bool state) {
     collapsed = state;
+    editRow = -1;
+    dropRow = -1;
     Refresh();
 }
 
@@ -160,6 +162,19 @@ void ModemPropsCanvas::fitColumns() {
 
 void ModemPropsCanvas::updateTheme() {
     Refresh();
+}
+
+int ModemPropsCanvas::collapsedWidth() const {
+    double fs = FontScale::getScaleFactor();
+    return (int)(28.0 * fs + 0.5);
+}
+
+int ModemPropsCanvas::expandedWidth() const {
+    int steps = (int)FontScale::getScale() - (int)FontScale::Scale::SCALE_NORMAL;
+    if (steps < 0) {
+        steps = 0;
+    }
+    return 320 + 80 * steps;
 }
 
 void ModemPropsCanvas::editCopy() {
@@ -348,8 +363,11 @@ void ModemPropsCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
             }
         }
     } else if (edges.leftPressed && inPanel && !(contentH > h && lx >= w - kScrollW)) {
-        if (hitHeader(ly, 0.0f, headerH, scrollY)) {
+        if (collapsed) {
+            collapsed = false;
+        } else if (hitHeader(ly, 0.0f, headerH, scrollY)) {
             commitEdit();
+            dropRow = -1;
             collapsed = !collapsed;
         } else {
             int row = hitRow(ly, 0.0f, headerH, rowH, n, scrollY, collapsed);
@@ -475,18 +493,22 @@ void ModemPropsCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
 
     dl->AddRectFilled(ImVec2(ox, oy), ImVec2(ox + w, oy + h), bgCol);
     dl->PushClipRect(ImVec2(ox, oy), ImVec2(ox + w, oy + h), true);
-    dl->AddRectFilled(ImVec2(ox, oy - scrollY), ImVec2(ox + w, oy - scrollY + headerH), headerCol);
-    float triCx = ox + 12.0f * fs;
-    float triCy = oy - scrollY + headerH * 0.5f;
     if (collapsed) {
+        dl->AddRectFilled(ImVec2(ox, oy), ImVec2(ox + w, oy + h), headerCol);
+        float triCx = ox + 11.0f * fs;
+        float triCy = oy + 12.0f * fs;
         dl->AddTriangleFilled(ImVec2(triCx - 4.0f, triCy - 5.0f), ImVec2(triCx - 4.0f, triCy + 5.0f),
             ImVec2(triCx + 4.0f, triCy), darkCol);
+        drawVerticalText(dl, title.c_str(), ox + 7.0f * fs, oy + 24.0f * fs, fontPx, darkCol);
     } else {
+        dl->AddRectFilled(ImVec2(ox, oy - scrollY), ImVec2(ox + w, oy - scrollY + headerH), headerCol);
+        float triCx = ox + 12.0f * fs;
+        float triCy = oy - scrollY + headerH * 0.5f;
         dl->AddTriangleFilled(ImVec2(triCx - 5.0f, triCy - 3.0f), ImVec2(triCx + 5.0f, triCy - 3.0f),
             ImVec2(triCx, triCy + 4.0f), darkCol);
+        drawTrackedText(dl, title.c_str(), ox + 24.0f * fs, oy - scrollY + headerH * 0.5f, fontPx, darkCol,
+            TextAlign::Left);
     }
-    drawTrackedText(dl, title.c_str(), ox + 24.0f * fs, oy - scrollY + headerH * 0.5f, fontPx, darkCol,
-        TextAlign::Left);
 
     if (!collapsed) {
         for (int i = 0; i < n; i++) {

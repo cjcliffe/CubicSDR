@@ -170,6 +170,42 @@ inline void drawPanelText(ImDrawList *dl, const Proj &f, const char *text, float
     }
 }
 
+inline void drawVerticalText(
+    ImDrawList *dl, const char *text, float xPx, float topY, float fontPx, ImU32 col) {
+    ImFont *font = imguiMonoFont();
+    ImFontBaked *baked = font->GetFontBaked(fontPx);
+    const ImFontGlyph *ref = baked->FindGlyph('0');
+    float refW = font->CalcTextSizeA(fontPx, FLT_MAX, 0.0f, "0", "0" + 1).x;
+    float sc = (ref && ref->AdvanceX > 0.0f) ? refW / ref->AdvanceX : fontPx / 32.0f;
+    float advPx = fontPx * 0.5f;
+    const char *end = text + std::strlen(text);
+    float penTop = -fontPx * 0.5f;
+    float refBottom = penTop;
+    if (ref) {
+        refBottom = penTop + ref->Y1 * sc;
+    }
+    float baseX = xPx + refBottom;
+    float baseY = topY;
+    float penX = 0.0f;
+    ImTextureRef texRef = ImGui::GetIO().Fonts->TexRef;
+    for (const char *p = text; p < end;) {
+        int bytes = 0;
+        unsigned int c = utf8Decode(p, end, bytes);
+        const ImFontGlyph *g = baked->FindGlyph((ImWchar)c);
+        if (g && g->Visible) {
+            float qx0 = penX + g->X0 * sc;
+            float qy0 = penTop + g->Y0 * sc;
+            float qx1 = penX + g->X1 * sc;
+            float qy1 = penTop + g->Y1 * sc;
+            dl->AddImageQuad(texRef, ImVec2(baseX - qy0, baseY + qx0), ImVec2(baseX - qy0, baseY + qx1),
+                ImVec2(baseX - qy1, baseY + qx1), ImVec2(baseX - qy1, baseY + qx0), ImVec2(g->U0, g->V0),
+                ImVec2(g->U1, g->V0), ImVec2(g->U1, g->V1), ImVec2(g->U0, g->V1), col);
+        }
+        penX += advPx;
+        p += bytes;
+    }
+}
+
 inline void drawBarBgColumn(ImDrawList *dl, const Proj &f, float cx, const ThemeColor &c0,
     const ThemeColor &c1, float yLo, float yHi, float alpha) {
     float lx;

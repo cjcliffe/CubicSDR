@@ -22,6 +22,8 @@ public:
     bool isCollapsed() const;
     void fitColumns();
     void updateTheme();
+    int collapsedWidth() const;
+    int expandedWidth() const;
     void editCopy();
     void editCut();
     void editPaste();
