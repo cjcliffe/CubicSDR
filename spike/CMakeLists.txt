@@ -106,7 +106,11 @@ set(IMGUI_SOURCES
 
 foreach(SPIKE_MAIN ${SPIKE_MAINS})
     get_filename_component(SPIKE_NAME ${SPIKE_MAIN} NAME_WE)
-    add_executable(${SPIKE_NAME} ${SPIKE_MAIN} ${IMGUI_SOURCES} ${SHADER_SOURCES})
+    set(SPIKE_EXTRA "")
+    if(SPIKE_NAME STREQUAL "bookmark_spike")
+        set(SPIKE_EXTRA ../src/util/StringUtil.cpp)
+    endif()
+    add_executable(${SPIKE_NAME} ${SPIKE_MAIN} ${IMGUI_SOURCES} ${SHADER_SOURCES} ${SPIKE_EXTRA})
     target_include_directories(${SPIKE_NAME} PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/../src/ui/imgui
         ${CMAKE_CURRENT_SOURCE_DIR}/../src/viewmodel
