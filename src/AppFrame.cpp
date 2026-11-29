@@ -325,7 +325,7 @@ AppFrame::AppFrame() :
     mainVisSplitter->SplitHorizontally( spectrumPanel, waterfallPanel, 0 );
 
     // Bookmark View
-    bookmarkView = new BookmarkView(bookmarkSplitter, wxID_ANY, wxDefaultPosition, wxSize(120,-1));
+    bookmarkView = new BookmarkCanvas(bookmarkSplitter);
     bookmarkSplitter->SplitVertically( bookmarkView, mainVisSplitter );
     mainSplitter->SplitHorizontally( demodPanel, bookmarkSplitter );
     mainSplitter->Bind(wxEVT_SIZE, &AppFrame::OnSplitterSize, this);
@@ -3306,7 +3306,7 @@ bool AppFrame::computeUserDemodBusy() {
     return mouse.LeftIsDown() && (over(waterfallCanvas) || over(demodWaterfallCanvas));
 }
 
-BookmarkView *AppFrame::getBookmarkView() {
+BookmarkCanvas *AppFrame::getBookmarkView() {
     return bookmarkView;
 }
 
@@ -3413,6 +3413,31 @@ static bool modemPropKey(int code, EditKey &key) {
     return false;
 }
 
+static void forwardEditKey(wxKeyEvent &event, BgfxCanvas *target) {
+    if (event.GetEventType() != wxEVT_KEY_DOWN) {
+        return;
+    }
+    int code = event.GetKeyCode();
+    if (event.ControlDown() && !event.AltDown()) {
+        if (code == 'C' || code == 'c' || code == 3) {
+            target->editCopy();
+        } else if (code == 'X' || code == 'x' || code == 24) {
+            target->editCut();
+        } else if (code == 'V' || code == 'v' || code == 22) {
+            target->editPaste();
+        } else if (code == 'A' || code == 'a' || code == 1) {
+            target->editSelectAll();
+        }
+        target->Refresh();
+        return;
+    }
+    EditKey editKey;
+    if (modemPropKey(code, editKey)) {
+        target->queueKey(editKey);
+        target->Refresh();
+    }
+}
+
 int AppFrame::OnGlobalKeyDown(wxKeyEvent &event) {
     if (!this->IsActive()) {
         return -1;
@@ -3424,30 +3449,14 @@ int AppFrame::OnGlobalKeyDown(wxKeyEvent &event) {
     }
 #endif
     
-    if (modemProps && (modemProps->HasFocus() || modemProps->isMouseInView())) {
-        int keyCode = event.GetKeyCode();
-        if (event.ControlDown() && !event.AltDown()) {
-            if (keyCode == 'C' || keyCode == 'c' || keyCode == 3) {
-                modemProps->editCopy();
-            } else if (keyCode == 'X' || keyCode == 'x' || keyCode == 24) {
-                modemProps->editCut();
-            } else if (keyCode == 'V' || keyCode == 'v' || keyCode == 22) {
-                modemProps->editPaste();
-            } else if (keyCode == 'A' || keyCode == 'a' || keyCode == 1) {
-                modemProps->editSelectAll();
-            }
-            modemProps->Refresh();
-            return 1;
-        }
-        EditKey editKey;
-        if (modemPropKey(keyCode, editKey)) {
-            modemProps->queueKey(editKey);
-            modemProps->Refresh();
-        }
-        return -1;
+    if (modemProps && (modemProps->HasFocus() || modemProps->isMouseInView() || modemProps->capturesKeys())) {
+        bool ctrlChord = event.ControlDown() && !event.AltDown();
+        forwardEditKey(event, modemProps);
+        return ctrlChord ? 1 : -1;
     }
 
-    if (bookmarkView && bookmarkView->isMouseInView()) {
+    if (bookmarkView && (bookmarkView->isMouseInView() || bookmarkView->capturesKeys())) {
+        forwardEditKey(event, bookmarkView);
         return -1;
     }
 
@@ -3579,11 +3588,11 @@ int AppFrame::OnGlobalKeyUp(wxKeyEvent &event) {
     }
 #endif
     
-    if (modemProps && (modemProps->HasFocus() || modemProps->isMouseInView())) {
+    if (modemProps && (modemProps->HasFocus() || modemProps->isMouseInView() || modemProps->capturesKeys())) {
         return 1;
     }
 
-    if (bookmarkView && bookmarkView->isMouseInView()) {
+    if (bookmarkView && (bookmarkView->isMouseInView() || bookmarkView->capturesKeys())) {
         return -1;
     }
 
@@ -3768,7 +3777,7 @@ int AppFrame::OnGlobalChar(wxKeyEvent &event) {
     }
 #endif
 
-    if (modemProps && (modemProps->HasFocus() || modemProps->isMouseInView())) {
+    if (modemProps && (modemProps->HasFocus() || modemProps->isMouseInView() || modemProps->capturesKeys())) {
         if (!event.ControlDown() && !event.AltDown()) {
             int uni = event.GetUnicodeKey();
             if (uni >= 32 && uni != WXK_NONE) {
@@ -3780,8 +3789,16 @@ int AppFrame::OnGlobalChar(wxKeyEvent &event) {
         return 1;
     }
 
-    if (bookmarkView && bookmarkView->isMouseInView()) {
-        return -1;
+    if (bookmarkView && (bookmarkView->isMouseInView() || bookmarkView->capturesKeys())) {
+        if (!event.ControlDown() && !event.AltDown()) {
+            int uni = event.GetUnicodeKey();
+            if (uni >= 32 && uni != WXK_NONE) {
+                wxString ch((wxChar)uni, 1);
+                bookmarkView->queueText(ch.ToUTF8().data());
+            }
+        }
+        bookmarkView->Refresh();
+        return 1;
     }
 
     // Translated characters only exist here: key down/up codes are

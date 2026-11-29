@@ -39,6 +39,10 @@ public:
     bool isAltDown() const;
     void queueKey(EditKey key);
     void queueText(const char *utf8);
+    virtual void editCopy();
+    virtual void editCut();
+    virtual void editPaste();
+    virtual void editSelectAll();
 
 protected:
     virtual void drawView(const BgfxEdges &edges, float mx, float my) = 0;

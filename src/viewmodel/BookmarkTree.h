@@ -128,6 +128,8 @@ inline std::vector<TreeRow> buildRows(const TreeInput &in) {
         bool stored = in.branchExpanded[b];
         if (order[b] == Branch::Active) {
             branch.expanded = stored;
+        } else if (order[b] == Branch::Ranges) {
+            branch.expanded = !searching && stored;
         } else {
             branch.expanded = searching || stored;
         }

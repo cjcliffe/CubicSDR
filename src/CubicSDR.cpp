@@ -1049,7 +1049,7 @@ void CubicSDR::refreshBookmarkActiveList() {
         return;
     }
 
-    BookmarkView *bmv = getAppFrame()->getBookmarkView();
+    BookmarkCanvas *bmv = getAppFrame()->getBookmarkView();
 
     if (bmv) {
         bmv->updateActiveList();
@@ -1061,7 +1061,7 @@ void CubicSDR::refreshBookmarkActiveLabels() {
         return;
     }
 
-    BookmarkView *bmv = getAppFrame()->getBookmarkView();
+    BookmarkCanvas *bmv = getAppFrame()->getBookmarkView();
 
     if (bmv) {
         bmv->updateActiveLabels();
@@ -1069,7 +1069,7 @@ void CubicSDR::refreshBookmarkActiveLabels() {
 }
 
 void CubicSDR::refreshBookmarks() {
-    BookmarkView *bmv = getAppFrame()->getBookmarkView();
+    BookmarkCanvas *bmv = getAppFrame()->getBookmarkView();
 
     if (bmv) {
         bmv->updateBookmarks();
@@ -1077,7 +1077,7 @@ void CubicSDR::refreshBookmarks() {
 }
 
 void CubicSDR::refreshBookmarks(const std::string &group) {
-    BookmarkView *bmv = getAppFrame()->getBookmarkView();
+    BookmarkCanvas *bmv = getAppFrame()->getBookmarkView();
 
     if (bmv) {
         bmv->updateBookmarks(group);

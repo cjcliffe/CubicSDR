@@ -439,7 +439,6 @@ void updateTree(AppState &s, const FrameEdges &edges, float mx, float my, bool l
             } else {
                 s.groupExpanded[r.group] = !s.groupExpanded[r.group];
             }
-            selectRow(s, hover);
             rebuildRows(s);
             return;
         }

@@ -151,6 +151,18 @@ void BgfxCanvas::queueText(const char *utf8) {
     pending.text[used + n] = '\0';
 }
 
+void BgfxCanvas::editCopy() {
+}
+
+void BgfxCanvas::editCut() {
+}
+
+void BgfxCanvas::editPaste() {
+}
+
+void BgfxCanvas::editSelectAll() {
+}
+
 void BgfxCanvas::onEnterView() {
 }
 

@@ -73,7 +73,7 @@ void DemodulatorWorkerThread::run() {
             }
             result.modem = cModem;
 
-            if (makeDemod && demodCommand.bandwidth && demodCommand.audioSampleRate) {
+            if (makeDemod && demodCommand.bandwidth && demodCommand.audioSampleRate > 0) {
                 if (cModem != nullptr) {
                     result.bandwidth = cModem->checkSampleRate(demodCommand.bandwidth, demodCommand.audioSampleRate);
                     long long floorBw = minResampleBandwidth(result.sampleRate);
@@ -85,7 +85,7 @@ void DemodulatorWorkerThread::run() {
                 } else {
                     cModemKit = nullptr;
                 }
-            } else if (filterChanged && filterCommand.bandwidth && filterCommand.audioSampleRate) {
+            } else if (filterChanged && filterCommand.bandwidth && filterCommand.audioSampleRate > 0) {
                 if (cModem != nullptr) {
                     result.bandwidth = cModem->checkSampleRate(filterCommand.bandwidth, filterCommand.audioSampleRate);
                     long long floorBw = minResampleBandwidth(result.sampleRate);

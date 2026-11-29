@@ -21,13 +21,14 @@ public:
     void setCollapsed(bool state);
     bool isCollapsed() const;
     void fitColumns();
+    bool capturesKeys() const { return editRow >= 0 || dropRow >= 0; }
     void updateTheme();
     int collapsedWidth() const;
     int expandedWidth() const;
-    void editCopy();
-    void editCut();
-    void editPaste();
-    void editSelectAll();
+    void editCopy() override;
+    void editCut() override;
+    void editPaste() override;
+    void editSelectAll() override;
 
 private:
     void drawView(const BgfxEdges &edges, float mx, float my) override;

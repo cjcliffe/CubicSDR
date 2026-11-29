@@ -21,6 +21,16 @@ inline int utf8CharBytes(const char *p, const char *end) {
     return bytes;
 }
 
+inline int utf8CountChars(const char *text, size_t bytes) {
+    int count = 0;
+    const char *end = text + bytes;
+    for (const char *p = text; p < end;) {
+        p += utf8CharBytes(p, end);
+        count++;
+    }
+    return count;
+}
+
 inline unsigned int utf8Decode(const char *p, const char *end, int &bytes) {
     bytes = utf8CharBytes(p, end);
     unsigned int c = (unsigned char)p[0];

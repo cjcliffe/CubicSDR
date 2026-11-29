@@ -26,7 +26,7 @@
 #include "SDRDeviceInfo.h"
 #include "ModemPropsCanvas.h"
 #include "FrequencyDialog.h"
-#include "BookmarkView.h"
+#include "BookmarkCanvas.h"
 #include "AboutDialog.h"
 #include "DemodulatorInstance.h"
 #include "DemodulatorThread.h"
@@ -76,7 +76,7 @@ public:
     bool isUserDemodBusy();
     bool computeUserDemodBusy();
     
-    BookmarkView *getBookmarkView();
+    BookmarkCanvas *getBookmarkView();
     void disableSave(bool state);
 
     //call this in case the main UI is not 
@@ -110,7 +110,7 @@ private:
     MeterCanvas *demodSignalMeter, *demodGainMeter, *spectrumAvgMeter, *waterfallSpeedMeter;
     ModeSelectorCanvas *demodModeSelector, *demodMuteButton, *peakHoldButton, *soloModeButton, *deltaLockButton, *demodRecordButton;
     GainCanvas *gainCanvas;
-    BookmarkView *bookmarkView;
+    BookmarkCanvas *bookmarkView;
 
     wxSizerItem *gainSizerItem, *gainSpacerItem;
     wxSplitterWindow *mainVisSplitter, *mainSplitter, *bookmarkSplitter;

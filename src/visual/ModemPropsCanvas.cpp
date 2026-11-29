@@ -50,16 +50,6 @@ const char *allowedFor(ModemProps::ArgKind kind) {
     return nullptr;
 }
 
-int countChars(const char *text, size_t bytes) {
-    int count = 0;
-    const char *end = text + bytes;
-    for (const char *p = text; p < end;) {
-        p += utf8CharBytes(p, end);
-        count++;
-    }
-    return count;
-}
-
 } // namespace
 
 ModemPropsCanvas::ModemPropsCanvas(wxWindow *parent) : BgfxCanvas(parent) {
@@ -548,14 +538,14 @@ void ModemPropsCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
                     dl->AddRectFilled(ImVec2(splitX, ry), ImVec2(ox + w, ry + rowH), selectCol);
                     ImU32 editTextCol = darkCol;
                     if (edit.selectAll) {
-                        float tw = (float)countChars(shown.c_str(), shown.size()) * fontPx * 0.5f;
+                        float tw = (float)utf8CountChars(shown.c_str(), shown.size()) * fontPx * 0.5f;
                         dl->AddRectFilled(ImVec2(vx, ry + 3.0f), ImVec2(vx + tw, ry + rowH - 3.0f), bandCol);
                         editTextCol = textCol;
                     }
                     drawTrackedText(dl, shown.c_str(), vx, ry + rowH * 0.5f, fontPx, editTextCol,
                         TextAlign::Left);
                     if (blink && !edit.selectAll) {
-                        float cx = vx + (float)countChars(shown.c_str(), edit.cursor) * fontPx * 0.5f;
+                        float cx = vx + (float)utf8CountChars(shown.c_str(), edit.cursor) * fontPx * 0.5f;
                         dl->AddLine(ImVec2(cx, ry + 3.0f), ImVec2(cx, ry + rowH - 3.0f), darkCol);
                     }
                 } else {

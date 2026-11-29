@@ -438,8 +438,7 @@ SET (cubicsdr_sources
     src/forms/SDRDevices/SDRDevicesForm.cpp
     src/forms/SDRDevices/SDRDeviceAdd.cpp
     src/forms/SDRDevices/SDRDeviceAddForm.cpp
-    src/forms/Bookmark/BookmarkPanel.cpp
-    src/forms/Bookmark/BookmarkView.cpp
+    src/visual/BookmarkCanvas.cpp
     src/forms/Dialog/ActionDialogBase.cpp
     src/forms/Dialog/ActionDialog.cpp
     src/forms/Dialog/AboutDialogBase.cpp
@@ -540,8 +539,7 @@ SET (cubicsdr_headers
     src/forms/SDRDevices/SDRDevicesForm.h
     src/forms/SDRDevices/SDRDeviceAdd.h
     src/forms/SDRDevices/SDRDeviceAddForm.h
-    src/forms/Bookmark/BookmarkPanel.h
-    src/forms/Bookmark/BookmarkView.h
+    src/visual/BookmarkCanvas.h
     src/forms/Dialog/ActionDialogBase.h
     src/forms/Dialog/ActionDialog.h
     src/forms/Dialog/AboutDialogBase.h
@@ -623,7 +621,6 @@ set(REG_EXT "[^/]*([.]cpp|[.]c|[.]h|[.]hpp)$")
 
 SOURCE_GROUP("Base" REGULAR_EXPRESSION "src/${REG_EXT}")
 SOURCE_GROUP("Forms\\SDRDevices" REGULAR_EXPRESSION "src/forms/SDRDevices/${REG_EXT}")
-SOURCE_GROUP("Forms\\Bookmark" REGULAR_EXPRESSION "src/forms/Bookmark/${REG_EXT}")
 SOURCE_GROUP("Forms\\Dialog" REGULAR_EXPRESSION "src/forms/Dialog/${REG_EXT}")
 SOURCE_GROUP("SDR" REGULAR_EXPRESSION "src/sdr/${REG_EXT}")
 IF(USE_HAMLIB)
@@ -650,7 +647,6 @@ SOURCE_GROUP("_ext-CubicVR2" REGULAR_EXPRESSION "external/cubicvr2/.*${REG_EXT}"
 list(APPEND CUBICSDR_INCLUDE_DIRS
     ${PROJECT_SOURCE_DIR}/src/forms/SDRDevices
     ${PROJECT_SOURCE_DIR}/src/forms/DigitalConsole
-    ${PROJECT_SOURCE_DIR}/src/forms/Bookmark
     ${PROJECT_SOURCE_DIR}/src/forms/Dialog
     ${PROJECT_SOURCE_DIR}/src/sdr
     ${PROJECT_SOURCE_DIR}/src/demod

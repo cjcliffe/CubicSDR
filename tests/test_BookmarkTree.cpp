@@ -86,13 +86,12 @@ TEST_SUITE("BookmarkTree") {
         }
     }
 
-    TEST_CASE("search filters leaves but not ranges") {
+    TEST_CASE("search filters leaves") {
         TreeInput in = makeInput();
         in.keywords.push_back(L"446");
         std::vector<TreeRow> rows = buildRows(in);
         bool saw446 = false;
         bool saw146 = false;
-        bool sawRange = false;
         for (size_t i = 0; i < rows.size(); i++) {
             if (rows[i].token == "b2") {
                 saw446 = true;
@@ -100,13 +99,22 @@ TEST_SUITE("BookmarkTree") {
             if (rows[i].token == "b1") {
                 saw146 = true;
             }
-            if (rows[i].token == "rg1") {
-                sawRange = true;
-            }
         }
         CHECK(saw446);
         CHECK(!saw146);
-        CHECK(sawRange);
+    }
+
+    TEST_CASE("search collapses range branch") {
+        TreeInput in = makeInput();
+        in.branchExpanded[3] = true;
+        in.keywords.push_back(L"band");
+        std::vector<TreeRow> rows = buildRows(in);
+        for (size_t i = 0; i < rows.size(); i++) {
+            if (rows[i].token == "branch:ranges") {
+                CHECK(!rows[i].expanded);
+            }
+            CHECK(rows[i].token != "rg1");
+        }
     }
 
     TEST_CASE("search expands bookmark branches") {
