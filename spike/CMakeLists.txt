@@ -96,6 +96,17 @@ if(NOT imgui_POPULATED)
     FetchContent_Populate(imgui)
 endif()
 
+FetchContent_Declare(
+    imgui_docking
+    GIT_REPOSITORY https://github.com/ocornut/imgui.git
+    GIT_TAG docking
+    GIT_SHALLOW TRUE
+)
+FetchContent_GetProperties(imgui_docking)
+if(NOT imgui_docking_POPULATED)
+    FetchContent_Populate(imgui_docking)
+endif()
+
 set(IMGUI_SOURCES
     ../src/ui/imgui/imgui_bgfx.cpp
     ${imgui_SOURCE_DIR}/imgui.cpp
@@ -104,13 +115,23 @@ set(IMGUI_SOURCES
     ${imgui_SOURCE_DIR}/imgui_widgets.cpp
     ${imgui_SOURCE_DIR}/imgui_demo.cpp)
 
+set(IMGUI_DOCKING_SOURCES
+    ../src/ui/imgui/imgui_bgfx.cpp
+    ${imgui_docking_SOURCE_DIR}/imgui.cpp
+    ${imgui_docking_SOURCE_DIR}/imgui_draw.cpp
+    ${imgui_docking_SOURCE_DIR}/imgui_tables.cpp
+    ${imgui_docking_SOURCE_DIR}/imgui_widgets.cpp)
+
 foreach(SPIKE_MAIN ${SPIKE_MAINS})
     get_filename_component(SPIKE_NAME ${SPIKE_MAIN} NAME_WE)
-    set(SPIKE_EXTRA "")
-    if(SPIKE_NAME STREQUAL "bookmark_spike")
-        set(SPIKE_EXTRA ../src/util/StringUtil.cpp)
+    if(SPIKE_NAME STREQUAL "dock_spike")
+        set(SPIKE_IMGUI_SOURCES ${IMGUI_DOCKING_SOURCES})
+        set(SPIKE_IMGUI_DIR ${imgui_docking_SOURCE_DIR})
+    else()
+        set(SPIKE_IMGUI_SOURCES ${IMGUI_SOURCES})
+        set(SPIKE_IMGUI_DIR ${imgui_SOURCE_DIR})
     endif()
-    add_executable(${SPIKE_NAME} ${SPIKE_MAIN} ${IMGUI_SOURCES} ${SHADER_SOURCES} ${SPIKE_EXTRA})
+    add_executable(${SPIKE_NAME} ${SPIKE_MAIN} ${SPIKE_IMGUI_SOURCES} ${SHADER_SOURCES})
     target_include_directories(${SPIKE_NAME} PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/../src/ui/imgui
         ${CMAKE_CURRENT_SOURCE_DIR}/../src/viewmodel
@@ -118,7 +139,7 @@ foreach(SPIKE_MAIN ${SPIKE_MAINS})
         ${CMAKE_CURRENT_SOURCE_DIR}/../src/demod
         ${CMAKE_CURRENT_SOURCE_DIR}/../src/util
         ${CMAKE_CURRENT_SOURCE_DIR}/../src
-        ${imgui_SOURCE_DIR}
+        ${SPIKE_IMGUI_DIR}
         ${SHADER_INCLUDE_DIR})
     target_link_libraries(${SPIKE_NAME} PRIVATE bgfx bx glm::glm)
     if(TARGET SDL3::SDL3)
