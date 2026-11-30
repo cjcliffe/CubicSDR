@@ -130,8 +130,8 @@ bool ModemPropsCanvas::isCollapsed() const {
     return collapsed;
 }
 
-void ModemPropsCanvas::fitColumns() {
-    int width = viewSize().x;
+void ModemPropsCanvas::fitColumns(int widthPx) {
+    int width = widthPx > 0 ? widthPx : viewSize().x;
     if (width <= 0) {
         return;
     }

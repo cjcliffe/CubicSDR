@@ -20,7 +20,7 @@ public:
     void initProperties(ModemArgInfoList newArgs, const DemodulatorInstancePtr &demodInstance);
     void setCollapsed(bool state);
     bool isCollapsed() const;
-    void fitColumns();
+    void fitColumns(int widthPx = -1);
     bool capturesKeys() const { return editRow >= 0 || dropRow >= 0; }
     void updateTheme();
     int collapsedWidth() const;

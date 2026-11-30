@@ -2673,7 +2673,7 @@ void AppFrame::handleModemProperties() {
     if (wantPropsWidth != propsAppliedWidth) {
         propsAppliedWidth = wantPropsWidth;
         shell->layout().setFixed(splitProps, (float)wantPropsWidth);
-        modemProps->fitColumns();
+        modemProps->fitColumns(wantPropsWidth);
         shell->Refresh();
     }
 }
