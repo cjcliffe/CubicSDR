@@ -12,6 +12,8 @@
 #include "CubicSDR.h"
 #include "AppFrame.h"
 
+#include <wx/cursor.h>
+
 #include <algorithm>
 #include <cmath>
 #include <string>
@@ -23,7 +25,7 @@ using PanelFrame = SpecFrame;
 
 } // namespace
 
-GainCanvas::GainCanvas(wxWindow *parent) : BgfxCanvas(parent), numGains(1), gainPressedHere(false) {
+GainCanvas::GainCanvas() : PanelView(), numGains(1), gainPressedHere(false) {
     userGainAsChanged = false;
 }
 
@@ -53,7 +55,7 @@ void GainCanvas::updateGainUI() {
         strip.value = devConfig->getGain(gi.first, wxGetApp().getGain(gi.first));
         gainStrips.push_back(strip);
     }
-    Refresh();
+    requestRefresh();
 }
 
 bool GainCanvas::updateGainValues() {
@@ -100,7 +102,7 @@ void GainCanvas::frameUpdate() {
         userGainAsChangedDelayTimer.update();
         if (!userGainAsChanged || (userGainAsChanged && userGainAsChangedDelayTimer.getMilliseconds() > 150)) {
             if (updateGainValues()) {
-                Refresh();
+                requestRefresh();
             }
             userGainAsChanged = false;
         }
@@ -114,7 +116,7 @@ void GainCanvas::setLevel(float mx01, float my01) {
     GainSlider::GainStrip strip = GainSlider::gainStripLayout((int)gainStrips.size());
     float nx = mx01 * 2.0f - 1.0f;
     float ny = my01 * 2.0f - 1.0f;
-    wxSize size = GetClientSize();
+    ViewSize size = viewSize();
     GainSlider::LabelLayout layout = GainSlider::meterLabelLayout((double)size.y, 1.0, 18.0);
     float bgH = (float)layout.bgH;
     for (size_t i = 0; i < gainStrips.size(); i++) {
@@ -122,9 +124,9 @@ void GainCanvas::setLevel(float mx01, float my01) {
         float lx = (nx - midX) / strip.barWidth;
         float ly = ny / bgH;
         if (lx >= -1.0f && lx <= 1.0f && ly >= -1.0f && ly <= 1.0f) {
-            gainStrips[i].value =
-                GainSlider::clampGain(GainSlider::hitValue(ly, gainStrips[i].low, gainStrips[i].high),
-                    gainStrips[i].low, gainStrips[i].high);
+            gainStrips[i].value = GainSlider::clampGain(
+                std::round(GainSlider::hitValue(ly, gainStrips[i].low, gainStrips[i].high)),
+                gainStrips[i].low, gainStrips[i].high);
             gainStrips[i].changed = true;
             break;
         }
@@ -132,8 +134,8 @@ void GainCanvas::setLevel(float mx01, float my01) {
 }
 
 void GainCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
-    wxSize size = GetClientSize();
-    ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f), ImGuiCond_Always);
+    ViewSize size = viewSize();
+    ImGui::SetNextWindowPos(viewOrigin(), ImGuiCond_Always);
     ImGui::SetNextWindowSize(ImVec2((float)size.x, (float)size.y), ImGuiCond_Always);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowMinSize, ImVec2(0.0f, 0.0f));
@@ -142,9 +144,11 @@ void GainCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
             | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoBringToFrontOnFocus);
     ImVec2 origin = ImGui::GetWindowPos();
     ImVec2 wsize = ImGui::GetWindowSize();
-    bool hovered = isMouseInView() && mx >= 0.0f && my >= 0.0f && mx < wsize.x && my < wsize.y;
-    float mx01 = (mx - origin.x) / wsize.x;
-    float my01 = 1.0f - (my - origin.y) / wsize.y;
+    float lx = mx - origin.x;
+    float ly = my - origin.y;
+    bool hovered = isMouseInView() && lx >= 0.0f && ly >= 0.0f && lx < wsize.x && ly < wsize.y;
+    float mx01 = lx / wsize.x;
+    float my01 = 1.0f - ly / wsize.y;
 
     GainSlider::GainStrip strip = GainSlider::gainStripLayout((int)gainStrips.size() > 0 ? (int)gainStrips.size() : 1);
     GainSlider::LabelLayout layout = GainSlider::meterLabelLayout((double)wsize.y, 1.0, 18.0);
@@ -265,19 +269,15 @@ void GainCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
     ImGui::PopStyleVar(2);
 
     if (!gainPressedHere && !helpTip.empty() && hovered) {
-        wxGetApp().getAppFrame()->setStatusText(this, helpTip);
+        showHelpTip(helpTip);
     }
 }
 
 void GainCanvas::onEnterView() {
-    SetCursor(wxCURSOR_CROSS);
-#ifdef _WIN32
-    if (wxGetApp().getAppFrame()->canFocus()) {
-        SetFocus();
-    }
-#endif
+    requestCursor(wxCURSOR_CROSS);
+    requestFocus();
 }
 
 void GainCanvas::onLeaveView() {
-    SetCursor(wxCURSOR_CROSS);
+    requestCursor(wxCURSOR_CROSS);
 }

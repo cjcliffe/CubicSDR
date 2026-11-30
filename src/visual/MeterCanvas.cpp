@@ -12,6 +12,8 @@
 #include "AppFrame.h"
 #include "SquelchState.h"
 
+#include <wx/cursor.h>
+
 #include <algorithm>
 #include <string>
 
@@ -26,14 +28,14 @@ struct MeterBand {
 
 } // namespace
 
-MeterCanvas::MeterCanvas(wxWindow *parent, const char *viewName) : BgfxCanvas(parent), windowName(viewName) {
+MeterCanvas::MeterCanvas(const char *viewName) : PanelView(), windowName(viewName) {
 }
 
 MeterCanvas::~MeterCanvas() = default;
 
 void MeterCanvas::setLevel(float level_in) {
     level = level_in;
-    Refresh();
+    requestRefresh();
 }
 
 float MeterCanvas::getLevel() const {
@@ -42,22 +44,22 @@ float MeterCanvas::getLevel() const {
 
 void MeterCanvas::setMax(float max_in) {
     levelMax = max_in;
-    Refresh();
+    requestRefresh();
 }
 
 void MeterCanvas::setMin(float min_in) {
     levelMin = min_in;
-    Refresh();
+    requestRefresh();
 }
 
 void MeterCanvas::setUserInputValue(float slider_in) {
     userInputValue = slider_in;
-    Refresh();
+    requestRefresh();
 }
 
 void MeterCanvas::setInputValue(float slider_in) {
     userInputValue = inputValue = slider_in;
-    Refresh();
+    requestRefresh();
 }
 
 void MeterCanvas::setDefaultValue(float default_in) {
@@ -89,7 +91,7 @@ void MeterCanvas::setHelpTip(std::string tip) {
 void MeterCanvas::resetToDefault() {
     if (hasDefault) {
         userInputValue = defaultValue;
-        Refresh();
+        requestRefresh();
     }
 }
 
@@ -108,8 +110,8 @@ void MeterCanvas::meterWheelStep(int rotation) {
 }
 
 void MeterCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
-    wxSize size = GetClientSize();
-    ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f), ImGuiCond_Always);
+    ViewSize size = viewSize();
+    ImGui::SetNextWindowPos(viewOrigin(), ImGuiCond_Always);
     ImGui::SetNextWindowSize(ImVec2((float)size.x, (float)size.y), ImGuiCond_Always);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowMinSize, ImVec2(0.0f, 0.0f));
@@ -118,8 +120,10 @@ void MeterCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
             | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoBringToFrontOnFocus);
     ImVec2 origin = ImGui::GetWindowPos();
     ImVec2 wsize = ImGui::GetWindowSize();
-    bool hovered = isMouseInView() && mx >= 0.0f && my >= 0.0f && mx < wsize.x && my < wsize.y;
-    float my01 = 1.0f - (my - origin.y) / wsize.y;
+    float lx = mx - origin.x;
+    float ly = my - origin.y;
+    bool hovered = isMouseInView() && lx >= 0.0f && ly >= 0.0f && lx < wsize.x && ly < wsize.y;
+    float my01 = 1.0f - ly / wsize.y;
     float span = levelMax - levelMin;
 
     if (edges.mouseLeft) {
@@ -225,19 +229,15 @@ void MeterCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
     ImGui::PopStyleVar(2);
 
     if (!pressedHere && !helpTip.empty() && hovered) {
-        wxGetApp().getAppFrame()->setStatusText(this, helpTip);
+        showHelpTip(helpTip);
     }
 }
 
 void MeterCanvas::onEnterView() {
-    SetCursor(wxCURSOR_CROSS);
-#ifdef _WIN32
-    if (wxGetApp().getAppFrame()->canFocus()) {
-        SetFocus();
-    }
-#endif
+    requestCursor(wxCURSOR_CROSS);
+    requestFocus();
 }
 
 void MeterCanvas::onLeaveView() {
-    SetCursor(wxCURSOR_CROSS);
+    requestCursor(wxCURSOR_CROSS);
 }

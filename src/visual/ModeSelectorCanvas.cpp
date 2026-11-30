@@ -11,16 +11,18 @@
 #include "CubicSDR.h"
 #include "AppFrame.h"
 
+#include <wx/cursor.h>
+
 #include <chrono>
 #include <cmath>
 #include <cstring>
 
-ModeSelectorCanvas::ModeSelectorCanvas(wxWindow *parent, const std::string &windowName)
-    : BgfxCanvas(parent), viewName(windowName), numChoices(0), currentSelection(-1), toggleMode(false),
+ModeSelectorCanvas::ModeSelectorCanvas(const std::string &windowName)
+    : PanelView(), viewName(windowName), numChoices(0), currentSelection(-1), toggleMode(false),
       inputChanged(false), padX(4), padY(4), highlightColor(1, 1, 1), highlightOverride(false),
       pulseMode(false), pulsePhase(0), disabled(false), pressed(false), originX(0.0f), lastMx(-FLT_MAX),
       lastMy(-FLT_MAX) {
-    SetCursor(wxCURSOR_HAND);
+    requestCursor(wxCURSOR_HAND);
 }
 
 ModeSelectorCanvas::~ModeSelectorCanvas() = default;
@@ -31,25 +33,25 @@ void ModeSelectorCanvas::frameUpdate() {
             std::chrono::high_resolution_clock::now().time_since_epoch())
                                .count();
         pulsePhase = ModeSelector::pulsePhaseAt(timeMs);
-        Refresh();
+        requestRefresh();
     }
 }
 
 void ModeSelectorCanvas::onEnterView() {
     if (!helpTip.empty()) {
-        wxGetApp().getAppFrame()->setStatusText(this, helpTip);
+        showHelpTip(helpTip);
     }
-    SetCursor(wxCURSOR_HAND);
+    requestCursor(wxCURSOR_HAND);
 }
 
 void ModeSelectorCanvas::onLeaveView() {
-    SetCursor(wxCURSOR_CROSS);
+    requestCursor(wxCURSOR_CROSS);
     pressed = false;
 }
 
 void ModeSelectorCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
-    wxSize size = GetClientSize();
-    ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f), ImGuiCond_Always);
+    ViewSize size = viewSize();
+    ImGui::SetNextWindowPos(viewOrigin(), ImGuiCond_Always);
     ImGui::SetNextWindowSize(ImVec2((float)size.x, (float)size.y), ImGuiCond_Always);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowMinSize, ImVec2(0.0f, 0.0f));
@@ -59,10 +61,12 @@ void ModeSelectorCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
     ImVec2 origin = ImGui::GetWindowPos();
     ImVec2 wsize = ImGui::GetWindowSize();
     ImDrawList *dl = ImGui::GetWindowDrawList();
-    bool hovered = isMouseInView() && mx >= 0.0f && my >= 0.0f && mx < wsize.x && my < wsize.y;
-    lastMx = mx;
-    lastMy = my;
-    float my01b = 1.0f - (my - origin.y) / wsize.y;
+    float lx = mx - origin.x;
+    float ly = my - origin.y;
+    bool hovered = isMouseInView() && lx >= 0.0f && ly >= 0.0f && lx < wsize.x && ly < wsize.y;
+    lastMx = lx;
+    lastMy = ly;
+    float my01b = 1.0f - ly / wsize.y;
     int yval = ModeSelector::hoveredRow(my01b, numChoices, hovered);
 
     if (edges.mouseLeft) {
@@ -81,7 +85,7 @@ void ModeSelectorCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
             inputChanged = true;
         }
         currentSelection = result.selection;
-        SetCursor(wxCURSOR_HAND);
+        requestCursor(wxCURSOR_HAND);
     }
 
     ColorTheme *theme = ThemeMgr::mgr.currentTheme;
@@ -148,7 +152,7 @@ void ModeSelectorCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
 }
 
 int ModeSelectorCanvas::getHoveredSelection() {
-    wxSize size = GetClientSize();
+    ViewSize size = viewSize();
     if (size.x <= 0 || size.y <= 0) {
         return -1;
     }
@@ -163,7 +167,7 @@ void ModeSelectorCanvas::setHelpTip(std::string tip) {
 void ModeSelectorCanvas::addChoice(int value, std::string label) {
     selections.push_back(ModeSelectorMode(value, label));
     numChoices = (int)selections.size();
-    Refresh();
+    requestRefresh();
 }
 
 void ModeSelectorCanvas::addChoice(std::string label) {
@@ -175,12 +179,12 @@ void ModeSelectorCanvas::setSelection(const std::string& label) {
     for (size_t i = 0; i < selections.size(); i++) {
         if (selections[i].label == label) {
             currentSelection = (int)i;
-            Refresh();
+            requestRefresh();
             return;
         }
     }
     currentSelection = -1;
-    Refresh();
+    requestRefresh();
 }
 
 std::string ModeSelectorCanvas::getSelectionLabel() {
@@ -194,12 +198,12 @@ void ModeSelectorCanvas::setSelection(int value) {
     for (size_t i = 0; i < selections.size(); i++) {
         if (selections[i].value == value) {
             currentSelection = (int)i;
-            Refresh();
+            requestRefresh();
             return;
         }
     }
     currentSelection = -1;
-    Refresh();
+    requestRefresh();
 }
 
 int ModeSelectorCanvas::getSelection() {
@@ -225,13 +229,13 @@ void ModeSelectorCanvas::clearModeChanged() {
 void ModeSelectorCanvas::setPadding(float padX_in, float padY_in) {
     padX = padX_in;
     padY = padY_in;
-    Refresh();
+    requestRefresh();
 }
 
 void ModeSelectorCanvas::setHighlightColor(const RGBA4f& hc) {
     highlightColor = hc;
     highlightOverride = true;
-    Refresh();
+    requestRefresh();
 }
 
 void ModeSelectorCanvas::setPulseMode(bool pulseMode_in) {
@@ -240,7 +244,7 @@ void ModeSelectorCanvas::setPulseMode(bool pulseMode_in) {
 
 void ModeSelectorCanvas::setDisabled(bool disabled_in) {
     disabled = disabled_in;
-    Refresh();
+    requestRefresh();
 }
 
 bool ModeSelectorCanvas::isDisabled() const {

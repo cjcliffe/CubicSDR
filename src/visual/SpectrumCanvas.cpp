@@ -19,6 +19,9 @@
 #include "Frequency.h"
 #include "WaterfallCanvas.h"
 
+#include <wx/cursor.h>
+#include <wx/event.h>
+
 #include <algorithm>
 #include <cfloat>
 #include <chrono>
@@ -55,21 +58,21 @@ float dbChipFontSize(double fontScale) {
 
 } // namespace
 
-SpectrumCanvas::SpectrumCanvas(wxWindow *parent, const std::string &windowName)
-    : BgfxCanvas(parent), waterfallCanvas(nullptr), viewName(windowName), floorValue(0.0f), ceilValue(1.0f),
+SpectrumCanvas::SpectrumCanvas(const std::string &windowName)
+    : PanelView(), waterfallCanvas(nullptr), viewName(windowName), floorValue(0.0f), ceilValue(1.0f),
       fftSize(DEFAULT_FFT_SIZE), showDb(true), useDbOfs(true), isView(false), centerFreq(0), bandwidth(0),
       lastBandwidth(0), scaleFactor(1.0f), bwChange(0), resetScaleFactor(false), scaleFactorEnabled(false),
       shiftDown(false), altDown(false), ctrlDown(false), leftDown(false), rightDown(false), lastPanX01(0.0f),
       lastGainY01(0.0f), rightOriginY01(0.0f), mouseX01(0.0f), lastStatusX(-FLT_MAX),
       lastStatusY(-FLT_MAX), lastCursor(-1) {
     visualDataQueue->set_max_num_items(1);
-    SetCursor(wxCURSOR_CROSS);
+    requestCursor(wxCURSOR_CROSS);
 }
 
 SpectrumCanvas::~SpectrumCanvas() = default;
 
 void SpectrumCanvas::frameUpdate() {
-    Refresh();
+    requestRefresh();
 }
 
 void SpectrumCanvas::attachWaterfallCanvas(WaterfallCanvas *canvas_in) {
@@ -238,22 +241,18 @@ void SpectrumCanvas::updateCursor(bool left, bool right) {
     wxStockCursor code = left ? wxCURSOR_SIZEWE : (right ? wxCURSOR_SIZENS : wxCURSOR_CROSS);
     if ((int)code != lastCursor) {
         lastCursor = (int)code;
-        SetCursor(code);
+        requestCursor(code);
     }
 }
 
 void SpectrumCanvas::onEnterView() {
-    SetCursor(wxCURSOR_CROSS);
+    requestCursor(wxCURSOR_CROSS);
     lastCursor = (int)wxCURSOR_CROSS;
-#ifdef _WIN32
-    if (wxGetApp().getAppFrame()->canFocus()) {
-        SetFocus();
-    }
-#endif
+    requestFocus();
 }
 
 void SpectrumCanvas::onLeaveView() {
-    SetCursor(wxCURSOR_CROSS);
+    requestCursor(wxCURSOR_CROSS);
     lastCursor = (int)wxCURSOR_CROSS;
     leftDown = false;
     rightDown = false;
@@ -280,8 +279,8 @@ void SpectrumCanvas::OnKeyUp(wxKeyEvent& event) {
 }
 
 void SpectrumCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
-    wxSize size = GetClientSize();
-    ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f), ImGuiCond_Always);
+    ViewSize size = viewSize();
+    ImGui::SetNextWindowPos(viewOrigin(), ImGuiCond_Always);
     ImGui::SetNextWindowSize(ImVec2((float)size.x, (float)size.y), ImGuiCond_Always);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowMinSize, ImVec2(0.0f, 0.0f));
@@ -291,9 +290,11 @@ void SpectrumCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
     ImVec2 origin = ImGui::GetWindowPos();
     ImVec2 wsize = ImGui::GetWindowSize();
     SpecFrame f{ImGui::GetWindowDrawList(), origin.x, origin.y, wsize.x, wsize.y};
-    bool hovered = isMouseInView() && mx >= 0.0f && my >= 0.0f && mx < wsize.x && my < wsize.y;
-    float mx01 = (mx - origin.x) / wsize.x;
-    float my01 = 1.0f - (my - origin.y) / wsize.y;
+    float lx = mx - origin.x;
+    float ly = my - origin.y;
+    bool hovered = isMouseInView() && lx >= 0.0f && ly >= 0.0f && lx < wsize.x && ly < wsize.y;
+    float mx01 = lx / wsize.x;
+    float my01 = 1.0f - ly / wsize.y;
     if (hovered) {
         mouseX01 = mx01;
     }
@@ -361,18 +362,16 @@ void SpectrumCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
         lastStatusX = mx;
         lastStatusY = my;
         if (scaleFactorEnabled) {
-            wxGetApp().getAppFrame()->setStatusText(this,
-                "Drag horizontal to adjust center frequency. Arrow keys or wheel to navigate/zoom bandwidth. "
+            showHelpTip("Drag horizontal to adjust center frequency. Arrow keys or wheel to navigate/zoom bandwidth. "
                 "Right-drag or SHIFT+UP/DOWN to adjust visual gain, right-click to reset it. 'B' to toggle decibels "
                 "display.");
         } else {
             auto demodTip = wxGetApp().getDemodMgr().getCurrentModem();
             if (demodTip) {
-                wxGetApp().getAppFrame()->setStatusText(this,
-                    "Spectrum of " + demodTip->getDemodulatorType() + ": "
+                showHelpTip("Spectrum of " + demodTip->getDemodulatorType() + ": "
                         + frequencyToStr(demodTip->getFrequency()));
             } else {
-                wxGetApp().getAppFrame()->setStatusText(this, "Displaying spectrum of active demodulator.");
+                showHelpTip("Displaying spectrum of active demodulator.");
             }
         }
     }

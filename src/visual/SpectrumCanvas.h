@@ -9,14 +9,16 @@
 
 #include "wx/event.h"
 
-#include "ui/imgui/BgfxCanvas.h"
+#include "ui/imgui/PanelView.h"
+
+class wxKeyEvent;
 #include "SpectrumVisualProcessor.h"
 
 class WaterfallCanvas;
 
-class SpectrumCanvas : public BgfxCanvas {
+class SpectrumCanvas : public PanelView {
 public:
-    SpectrumCanvas(wxWindow *parent, const std::string &windowName = "Spectrum");
+    SpectrumCanvas(const std::string &windowName = "Spectrum");
     ~SpectrumCanvas() override;
 
     // Public because AppFrame::OnGlobalKeyDown/OnGlobalKeyUp forward here.

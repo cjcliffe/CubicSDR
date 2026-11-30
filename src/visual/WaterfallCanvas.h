@@ -12,7 +12,9 @@
 
 #include "wx/event.h"
 
-#include "ui/imgui/BgfxCanvas.h"
+#include "ui/imgui/PanelView.h"
+
+class wxKeyEvent;
 #include "ui/imgui/imgui_bgfx.h"
 #include "ColorTheme.h"
 #include "DemodulatorMgr.h"
@@ -22,13 +24,13 @@
 
 class SpectrumCanvas;
 
-class WaterfallCanvas : public BgfxCanvas {
+class WaterfallCanvas : public PanelView {
 public:
     enum DragState {
         WF_DRAG_NONE, WF_DRAG_BANDWIDTH_LEFT, WF_DRAG_BANDWIDTH_RIGHT, WF_DRAG_FREQUENCY, WF_DRAG_RANGE
     };
 
-    WaterfallCanvas(wxWindow *parent, const std::string &windowName = "Waterfall");
+    WaterfallCanvas(const std::string &windowName = "Waterfall");
     ~WaterfallCanvas() override;
 
     void setup(unsigned int fft_size_in, int waterfall_lines_in);

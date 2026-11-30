@@ -17,6 +17,10 @@
 #include "CubicSDRDefs.h"
 #include "AppFrame.h"
 #include "SpectrumCanvas.h"
+#include "ui/imgui/BgfxBackend.h"
+
+#include <wx/cursor.h>
+#include <wx/event.h>
 
 #include <algorithm>
 #include <cmath>
@@ -35,8 +39,8 @@ void drawCenterWText(
 
 } // namespace
 
-WaterfallCanvas::WaterfallCanvas(wxWindow *parent, const std::string &windowName)
-    : BgfxCanvas(parent), spectrumCanvas(nullptr), viewName(windowName), activeTheme(nullptr), texReady(false),
+WaterfallCanvas::WaterfallCanvas(const std::string &windowName)
+    : PanelView(), spectrumCanvas(nullptr), viewName(windowName), activeTheme(nullptr), texReady(false),
       isView(false), centerFreq(0), bandwidth(0), lastBandwidth(0), dragState(WF_DRAG_NONE),
       nextDragState(WF_DRAG_NONE), hoverDemod(nullptr), fft_size(0), new_fft_size(0), waterfall_lines(0),
       dragOfs(0), mouseZoom(1.0f), zoom(1.0f), freqMoving(false), freqMove(0.0), hoverAlpha(1.0f), scaleMove(0.0f),
@@ -46,7 +50,7 @@ WaterfallCanvas::WaterfallCanvas(wxWindow *parent, const std::string &windowName
     tex[0] = BGFX_INVALID_HANDLE;
     tex[1] = BGFX_INVALID_HANDLE;
     pacer.setLinesPerSecond(DEFAULT_WATERFALL_LPS);
-    SetCursor(wxCURSOR_CROSS);
+    requestCursor(wxCURSOR_CROSS);
 }
 
 WaterfallCanvas::~WaterfallCanvas() {
@@ -160,7 +164,7 @@ long long WaterfallCanvas::getFrequencyAt(float x, long long iqCenterFreq, long 
 
 void WaterfallCanvas::frameUpdate() {
     processInputQueue();
-    Refresh();
+    requestRefresh();
 }
 
 void WaterfallCanvas::processInputQueue() {
@@ -204,7 +208,7 @@ void WaterfallCanvas::processInputQueue() {
 }
 
 void WaterfallCanvas::updateTextures() {
-    if (!BgfxCanvas::isBackendReady()) {
+    if (!bgfxBackendIsReady()) {
         return;
     }
     unsigned int half = fft_size / 2;
@@ -332,10 +336,9 @@ void WaterfallCanvas::updateHoverState(float mx01) {
     if (altDown || isAltDown()) {
         nextDragState = WF_DRAG_RANGE;
         if (shiftDown || isShiftDown()) {
-            wxGetApp().getAppFrame()->setStatusText(
-                this, "Click and drag to create a new demodulator by range.");
+            showHelpTip("Click and drag to create a new demodulator by range.");
         } else {
-            wxGetApp().getAppFrame()->setStatusText(this, "Click and drag to set the current demodulator range.");
+            showHelpTip("Click and drag to set the current demodulator range.");
         }
     } else if (!demodsHover.empty() && !(shiftDown || isShiftDown())) {
         std::vector<WaterfallHover::HoverCandidate> candidates;
@@ -351,40 +354,37 @@ void WaterfallCanvas::updateHoverState(float mx01) {
 
         if (pick.zone == WaterfallHover::DragZone::None) {
             nextDragState = WF_DRAG_NONE;
-            SetCursor(wxCURSOR_CROSS);
+            requestCursor(wxCURSOR_CROSS);
             return;
         }
 
         hoverDemod = demodsHover[(size_t)pick.index];
 
         if (pick.zone == WaterfallHover::DragZone::Frequency) {
-            SetCursor(wxCURSOR_SIZING);
+            requestCursor(wxCURSOR_SIZING);
             nextDragState = WF_DRAG_FREQUENCY;
 
-            wxGetApp().getAppFrame()->setStatusText(this,
-                "Drag to change frequency. SPACE/0-9 direct input. [, ] nudge, M mute, V pin, DEL delete, C "
+            showHelpTip("Drag to change frequency. SPACE/0-9 direct input. [, ] nudge, M mute, V pin, DEL delete, C "
                 "center, E edit label, R record, TAB cycle selection.");
         } else {
             if (pick.zone == WaterfallHover::DragZone::BandwidthLeft) {
                 nextDragState = WF_DRAG_BANDWIDTH_LEFT;
-                SetCursor(wxCURSOR_SIZEWE);
+                requestCursor(wxCURSOR_SIZEWE);
             } else if (pick.zone == WaterfallHover::DragZone::BandwidthRight) {
                 nextDragState = WF_DRAG_BANDWIDTH_RIGHT;
-                SetCursor(wxCURSOR_SIZEWE);
+                requestCursor(wxCURSOR_SIZEWE);
             }
 
-            wxGetApp().getAppFrame()->setStatusText(this,
-                "Drag to change bandwidth. SPACE/0-9 direct input. [, ] nudge, M mute, V pin, DEL delete, C "
+            showHelpTip("Drag to change bandwidth. SPACE/0-9 direct input. [, ] nudge, M mute, V pin, DEL delete, C "
                 "center, E edit label, R record, TAB cycle selection.");
         }
     } else {
-        SetCursor(wxCURSOR_CROSS);
+        requestCursor(wxCURSOR_CROSS);
         nextDragState = WF_DRAG_NONE;
         if (shiftDown || isShiftDown()) {
-            wxGetApp().getAppFrame()->setStatusText(this, "Click to create a new demodulator or hold ALT to drag new range.");
+            showHelpTip("Click to create a new demodulator or hold ALT to drag new range.");
         } else {
-            wxGetApp().getAppFrame()->setStatusText(this,
-                "Click sets demodulator frequency, ALT-drag draws a range, SHIFT-click creates new. Arrows/wheel "
+            showHelpTip("Click sets demodulator frequency, ALT-drag draws a range, SHIFT-click creates new. Arrows/wheel "
                 "navigate/zoom, C centers, TAB cycles selection. Right-drag or SHIFT+UP/DOWN adjusts visual gain, "
                 "right-click resets it. Middle-drag up/down to glide-zoom. Shift-R/M record/mute all.");
         }
@@ -392,16 +392,12 @@ void WaterfallCanvas::updateHoverState(float mx01) {
 }
 
 void WaterfallCanvas::onEnterView() {
-    SetCursor(wxCURSOR_CROSS);
-#ifdef _WIN32
-    if (wxGetApp().getAppFrame()->canFocus()) {
-        SetFocus();
-    }
-#endif
+    requestCursor(wxCURSOR_CROSS);
+    requestFocus();
 }
 
 void WaterfallCanvas::onLeaveView() {
-    SetCursor(wxCURSOR_CROSS);
+    requestCursor(wxCURSOR_CROSS);
     hoverDemod = nullptr;
     hoverAlpha = 0.0f;
     mouseZoom = 1.0f;
@@ -534,8 +530,8 @@ void WaterfallCanvas::OnKeyDown(wxKeyEvent& event) {
 }
 
 void WaterfallCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
-    wxSize size = GetClientSize();
-    ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f), ImGuiCond_Always);
+    ViewSize size = viewSize();
+    ImGui::SetNextWindowPos(viewOrigin(), ImGuiCond_Always);
     ImGui::SetNextWindowSize(ImVec2((float)size.x, (float)size.y), ImGuiCond_Always);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowMinSize, ImVec2(0.0f, 0.0f));
@@ -545,9 +541,11 @@ void WaterfallCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
     ImVec2 origin = ImGui::GetWindowPos();
     ImVec2 wsize = ImGui::GetWindowSize();
     SpecFrame f{ImGui::GetWindowDrawList(), origin.x, origin.y, wsize.x, wsize.y};
-    bool hovered = isMouseInView() && mx >= 0.0f && my >= 0.0f && mx < wsize.x && my < wsize.y;
-    float mx01 = (mx - origin.x) / wsize.x;
-    float my01 = 1.0f - (my - origin.y) / wsize.y;
+    float lx = mx - origin.x;
+    float ly = my - origin.y;
+    bool hovered = isMouseInView() && lx >= 0.0f && ly >= 0.0f && lx < wsize.x && ly < wsize.y;
+    float mx01 = lx / wsize.x;
+    float my01 = 1.0f - ly / wsize.y;
     if (hovered) {
         mouseX01 = mx01;
     }
@@ -670,7 +668,7 @@ void WaterfallCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
                     }
 
                     wxGetApp().getDemodMgr().setActiveDemodulator(relDemod);
-                    SetCursor(wxCURSOR_SIZING);
+                    requestCursor(wxCURSOR_SIZING);
                     nextDragState = WF_DRAG_FREQUENCY;
                 }
                 dragState = WF_DRAG_NONE;
@@ -746,7 +744,7 @@ void WaterfallCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
         rightDown = true;
         rightDragDist = 0.0f;
         lastY01 = my01;
-        SetCursor(wxCURSOR_SIZENS);
+        requestCursor(wxCURSOR_SIZENS);
     }
     if (rightDown && hovered && spectrumCanvas) {
         float dy = my01 - lastY01;
@@ -759,13 +757,13 @@ void WaterfallCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
             spectrumCanvas->resetScaleFactorFromClick();
         }
         rightDown = false;
-        SetCursor(wxCURSOR_CROSS);
+        requestCursor(wxCURSOR_CROSS);
     }
 
     if (edges.middlePressed && hovered) {
         midZooming = true;
         midZoomStartY = (int)my;
-        SetCursor(wxCURSOR_SIZENS);
+        requestCursor(wxCURSOR_SIZENS);
     }
     if (midZooming) {
         int height = (int)wsize.y;
@@ -778,7 +776,7 @@ void WaterfallCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
             midZooming = false;
             zoom = 1.0f;
         }
-        SetCursor(wxCURSOR_CROSS);
+        requestCursor(wxCURSOR_CROSS);
     }
 
     if (edges.wheelRotV != 0 && hovered) {

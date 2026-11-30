@@ -12,6 +12,7 @@
 #include "FontScale.h"
 
 #include "wx/clipbrd.h"
+#include "wx/cursor.h"
 
 #include <algorithm>
 #include <chrono>
@@ -52,7 +53,7 @@ const char *allowedFor(ModemProps::ArgKind kind) {
 
 } // namespace
 
-ModemPropsCanvas::ModemPropsCanvas(wxWindow *parent) : BgfxCanvas(parent) {
+ModemPropsCanvas::ModemPropsCanvas() : PanelView() {
 }
 
 ModemPropsCanvas::~ModemPropsCanvas() = default;
@@ -67,7 +68,7 @@ void ModemPropsCanvas::initProperties(ModemArgInfoList newArgs, const Demodulato
 
     if (!demodInstance) {
         title = "Modem Settings";
-        Refresh();
+        requestRefresh();
         return;
     }
     title = demodInstance->getDemodulatorType() + " Settings";
@@ -115,14 +116,14 @@ void ModemPropsCanvas::initProperties(ModemArgInfoList newArgs, const Demodulato
     }
 
     fitColumns();
-    Refresh();
+    requestRefresh();
 }
 
 void ModemPropsCanvas::setCollapsed(bool state) {
     collapsed = state;
     editRow = -1;
     dropRow = -1;
-    Refresh();
+    requestRefresh();
 }
 
 bool ModemPropsCanvas::isCollapsed() const {
@@ -130,7 +131,7 @@ bool ModemPropsCanvas::isCollapsed() const {
 }
 
 void ModemPropsCanvas::fitColumns() {
-    int width = GetClientSize().x;
+    int width = viewSize().x;
     if (width <= 0) {
         return;
     }
@@ -147,11 +148,11 @@ void ModemPropsCanvas::fitColumns() {
         frac = 0.65f;
     }
     labelFrac = frac;
-    Refresh();
+    requestRefresh();
 }
 
 void ModemPropsCanvas::updateTheme() {
-    Refresh();
+    requestRefresh();
 }
 
 int ModemPropsCanvas::collapsedWidth() const {
@@ -175,7 +176,7 @@ void ModemPropsCanvas::editCopy() {
         wxTheClipboard->SetData(new wxTextDataObject(wxString::FromUTF8(edit.text.c_str())));
         wxTheClipboard->Close();
     }
-    Refresh();
+    requestRefresh();
 }
 
 void ModemPropsCanvas::editCut() {
@@ -189,7 +190,7 @@ void ModemPropsCanvas::editCut() {
     edit.text.clear();
     edit.cursor = 0;
     edit.selectAll = false;
-    Refresh();
+    requestRefresh();
 }
 
 void ModemPropsCanvas::editPaste() {
@@ -205,7 +206,7 @@ void ModemPropsCanvas::editPaste() {
         }
         wxTheClipboard->Close();
     }
-    Refresh();
+    requestRefresh();
 }
 
 void ModemPropsCanvas::editSelectAll() {
@@ -213,7 +214,25 @@ void ModemPropsCanvas::editSelectAll() {
         return;
     }
     ModemProps::editSelectAll(edit);
-    Refresh();
+    requestRefresh();
+}
+
+void ModemPropsCanvas::commitEditRow() {
+    if (editRow < 0 || editRow >= (int)rows.size()) {
+        editRow = -1;
+        return;
+    }
+    ModemProps::GridRow &row = rows[(size_t)editRow];
+    ModemProps::CommitResult r = ModemProps::commitValue(row, edit.text);
+    if (r.ok) {
+        row.value = r.value;
+        applyWrite(row.key, r.value);
+    }
+    editRow = -1;
+}
+
+void ModemPropsCanvas::commitEditors() {
+    commitEditRow();
 }
 
 void ModemPropsCanvas::applyWrite(const std::string &key, const std::string &value) {
@@ -242,8 +261,8 @@ void ModemPropsCanvas::applyWrite(const std::string &key, const std::string &val
 
 void ModemPropsCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
     using namespace ModemProps;
-    wxSize size = GetClientSize();
-    ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f), ImGuiCond_Always);
+    ViewSize size = viewSize();
+    ImGui::SetNextWindowPos(viewOrigin(), ImGuiCond_Always);
     ImGui::SetNextWindowSize(ImVec2((float)size.x, (float)size.y), ImGuiCond_Always);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowMinSize, ImVec2(0.0f, 0.0f));
@@ -314,19 +333,7 @@ void ModemPropsCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
         }
     }
 
-    auto commitEdit = [&]() {
-        if (editRow < 0 || editRow >= n) {
-            editRow = -1;
-            return;
-        }
-        GridRow &row = rows[(size_t)editRow];
-        CommitResult r = commitValue(row, edit.text);
-        if (r.ok) {
-            row.value = r.value;
-            applyWrite(row.key, r.value);
-        }
-        editRow = -1;
-    };
+    auto commitEdit = [&]() { commitEditRow(); };
 
     if (dropRow >= 0) {
         for (int i = 0; i < edges.numKeys; i++) {
@@ -473,8 +480,22 @@ void ModemPropsCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
     if (hover != tipRow) {
         tipRow = hover;
         if (hover >= 0 && !rows[(size_t)hover].description.empty()) {
-            wxGetApp().getAppFrame()->setStatusText(this, rows[(size_t)hover].description);
+            showHelpTip(rows[(size_t)hover].description);
         }
+    }
+    if (editRow >= 0) {
+        requestCursor(wxCURSOR_IBEAM);
+    } else if (hover >= 0 && hover < n) {
+        ModemProps::ArgKind kind = rows[(size_t)hover].kind;
+        if (kind == ModemProps::ArgKind::Enum || kind == ModemProps::ArgKind::Bool) {
+            requestCursor(wxCURSOR_HAND);
+        } else if (kind == ModemProps::ArgKind::None) {
+            requestCursor(wxCURSOR_ARROW);
+        } else {
+            requestCursor(wxCURSOR_IBEAM);
+        }
+    } else {
+        requestCursor(wxCURSOR_ARROW);
     }
 
     double nowS =

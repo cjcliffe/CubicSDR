@@ -421,7 +421,7 @@ SET (cubicsdr_sources
     src/visual/WaterfallCanvas.cpp
     src/visual/WaterfallPacer.cpp
     src/visual/GainCanvas.cpp
-    src/visual/ImagePanel.cpp
+
     src/process/VisualProcessor.cpp
     src/process/ScopeVisualProcessor.cpp
     src/process/SpectrumVisualProcessor.cpp
@@ -429,7 +429,7 @@ SET (cubicsdr_sources
     src/process/FFTDataDistributor.cpp
     src/process/SpectrumVisualDataThread.cpp
     src/ui/imgui/imgui_bgfx.cpp
-    src/ui/imgui/BgfxCanvas.cpp
+    src/ui/imgui/ShellCanvas.cpp
     ${imgui_SOURCE_DIR}/imgui.cpp
     ${imgui_SOURCE_DIR}/imgui_draw.cpp
     ${imgui_SOURCE_DIR}/imgui_tables.cpp
@@ -528,7 +528,7 @@ SET (cubicsdr_headers
     src/visual/WaterfallCanvas.h
     src/visual/WaterfallPacer.h
     src/visual/GainCanvas.h
-    src/visual/ImagePanel.h
+
     src/process/VisualProcessor.h
     src/process/ScopeVisualProcessor.h
     src/process/SpectrumVisualProcessor.h

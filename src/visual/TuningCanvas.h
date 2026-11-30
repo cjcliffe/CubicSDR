@@ -3,11 +3,13 @@
 
 #pragma once
 
-#include "ui/imgui/BgfxCanvas.h"
+#include "ui/imgui/PanelView.h"
 
 #include <string>
 
-class TuningCanvas : public BgfxCanvas {
+class wxKeyEvent;
+
+class TuningCanvas : public PanelView {
 public:
     enum ActiveState {
         TUNING_HOVER_NONE,
@@ -22,7 +24,7 @@ public:
         TUNING_DIRECTION_UP
     };
 
-    TuningCanvas(wxWindow *parent);
+    TuningCanvas();
     ~TuningCanvas() override;
 
     void setHelpTip(std::string tip);

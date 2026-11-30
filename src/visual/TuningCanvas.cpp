@@ -16,6 +16,9 @@
 #include "DemodulatorMgr.h"
 #include "FrequencyDialog.h"
 
+#include <wx/cursor.h>
+#include <wx/event.h>
+
 #include <cmath>
 #include <string>
 #include <vector>
@@ -147,7 +150,8 @@ void drawSnapBox(const TunerFrame &f, int snapExp, float viewHeightPx) {
     float x1 = floorf(xa < xb ? xb : xa);
     float y0 = floorf(ya < yb ? ya : yb);
     float y1 = floorf(ya < yb ? yb : ya);
-    f.dl->AddRect(ImVec2(x0, y0), ImVec2(x1 + 1.0f, y1 + 1.0f), IM_COL32(255, 0, 0, 255), 0.0f, 0, 1.0f);
+    f.dl->AddRect(ImVec2(x0 + 0.5f, y0 + 0.5f), ImVec2(x1 + 0.5f, y1 + 0.5f), IM_COL32(255, 0, 0, 255),
+        0.0f, 0, 1.0f);
 }
 
 const char *hoverTip(TuningCanvas::ActiveState state) {
@@ -168,7 +172,7 @@ const char *hoverTip(TuningCanvas::ActiveState state) {
 
 } // namespace
 
-TuningCanvas::TuningCanvas(wxWindow *parent) : BgfxCanvas(parent) {
+TuningCanvas::TuningCanvas() : PanelView() {
 }
 
 TuningCanvas::~TuningCanvas() = default;
@@ -179,7 +183,7 @@ void TuningCanvas::setHelpTip(std::string tip) {
 
 void TuningCanvas::setHalfBand(bool hb) {
     view.halfBand = hb;
-    Refresh();
+    requestRefresh();
 }
 
 void TuningCanvas::OnKeyDown(wxKeyEvent &event) {
@@ -316,8 +320,8 @@ void TuningCanvas::updateHover(float mx01, float my01) {
 void TuningCanvas::frameUpdate() {
     if (view.mouseDown && isMouseInView()) {
         if (view.downState != TUNING_HOVER_NONE) {
-            wxSize size = GetClientSize();
-            float mx01 = size.x > 0 ? mouseX() / (float)size.x : 0.0f;
+            ViewSize size = viewSize();
+            float mx01 = size.x > 0 ? (mouseX() - viewOrigin().x) / (float)size.x : 0.0f;
             view.dragAccum += 5.0f * (mx01 - view.originMouseX);
             TunerStep::DragSteps drag = TunerStep::dragSteps(view.dragAccum);
             view.dragAccum = drag.rest;
@@ -351,13 +355,13 @@ void TuningCanvas::frameUpdate() {
         view.paintedAlt = view.altDown;
         view.paintedShift = view.shiftDown;
         view.firstPaintCheck = false;
-        Refresh();
+        requestRefresh();
     }
 }
 
 void TuningCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
-    wxSize size = GetClientSize();
-    ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f), ImGuiCond_Always);
+    ViewSize size = viewSize();
+    ImGui::SetNextWindowPos(viewOrigin(), ImGuiCond_Always);
     ImGui::SetNextWindowSize(ImVec2((float)size.x, (float)size.y), ImGuiCond_Always);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowMinSize, ImVec2(0.0f, 0.0f));
@@ -366,9 +370,11 @@ void TuningCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
             | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoBringToFrontOnFocus);
     ImVec2 origin = ImGui::GetWindowPos();
     ImVec2 wsize = ImGui::GetWindowSize();
-    bool tunerHovered = isMouseInView() && mx >= 0.0f && my >= 0.0f && mx < wsize.x && my < wsize.y;
-    view.mouseMX = (mx - origin.x) / wsize.x;
-    view.mouseMY = 1.0f - (my - origin.y) / wsize.y;
+    float lx = mx - origin.x;
+    float ly = my - origin.y;
+    bool tunerHovered = isMouseInView() && lx >= 0.0f && ly >= 0.0f && lx < wsize.x && ly < wsize.y;
+    view.mouseMX = lx / wsize.x;
+    view.mouseMY = 1.0f - ly / wsize.y;
     view.shiftDown = isShiftDown();
     view.altDown = isAltDown();
     if (edges.mouseLeft) {
@@ -531,7 +537,7 @@ void TuningCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
     }
     if (haveTip && tip != view.lastTip) {
         view.lastTip = tip;
-        wxGetApp().getAppFrame()->setStatusText(this, view.lastTip);
+        showHelpTip(view.lastTip);
     }
 }
 
@@ -539,16 +545,12 @@ void TuningCanvas::onEnterView() {
     view.hoverIndex = 0;
     view.hoverState = TUNING_HOVER_NONE;
     view.currentPPM = wxGetApp().getPPM();
-    SetCursor(wxCURSOR_ARROW);
-#ifdef _WIN32
-    if (wxGetApp().getAppFrame()->canFocus()) {
-        SetFocus();
-    }
-#endif
+    requestCursor(wxCURSOR_ARROW);
+    requestFocus();
 }
 
 void TuningCanvas::onLeaveView() {
-    SetCursor(wxCURSOR_CROSS);
+    requestCursor(wxCURSOR_CROSS);
     view.hoverIndex = 0;
     view.hoverState = TUNING_HOVER_NONE;
 }

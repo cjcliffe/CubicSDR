@@ -17,6 +17,9 @@
 #include "CubicSDR.h"
 #include "AppFrame.h"
 
+#include <wx/cursor.h>
+#include <wx/event.h>
+
 #include <cmath>
 #include <cstring>
 
@@ -272,17 +275,17 @@ void drawSpectrumPanel(ImDrawList *dl, const Proj &f, const std::vector<float> &
 
 } // namespace
 
-ScopeCanvas::ScopeCanvas(wxWindow *parent)
-    : BgfxCanvas(parent), ppmMode(false), showDb(true), panelSpacing(0.4f), leftDown(false), lastX01(0.0f),
+ScopeCanvas::ScopeCanvas()
+    : PanelView(), ppmMode(false), showDb(true), panelSpacing(0.4f), leftDown(false), lastX01(0.0f),
       scopeMode(SCOPE_MODE_Y), specFloor(0.0), specCeil(1.0), specFftSize(0), specCenter(0), specSpan(0) {
     inputData->set_max_num_items(2);
-    SetCursor(wxCURSOR_SIZEWE);
+    requestCursor(wxCURSOR_SIZEWE);
 }
 
 ScopeCanvas::~ScopeCanvas() = default;
 
 void ScopeCanvas::frameUpdate() {
-    Refresh();
+    requestRefresh();
 }
 
 ScopeRenderDataQueuePtr ScopeCanvas::getInputQueue() {
@@ -324,9 +327,9 @@ void ScopeCanvas::setHelpTip(std::string tip) {
 
 void ScopeCanvas::onEnterView() {
     if (!helpTip.empty()) {
-        wxGetApp().getAppFrame()->setStatusText(this, helpTip);
+        showHelpTip(helpTip);
     }
-    SetCursor(wxCURSOR_SIZEWE);
+    requestCursor(wxCURSOR_SIZEWE);
 }
 
 void ScopeCanvas::onLeaveView() {
@@ -347,8 +350,8 @@ void ScopeCanvas::OnKeyUp(wxKeyEvent& event) {
 }
 
 void ScopeCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
-    wxSize size = GetClientSize();
-    ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f), ImGuiCond_Always);
+    ViewSize size = viewSize();
+    ImGui::SetNextWindowPos(viewOrigin(), ImGuiCond_Always);
     ImGui::SetNextWindowSize(ImVec2((float)size.x, (float)size.y), ImGuiCond_Always);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowMinSize, ImVec2(0.0f, 0.0f));
@@ -358,8 +361,10 @@ void ScopeCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
     ImVec2 origin = ImGui::GetWindowPos();
     ImVec2 wsize = ImGui::GetWindowSize();
     ImDrawList *dl = ImGui::GetWindowDrawList();
-    bool hovered = isMouseInView() && mx >= 0.0f && my >= 0.0f && mx < wsize.x && my < wsize.y;
-    float mx01 = (mx - origin.x) / wsize.x;
+    float lx = mx - origin.x;
+    float ly = my - origin.y;
+    bool hovered = isMouseInView() && lx >= 0.0f && ly >= 0.0f && lx < wsize.x && ly < wsize.y;
+    float mx01 = lx / wsize.x;
 
     ScopeRenderDataPtr avData;
     while (inputData->try_pop(avData)) {
@@ -422,7 +427,7 @@ void ScopeCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
         ImVec2(origin.x + wsize.x, origin.y + wsize.y), bgTop, bgTop, bgBottom, bgBottom);
 
     bool scopeFront = fabsf(scopeX) <= fabsf(specX);
-    float viewHPx = (float)GetClientSize().y * (float)GetContentScaleFactor();
+    float viewHPx = (float)viewSize().y * contentScale();
     auto drawScopeF = [&]() {
         if (showScope) {
             drawScopePanel(dl, makePanelProj(scopeX, origin.x, origin.y, wsize.x, wsize.y), scopeMode,

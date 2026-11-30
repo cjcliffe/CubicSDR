@@ -8,15 +8,15 @@
 #include <string>
 #include <vector>
 
-#include "ui/imgui/BgfxCanvas.h"
+#include "ui/imgui/PanelView.h"
 #include "BookmarkTree.h"
 #include "ModemProps.h"
 #include "DemodulatorInstance.h"
 #include "BookmarkMgr.h"
 
-class BookmarkCanvas : public BgfxCanvas {
+class BookmarkCanvas : public PanelView {
 public:
-    explicit BookmarkCanvas(wxWindow *parent);
+    explicit BookmarkCanvas();
     ~BookmarkCanvas() override;
 
     void updateActiveList();
@@ -28,6 +28,7 @@ public:
     void updateTheme();
     void pollUpdates();
     bool capturesKeys() const;
+    void commitEditors() override;
     void editCopy() override;
     void editCut() override;
     void editPaste() override;

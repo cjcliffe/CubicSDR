@@ -3,13 +3,13 @@
 
 #pragma once
 
-#include "ui/imgui/BgfxCanvas.h"
+#include "ui/imgui/PanelView.h"
 
 #include <string>
 
-class MeterCanvas : public BgfxCanvas {
+class MeterCanvas : public PanelView {
 public:
-    MeterCanvas(wxWindow *parent, const char *viewName);
+    MeterCanvas(const char *viewName);
     ~MeterCanvas() override;
 
     void setLevel(float level_in);

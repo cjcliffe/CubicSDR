@@ -3,7 +3,7 @@
 
 #include "AppFrame.h"
 #include "SplitUtil.h"
-#include "ui/imgui/BgfxCanvas.h"
+#include "ui/imgui/ShellCanvas.h"
 
 #include "wx/wxprec.h"
 
@@ -21,6 +21,7 @@
 #include <vector>
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #ifdef _WIN32
 #include <mmsystem.h>
 #include <atomic>
@@ -32,7 +33,6 @@
 #include "DataTree.h"
 #include "ColorTheme.h"
 #include "DemodulatorMgr.h"
-#include "ImagePanel.h"
 #include "ActionDialog.h"
 #include "TuneRange.h"
 #include "SpectrumDsp.h"
@@ -59,10 +59,6 @@ EVT_MENU(wxID_ANY, AppFrame::OnMenu)
 EVT_TIMER(wxID_FRAME_TIMER, AppFrame::OnFrameTimer)
 EVT_MENU_OPEN(AppFrame::OnMenuOpen)
 EVT_MENU_CLOSE(AppFrame::OnMenuClose)
-EVT_SPLITTER_DCLICK(wxID_ANY, AppFrame::OnDoubleClickSash)
-EVT_SPLITTER_UNSPLIT(wxID_ANY, AppFrame::OnUnSplit)
-EVT_SPLITTER_SASH_POS_CHANGED(wxID_ANY, AppFrame::OnSashChanged)
-EVT_SPLITTER_SASH_POS_CHANGING(wxID_ANY, AppFrame::OnSashChanging)
 wxEND_EVENT_TABLE()
 
 #ifdef USE_HAMLIB
@@ -124,234 +120,62 @@ AppFrame::AppFrame() :
     deviceChanged.store(false);
     modemPropertiesUpdated.store(false);
 
-    demodTray = new wxBoxSizer(wxHORIZONTAL);
-    auto *demodScopeTray = new wxBoxSizer(wxVERTICAL);
-    auto *demodTunerTray = new wxBoxSizer(wxHORIZONTAL);
+    shell = new ShellCanvas(this);
 
-    mainSplitter = new wxSplitterWindow( this, wxID_MAIN_SPLITTER, wxDefaultPosition, wxDefaultSize, wxSP_3DSASH | wxSP_LIVE_UPDATE );
-    mainSplitter->SetSashGravity(0.0);
-    mainSplitter->SetMinimumPaneSize(1);
-
-    auto *demodPanel = new wxPanel(mainSplitter, wxID_ANY);
-
-#ifdef CUBICSDR_HEADER_IMAGE
-    wxFileName exePath = wxFileName(wxStandardPaths::Get().GetExecutablePath());
-    std::string headerPath = exePath.GetPath().ToStdString();
-    headerPath += filePathSeparator + std::string("" CUBICSDR_HEADER_IMAGE);
-    wxInitAllImageHandlers();
-
-    ImagePanel *imgPanel = new ImagePanel(demodPanel, headerPath, wxBITMAP_TYPE_ANY);
-
-    std::string headerBgColor = "" CUBICSDR_HEADER_BG;
-    if (headerBgColor != "") {
-        imgPanel->SetBackgroundColour(wxColour(headerBgColor));
-    }
-
-    imgPanel->SetBestFittingSize(wxSize(200, 0));
-
-    demodTray->Add(imgPanel, 0, wxEXPAND | wxALL, 0);
-    demodTray->AddSpacer(1);
-#endif
-            
-    gainCanvas = new GainCanvas(demodPanel);
+    gainCanvas = new GainCanvas();
     gainCanvas->setHelpTip("Tuner gains, usually in dB. Click / use Mousewheel to change.");
-    gainSizerItem = demodTray->Add(gainCanvas, 0, wxEXPAND | wxALL, 0);
-    gainSizerItem->Show(false);
-    gainSpacerItem = demodTray->AddSpacer(1);
-    gainSpacerItem->Show(false);
-
-    // Demod mode selector
-    demodModeSelector = makeModemSelectorPanel(demodPanel);
-
-    demodTray->Add(demodModeSelector, 2, wxEXPAND | wxALL, 0);
-    
+    demodModeSelector = makeModemSelectorPanel();
 #ifdef ENABLE_DIGITAL_LAB
-    // Digital Lab Mode Selector
-    demodModeSelectorAdv = makeModemAdvSelectorPanel(demodPanel);
-    demodTray->Add(demodModeSelectorAdv, 3, wxEXPAND | wxALL, 0);
+    demodModeSelectorAdv = makeModemAdvSelectorPanel();
 #endif
-            
-    // Modem properties panel
-    modemProps = makeModemProperties(demodPanel);
-
-    demodTray->Add(modemProps, 15, wxEXPAND | wxALL, 0);
-
-#ifndef __APPLE__
-    demodTray->AddSpacer(1);
-#endif
-      
+    modemProps = makeModemProperties();
 #if CUBICSDR_ENABLE_VIEW_DEMOD
-    // Demodulator View
-    auto *demodVisuals = new wxBoxSizer(wxVERTICAL);
-
-    // Demod Spectrum
-    demodSpectrumCanvas = makeDemodSpectrumCanvas(demodPanel);
-    demodVisuals->Add(demodSpectrumCanvas, 3, wxEXPAND | wxALL, 0);
-
+    demodSpectrumCanvas = makeDemodSpectrumCanvas();
     wxGetApp().getDemodSpectrumProcessor()->setup(DEFAULT_DMOD_FFT_SIZE);
     wxGetApp().getDemodSpectrumProcessor()->attachOutput(demodSpectrumCanvas->getVisualDataQueue());
-
-    demodVisuals->AddSpacer(1);
-
-    // Demod Waterfall
-    demodWaterfallCanvas = makeWaterfallCanvas(demodPanel);
+    demodWaterfallCanvas = makeWaterfallCanvas();
     demodWaterfallCanvas->attachSpectrumCanvas(demodSpectrumCanvas);
-    demodVisuals->Add(demodWaterfallCanvas, 6, wxEXPAND | wxALL, 0);
-
     demodSpectrumCanvas->attachWaterfallCanvas(demodWaterfallCanvas);
-
     wxGetApp().getDemodSpectrumProcessor()->attachOutput(demodWaterfallCanvas->getVisualDataQueue());
-    demodVisuals->SetMinSize(wxSize(128,-1));
-
-    demodTray->Add(demodVisuals, 30, wxEXPAND | wxALL, 0);
-    demodTray->AddSpacer(1);
 #else
     demodSpectrumCanvas = nullptr;
     demodWaterfallCanvas = nullptr;
 #endif
-
-    // Demod Signal/Squelch Meter
-    demodSignalMeter = makeSignalMeter(demodPanel);
-    demodTray->Add(demodSignalMeter, 1, wxEXPAND | wxALL, 0);
-    demodTray->AddSpacer(1);
-
+    demodSignalMeter = makeSignalMeter();
 #if CUBICSDR_ENABLE_VIEW_SCOPE
-    // Scope
-    scopeCanvas = makeScopeCanvas(demodPanel);
-    demodScopeTray->Add(scopeCanvas, 8, wxEXPAND | wxALL, 0);
-
+    scopeCanvas = makeScopeCanvas();
     wxGetApp().getScopeProcessor()->setup(DEFAULT_SCOPE_FFT_SIZE);
     wxGetApp().getScopeProcessor()->attachOutput(scopeCanvas->getInputQueue());
-
-    demodScopeTray->AddSpacer(1);
 #else
     scopeCanvas = nullptr;
 #endif
-
-    // Delta Lock Button
-    deltaLockButton = makeDeltaLockButton(demodPanel);
-
-    demodTunerTray->Add(deltaLockButton, 0, wxEXPAND | wxALL, 0);
-    demodTunerTray->AddSpacer(1);
-
-    // Modem Tuner
-    demodTuner = makeModemTuner(demodPanel);
-    demodTunerTray->Add(demodTuner, 1, wxEXPAND | wxALL, 0);
-
-    demodScopeTray->Add(demodTunerTray, 1, wxEXPAND | wxALL, 0);
-    demodTray->Add(demodScopeTray, 30, wxEXPAND | wxALL, 0);
-    demodTray->AddSpacer(1);
-
-    auto *demodGainTray = new wxBoxSizer(wxVERTICAL);
-
-    // Demod Gain Meter
-    demodGainMeter = makeModemGainMeter(demodPanel);
-    demodGainTray->Add(demodGainMeter, 8, wxEXPAND | wxALL, 0);
-    demodGainTray->AddSpacer(1);
-
-    // Solo Button
-    soloModeButton = makeSoloModeButton(demodPanel);
-    demodGainTray->Add(soloModeButton, 1, wxEXPAND | wxALL, 0);
-    demodGainTray->AddSpacer(1);
-
-    // Record Button
-    demodRecordButton = makeDemodRecordButton(demodPanel);
-    demodGainTray->Add(demodRecordButton, 1, wxEXPAND | wxALL, 0);
-    demodGainTray->AddSpacer(1);
-
-    // Mute Button
-    demodMuteButton = makeModemMuteButton(demodPanel);
-    demodGainTray->Add(demodMuteButton, 1, wxEXPAND | wxALL, 0);
-
-    demodTray->Add(demodGainTray, 1, wxEXPAND | wxALL, 0);
-    
-    demodPanel->SetSizer(demodTray);
-
-    bookmarkSplitter = new wxSplitterWindow(mainSplitter, wxID_BM_SPLITTER, wxDefaultPosition, wxDefaultSize, wxSP_3DSASH | wxSP_LIVE_UPDATE );
-    bookmarkSplitter->SetMinimumPaneSize(1);
-    bookmarkSplitter->SetSashGravity(0.0);
-        
-    mainVisSplitter = new wxSplitterWindow( bookmarkSplitter, wxID_VIS_SPLITTER, wxDefaultPosition, wxDefaultSize, wxSP_3DSASH | wxSP_LIVE_UPDATE );
-    mainVisSplitter->SetMinimumPaneSize(1);
-    mainVisSplitter->SetSashGravity(0.0);
-        
-    auto *spectrumPanel = new wxPanel(mainVisSplitter, wxID_ANY);
-    auto *spectrumSizer = new wxBoxSizer(wxHORIZONTAL);
-
-    // Spectrum Canvas
-    spectrumCanvas = makeSpectrumCanvas(spectrumPanel);
-
+    deltaLockButton = makeDeltaLockButton();
+    demodTuner = makeModemTuner();
+    demodGainMeter = makeModemGainMeter();
+    soloModeButton = makeSoloModeButton();
+    demodRecordButton = makeDemodRecordButton();
+    demodMuteButton = makeModemMuteButton();
+    spectrumCanvas = makeSpectrumCanvas();
     wxGetApp().getSpectrumProcessor()->setup(DEFAULT_FFT_SIZE);
     wxGetApp().getSpectrumProcessor()->attachOutput(spectrumCanvas->getVisualDataQueue());
-
-    spectrumSizer->Add(spectrumCanvas, 63, wxEXPAND | wxALL, 0);
-    spectrumSizer->AddSpacer(1);
-
-    auto *spectrumCtlTray = new wxBoxSizer(wxVERTICAL);
-
-    // Peak Hold
-    peakHoldButton = makePeakHoldButton(spectrumPanel);
-    spectrumCtlTray->Add(peakHoldButton, 1, wxEXPAND | wxALL, 0);
-    spectrumCtlTray->AddSpacer(1);
-
-    // Spectrum Average Meter
-    spectrumAvgMeter = makeSpectrumAvgMeter(spectrumPanel);
-    spectrumCtlTray->Add(spectrumAvgMeter, 8, wxEXPAND | wxALL, 0);
-    spectrumSizer->Add(spectrumCtlTray, 1, wxEXPAND | wxALL, 0);
-    spectrumPanel->SetSizer(spectrumSizer);
-
-    auto *waterfallPanel = new wxPanel(mainVisSplitter, wxID_ANY);
-    auto *waterfallSizer = new wxBoxSizer(wxHORIZONTAL);
-
-    // Waterfall
-    waterfallCanvas = makeWaterfall(waterfallPanel);
-    // Create and connect the FFT visual data thread
+    peakHoldButton = makePeakHoldButton();
+    spectrumAvgMeter = makeSpectrumAvgMeter();
+    waterfallCanvas = makeWaterfall();
     waterfallDataThread = new FFTVisualDataThread();
     waterfallDataThread->setInputQueue("IQDataInput", wxGetApp().getWaterfallVisualQueue());
     waterfallDataThread->setOutputQueue("FFTDataOutput", waterfallCanvas->getVisualDataQueue());
     waterfallDataThread->getProcessor()->setHideDC(true);
-
     t_FFTData = new std::thread(&FFTVisualDataThread::threadMain, waterfallDataThread);
-
-
-    // Waterfall speed meter
-    waterfallSpeedMeter = makeWaterfallSpeedMeter(waterfallPanel);
-
-    waterfallSizer->Add(waterfallCanvas, 63, wxEXPAND | wxALL, 0);
-    waterfallSizer->AddSpacer(1);
-    waterfallSizer->Add(waterfallSpeedMeter, 1, wxEXPAND | wxALL, 0);
-    waterfallPanel->SetSizer(waterfallSizer);
-
-    mainVisSplitter->SplitHorizontally( spectrumPanel, waterfallPanel, 0 );
-
-    // Bookmark View
-    bookmarkView = new BookmarkCanvas(bookmarkSplitter);
-    bookmarkSplitter->SplitVertically( bookmarkView, mainVisSplitter );
-    mainSplitter->SplitHorizontally( demodPanel, bookmarkSplitter );
-    mainSplitter->Bind(wxEVT_SIZE, &AppFrame::OnSplitterSize, this);
-    bookmarkSplitter->Bind(wxEVT_SIZE, &AppFrame::OnSplitterSize, this);
-    mainVisSplitter->Bind(wxEVT_SIZE, &AppFrame::OnSplitterSize, this);
-
-
-    // TODO: refactor these..
+    waterfallSpeedMeter = makeWaterfallSpeedMeter();
+    bookmarkView = new BookmarkCanvas();
     waterfallCanvas->attachSpectrumCanvas(spectrumCanvas);
     spectrumCanvas->attachWaterfallCanvas(waterfallCanvas);
 
-    // Hosts repainted once per frame-timer tick, in registration order.
-    frameHosts = {
-        demodTuner, gainCanvas, waterfallSpeedMeter, spectrumAvgMeter,
-        demodGainMeter, demodSignalMeter, demodSpectrumCanvas, spectrumCanvas,
-        demodWaterfallCanvas, waterfallCanvas, scopeCanvas, demodModeSelector,
-        deltaLockButton, demodRecordButton, soloModeButton, demodMuteButton,
-        peakHoldButton
-    };
-#ifdef ENABLE_DIGITAL_LAB
-    frameHosts.push_back(demodModeSelectorAdv);
-#endif
+    buildShellLayout();
 
     // Primary sizer for the window
     auto *vbox = new wxBoxSizer(wxVERTICAL);
-    vbox->Add(mainSplitter, 1, wxEXPAND | wxALL, 0);
+    vbox->Add(shell, 1, wxEXPAND | wxALL, 0);
 
     this->SetSizer(vbox);
 
@@ -367,7 +191,7 @@ AppFrame::AppFrame() :
     // Show the window
     Show();
 
-    restoreSplitterPositions();
+    restoreShellSplits();
 
 #ifdef _WIN32
     startFrameTimer();
@@ -439,44 +263,216 @@ void AppFrame::initMenuBar() {// File Menu
 
 constexpr float MAIN_SPLIT_DEFAULT = 10.0f / 37.0f;
 constexpr float VIS_SPLIT_DEFAULT = 6.0f / 25.0f;
+constexpr float BOOKMARK_PX_DEFAULT = 200.0f;
+constexpr float TRAY_COL_WIDTH = 25.0f;
 
-static int splitSpan(wxSplitterWindow *splitter) {
-    wxSize size = splitter->GetSize();
-    return splitter->GetSplitMode() == wxSPLIT_VERTICAL ? size.x : size.y;
+enum ShellPanels {
+    SP_LOGO,
+    SP_GAIN,
+    SP_MODE,
+    SP_MODE_ADV,
+    SP_PROPS,
+    SP_DEMOD_SPEC,
+    SP_DEMOD_WATER,
+    SP_SIGNAL,
+    SP_SCOPE,
+    SP_DELTA,
+    SP_TUNER,
+    SP_GAIN_METER,
+    SP_SOLO,
+    SP_RECORD,
+    SP_MUTE,
+    SP_SPECTRUM,
+    SP_PEAK,
+    SP_AVG,
+    SP_WATERFALL,
+    SP_SPEED,
+    SP_BOOKMARKS
+};
+
+void AppFrame::buildShellLayout() {
+    SizerLayout::Layout &tree = shell->layout();
+    shell->attachPanel(SP_GAIN, gainCanvas);
+    shell->attachPanel(SP_MODE, demodModeSelector);
+#ifdef ENABLE_DIGITAL_LAB
+    shell->attachPanel(SP_MODE_ADV, demodModeSelectorAdv);
+#endif
+    shell->attachPanel(SP_PROPS, modemProps);
+#if CUBICSDR_ENABLE_VIEW_DEMOD
+    shell->attachPanel(SP_DEMOD_SPEC, demodSpectrumCanvas);
+    shell->attachPanel(SP_DEMOD_WATER, demodWaterfallCanvas);
+#endif
+    shell->attachPanel(SP_SIGNAL, demodSignalMeter);
+#if CUBICSDR_ENABLE_VIEW_SCOPE
+    shell->attachPanel(SP_SCOPE, scopeCanvas);
+#endif
+    shell->attachPanel(SP_DELTA, deltaLockButton);
+    shell->attachPanel(SP_TUNER, demodTuner);
+    shell->attachPanel(SP_GAIN_METER, demodGainMeter);
+    shell->attachPanel(SP_SOLO, soloModeButton);
+    shell->attachPanel(SP_RECORD, demodRecordButton);
+    shell->attachPanel(SP_MUTE, demodMuteButton);
+    shell->attachPanel(SP_SPECTRUM, spectrumCanvas);
+    shell->attachPanel(SP_PEAK, peakHoldButton);
+    shell->attachPanel(SP_AVG, spectrumAvgMeter);
+    shell->attachPanel(SP_WATERFALL, waterfallCanvas);
+    shell->attachPanel(SP_SPEED, waterfallSpeedMeter);
+    shell->attachPanel(SP_BOOKMARKS, bookmarkView);
+#ifdef CUBICSDR_HEADER_IMAGE
+    wxFileName exePath = wxFileName(wxStandardPaths::Get().GetExecutablePath());
+    std::string headerPath = exePath.GetPath().ToStdString();
+    headerPath += filePathSeparator + std::string("" CUBICSDR_HEADER_IMAGE);
+    wxInitAllImageHandlers();
+    auto *logo = new LogoPanel(headerPath, std::string("" CUBICSDR_HEADER_BG));
+    shell->attachPanel(SP_LOGO, logo);
+#endif
+
+    int pGainMeter = tree.addPanel(SP_GAIN_METER);
+    int pSolo = tree.addPanel(SP_SOLO);
+    int pRecord = tree.addPanel(SP_RECORD);
+    int pMute = tree.addPanel(SP_MUTE);
+    int gainPair = tree.addSplit(false, pRecord, pMute, 0.5f);
+    tree.setFixed(gainPair, 28.0f);
+    int gainTrio = tree.addSplit(false, pSolo, gainPair, 0.5f);
+    tree.setFixed(gainTrio, 28.0f);
+    int gainTray = tree.addSplit(false, pGainMeter, gainTrio, 0.5f);
+    tree.setFixedSecond(gainTray, 84.0f);
+
+    int pDelta = tree.addPanel(SP_DELTA);
+    int pTuner = tree.addPanel(SP_TUNER);
+    int tunerTray = tree.addSplit(true, pDelta, pTuner, 0.0f);
+    tree.setSplitMins(tunerTray, 20.0f, 200.0f);
+
+#if CUBICSDR_ENABLE_VIEW_SCOPE
+    int pScope = tree.addPanel(SP_SCOPE);
+    int scopeTray = tree.addSplit(false, pScope, tunerTray, 8.0f / 9.0f);
+    tree.setSplitMins(scopeTray, 16.0f, 28.0f);
+#else
+    int scopeTray = tunerTray;
+#endif
+
+#if CUBICSDR_ENABLE_VIEW_DEMOD
+    int pDemodSpec = tree.addPanel(SP_DEMOD_SPEC);
+    int pDemodWater = tree.addPanel(SP_DEMOD_WATER);
+    int visuals = tree.addSplit(false, pDemodSpec, pDemodWater, 1.0f / 3.0f);
+    tree.setSplitMins(visuals, 8.0f, 8.0f);
+#endif
+
+    int pSpectrum = tree.addPanel(SP_SPECTRUM);
+    int pPeak = tree.addPanel(SP_PEAK);
+    int pAvg = tree.addPanel(SP_AVG);
+    int ctlTray = tree.addSplit(false, pPeak, pAvg, 1.0f / 9.0f);
+    tree.setSplitMins(ctlTray, 24.0f, 8.0f);
+    int spectrumRow = tree.addSplit(true, pSpectrum, ctlTray, 0.5f);
+    tree.setFixedSecond(spectrumRow, TRAY_COL_WIDTH);
+
+    int pWaterfall = tree.addPanel(SP_WATERFALL);
+    int pSpeed = tree.addPanel(SP_SPEED);
+    int waterfallRow = tree.addSplit(true, pWaterfall, pSpeed, 0.5f);
+    tree.setFixedSecond(waterfallRow, TRAY_COL_WIDTH);
+
+    int pBookmarks = tree.addPanel(SP_BOOKMARKS);
+    splitVis = tree.addSplit(false, spectrumRow, waterfallRow, VIS_SPLIT_DEFAULT);
+    tree.setSplitMins(splitVis, 1.0f, 1.0f);
+    splitBookmark = tree.addSplit(true, pBookmarks, splitVis, 0.5f);
+    tree.setSplitMins(splitBookmark, 1.0f, 1.0f);
+
+    int pSignal = tree.addPanel(SP_SIGNAL);
+    int trayR6 = tree.addSplit(true, scopeTray, gainTray, 0.5f);
+    tree.setFixedSecond(trayR6, TRAY_COL_WIDTH);
+    int trayR5 = tree.addSplit(true, pSignal, trayR6, 1.0f / 32.0f);
+    tree.setSplitMins(trayR5, 12.0f, 100.0f);
+#if CUBICSDR_ENABLE_VIEW_DEMOD
+    int trayR4 = tree.addSplit(true, visuals, trayR5, 30.0f / 62.0f);
+    tree.setSplitMins(trayR4, 128.0f, 100.0f);
+#else
+    int trayR4 = trayR5;
+#endif
+    int pProps = tree.addPanel(SP_PROPS);
+    splitProps = tree.addSplit(true, pProps, trayR4, 0.5f);
+    tree.setFixed(splitProps, (float)modemProps->expandedWidth());
+    int pMode = tree.addPanel(SP_MODE);
+#ifdef ENABLE_DIGITAL_LAB
+    int pAdv = tree.addPanel(SP_MODE_ADV);
+    int trayR2b = tree.addSplit(true, pAdv, splitProps, 0.5f);
+    tree.setFixed(trayR2b, 50.0f);
+    int trayR2 = tree.addSplit(true, pMode, trayR2b, 0.5f);
+    tree.setFixed(trayR2, 50.0f);
+#else
+    int trayR2 = tree.addSplit(true, pMode, splitProps, 0.5f);
+    tree.setFixed(trayR2, 50.0f);
+#endif
+    int pGainLeaf = tree.addPanel(SP_GAIN);
+    splitGain = tree.addSplit(true, pGainLeaf, trayR2, 0.0f);
+    tree.setSplitMins(splitGain, 40.0f, 40.0f);
+#ifdef CUBICSDR_HEADER_IMAGE
+    int pLogo = tree.addPanel(SP_LOGO);
+    int trayR0 = tree.addSplit(true, pLogo, splitGain, 0.5f);
+    tree.setFixed(trayR0, 200.0f);
+    int trayRoot = trayR0;
+#else
+    int trayRoot = splitGain;
+#endif
+
+    splitMain = tree.addSplit(false, trayRoot, splitBookmark, MAIN_SPLIT_DEFAULT);
+    tree.setSplitMins(splitMain, 1.0f, 1.0f);
+    tree.setRoot(splitMain);
+    shell->trackSplit(splitMain);
+    shell->trackSplit(splitBookmark);
+    shell->trackSplit(splitVis);
+
+    tree.setPanelVisible(SP_GAIN, false);
+    tree.setPanelVisible(SP_BOOKMARKS, wxGetApp().getConfig()->getBookmarksVisible());
+
+    shell->onSplitChanged = [this](int id, float frac) {
+        AppConfig *cfg = wxGetApp().getConfig();
+        if (id == splitMain) {
+            cfg->setMainSplit(frac);
+        } else if (id == splitBookmark) {
+            cfg->setBookmarkSplit(frac);
+        } else if (id == splitVis) {
+            cfg->setVisSplit(frac);
+        }
+    };
+    shell->onSplitDoubleClick = [this](int id) {
+        SizerLayout::Layout &layout = shell->layout();
+        AppConfig *cfg = wxGetApp().getConfig();
+        if (id == splitMain) {
+            layout.setFrac(splitMain, MAIN_SPLIT_DEFAULT);
+            cfg->setMainSplit(MAIN_SPLIT_DEFAULT);
+        } else if (id == splitVis) {
+            layout.setFrac(splitVis, VIS_SPLIT_DEFAULT);
+            cfg->setVisSplit(VIS_SPLIT_DEFAULT);
+        }
+        shell->Refresh();
+    };
 }
 
-static float applySplitFraction(wxSplitterWindow *splitter, float stored) {
-    if (!splitter->IsSplit()) {
-        return -1.0f;
-    }
-    int span = splitSpan(splitter);
-    float frac = splitStoredToFraction(stored, span);
-    if (frac < 0.0f) {
-        return -1.0f;
-    }
-    splitter->SetSashPosition(splitFractionToPixels(frac, span));
-    return frac;
-}
-
-template <typename Saver>
-static void restoreOneSplit(wxSplitterWindow *splitter, float stored, float defaultFrac, Saver save) {
-    float frac = stored >= 0.0f ? stored : defaultFrac;
-    frac = applySplitFraction(splitter, frac);
-    if (frac > 0.0f) {
-        save(frac);
-    }
-}
-
-void AppFrame::restoreSplitterPositions() {
+void AppFrame::restoreShellSplits() {
     AppConfig *cfg = wxGetApp().getConfig();
-    restoreOneSplit(mainSplitter, cfg->getMainSplit(), MAIN_SPLIT_DEFAULT, [&](float frac) { cfg->setMainSplit(frac); });
-    restoreOneSplit(bookmarkSplitter, cfg->getBookmarkSplit(), -1.0f, [&](float frac) { cfg->setBookmarkSplit(frac); });
-    restoreOneSplit(mainVisSplitter, cfg->getVisSplit(), VIS_SPLIT_DEFAULT, [&](float frac) { cfg->setVisSplit(frac); });
-
-    if (!wxGetApp().getConfig()->getBookmarksVisible()) {
-        bookmarkSplitter->Unsplit(bookmarkView);
-        bookmarkSplitter->Layout();
+    SizerLayout::Layout &tree = shell->layout();
+    wxSize size = shell->GetClientSize();
+    if (size.x <= 0 || size.y <= 0) {
+        return;
     }
+    float main = splitStoredToFraction(cfg->getMainSplit(), size.y);
+    if (main < 0.0f) {
+        main = MAIN_SPLIT_DEFAULT;
+    }
+    float vis = splitStoredToFraction(cfg->getVisSplit(), size.y);
+    if (vis < 0.0f) {
+        vis = VIS_SPLIT_DEFAULT;
+    }
+    float bookmarks = splitStoredToFraction(cfg->getBookmarkSplit(), size.x);
+    if (bookmarks < 0.0f) {
+        bookmarks = BOOKMARK_PX_DEFAULT / (float)size.x;
+    }
+    tree.setFrac(splitMain, main);
+    tree.setFrac(splitVis, vis);
+    tree.setFrac(splitBookmark, bookmarks);
+    cfg->setMainSplit(main);
+    cfg->setVisSplit(vis);
+    cfg->setBookmarkSplit(bookmarks);
 }
 
 void AppFrame::initConfigurationSettings() {
@@ -531,10 +527,8 @@ void AppFrame::initConfigurationSettings() {
 #endif
 }
 
-ModemPropsCanvas *AppFrame::makeModemProperties(wxPanel *parent) {
-    auto *pProperties = new ModemPropsCanvas(parent);
-    pProperties->SetMinSize(wxSize(pProperties->expandedWidth(), -1));
-    pProperties->SetMaxSize(wxSize(pProperties->expandedWidth(), -1));
+ModemPropsCanvas *AppFrame::makeModemProperties() {
+    auto *pProperties = new ModemPropsCanvas();
 
     ModemArgInfoList dummyInfo;
     pProperties->initProperties(dummyInfo, nullptr);
@@ -542,8 +536,8 @@ ModemPropsCanvas *AppFrame::makeModemProperties(wxPanel *parent) {
     return pProperties;
 }
 
-ModeSelectorCanvas *AppFrame::makeModemAdvSelectorPanel(wxPanel *parent) {
-    auto *pCanvas = new ModeSelectorCanvas(parent, "ModemAdvSelector");
+ModeSelectorCanvas *AppFrame::makeModemAdvSelectorPanel() {
+    auto *pCanvas = new ModeSelectorCanvas("ModemAdvSelector");
     pCanvas->addChoice("ASK");
     pCanvas->addChoice("APSK");
     pCanvas->addChoice("BPSK");
@@ -557,8 +551,6 @@ ModeSelectorCanvas *AppFrame::makeModemAdvSelectorPanel(wxPanel *parent) {
     pCanvas->addChoice("QAM");
     pCanvas->addChoice("QPSK");
     pCanvas->setHelpTip("Choose advanced modulation types.");
-    pCanvas->SetMinSize(wxSize(50, -1));
-    pCanvas->SetMaxSize(wxSize(50, -1));
     return pCanvas;
 }
 
@@ -658,10 +650,9 @@ wxMenu *AppFrame::makeRigMenu() {
 #endif
 
 
-ScopeCanvas *AppFrame::makeScopeCanvas(wxPanel *parent) {
-    auto *pCanvas = new ScopeCanvas(parent);
+ScopeCanvas *AppFrame::makeScopeCanvas() {
+    auto *pCanvas = new ScopeCanvas();
     pCanvas->setHelpTip("Audio Visuals, drag left/right to toggle Scope or Spectrum, 'B' to toggle decibels display.");
-    pCanvas->SetMinSize(wxSize(128, -1));
     return pCanvas;
 }
 
@@ -753,121 +744,112 @@ wxMenu *AppFrame::makeAudioSampleRateMenu() {
     return pMenu;
 }
 
-MeterCanvas *AppFrame::makeWaterfallSpeedMeter(wxWindow *parent) {
-    auto *pCanvas = new MeterCanvas(parent, "WaterfallSpeed");
+MeterCanvas *AppFrame::makeWaterfallSpeedMeter() {
+    auto *pCanvas = new MeterCanvas("WaterfallSpeed");
     pCanvas->setHelpTip("Waterfall speed, click or drag to adjust (max 1024 lines per second). Double-click or middle-click to reset to default.");
     pCanvas->setMax(sqrt(1024));
     pCanvas->setLevel(sqrt(DEFAULT_WATERFALL_LPS));
     pCanvas->setDefaultValue(sqrt(DEFAULT_WATERFALL_LPS));
     pCanvas->setShowUserInput(false);
-    pCanvas->SetMinSize(wxSize(12, 24));
     return pCanvas;
 }
 
-WaterfallCanvas *AppFrame::makeWaterfall(wxWindow *parent) {
-    auto *pCanvas = new WaterfallCanvas(parent);
+WaterfallCanvas *AppFrame::makeWaterfall() {
+    auto *pCanvas = new WaterfallCanvas();
     pCanvas->setup(DEFAULT_FFT_SIZE, DEFAULT_MAIN_WATERFALL_LINES_NB);
     return pCanvas;
 }
 
-MeterCanvas * AppFrame::makeSpectrumAvgMeter(wxWindow *parent) {
-    auto *pCanvas = new MeterCanvas(parent, "SpectrumAvg");
+MeterCanvas *AppFrame::makeSpectrumAvgMeter() {
+    auto *pCanvas = new MeterCanvas("SpectrumAvg");
     pCanvas->setHelpTip("Spectrum averaging speed, click or drag to adjust. Double-click or middle-click to reset to default.");
     pCanvas->setMax(1.0);
     pCanvas->setLevel(0.5f);
     pCanvas->setDefaultValue(0.5f);
     pCanvas->setShowUserInput(false);
-    pCanvas->SetMinSize(wxSize(12, 24));
     return pCanvas;
 }
 
-SpectrumCanvas *AppFrame::makeSpectrumCanvas(wxWindow *parent) {
-    auto *pCanvas = new SpectrumCanvas(parent);
+SpectrumCanvas *AppFrame::makeSpectrumCanvas() {
+    auto *pCanvas = new SpectrumCanvas();
     pCanvas->setShowDb(true);
     pCanvas->setUseDBOfs(true);
     pCanvas->setScaleFactorEnabled(true);
     return pCanvas;
 }
 
-ModeSelectorCanvas *AppFrame::makePeakHoldButton(wxWindow *parent) {
-    auto *pCanvas = new ModeSelectorCanvas(parent, "PeakHold");
+ModeSelectorCanvas *AppFrame::makePeakHoldButton() {
+    auto *pCanvas = new ModeSelectorCanvas("PeakHold");
     pCanvas->addChoice(1, "P");
-    pCanvas->setPadding(-1, -1);
+    pCanvas->setPadding(0, 0);
     pCanvas->setHighlightColor(RGBA4f(0.2f, 0.8f, 0.2f));
     pCanvas->setHelpTip("Peak Hold Toggle (P) - Enable to hold the spectrum peak values.");
     pCanvas->setToggleMode(true);
     pCanvas->setSelection(-1);
-    pCanvas->SetMinSize(wxSize(12, 24));
     return pCanvas;
 }
 
-ModeSelectorCanvas *AppFrame::makeModemMuteButton(wxWindow *parent) {
-    auto *pCanvas = new ModeSelectorCanvas(parent, "ModemMute");
+ModeSelectorCanvas *AppFrame::makeModemMuteButton() {
+    auto *pCanvas = new ModeSelectorCanvas("ModemMute");
     pCanvas->addChoice(1, "M");
-    pCanvas->setPadding(-1, -1);
+    pCanvas->setPadding(0, 0);
     pCanvas->setHighlightColor(RGBA4f(0.8f, 0.2f, 0.2f));
     pCanvas->setHelpTip("Demodulator Mute Toggle (M) - Enable to mute demodulator audio.");
     pCanvas->setToggleMode(true);
     pCanvas->setSelection(-1);
-    pCanvas->SetMinSize(wxSize(12, 28));
     return pCanvas;
 }
 
-ModeSelectorCanvas *AppFrame::makeSoloModeButton(wxWindow *parent) {
-    auto *pCanvas = new ModeSelectorCanvas(parent, "SoloMode");
+ModeSelectorCanvas *AppFrame::makeSoloModeButton() {
+    auto *pCanvas = new ModeSelectorCanvas("SoloMode");
     pCanvas->addChoice(1, "S");
-    pCanvas->setPadding(-1, -1);
+    pCanvas->setPadding(0, 0);
     pCanvas->setHighlightColor(RGBA4f(0.8f, 0.8f, 0.2f));
     pCanvas->setHelpTip("Solo Mode Toggle (S) - Enable to listen to the selected demodulator only.");
     pCanvas->setToggleMode(true);
     pCanvas->setSelection(-1);
-    pCanvas->SetMinSize(wxSize(12, 28));
     return pCanvas;
 }
 
-MeterCanvas *AppFrame::makeModemGainMeter(wxWindow *parent) {
-    auto *pCanvas = new MeterCanvas(parent, "DemodGain");
+MeterCanvas *AppFrame::makeModemGainMeter() {
+    auto *pCanvas = new MeterCanvas("DemodGain");
     pCanvas->setMax(2.0);
     pCanvas->setHelpTip("Current Demodulator Gain Level.  Click / Drag to set Gain level.  Double-click or middle-click to reset to default.");
     pCanvas->setDefaultValue(1.0f);
     pCanvas->setShowUserInput(false);
-    pCanvas->SetMinSize(wxSize(13, 24));
     return pCanvas;
 }
 
-TuningCanvas *AppFrame::makeModemTuner(wxWindow *parent) {
-    auto *pCanvas = new TuningCanvas(parent);
-    pCanvas->SetMinClientSize(wxSize(200, 28));
+TuningCanvas *AppFrame::makeModemTuner() {
+    auto *pCanvas = new TuningCanvas();
     return pCanvas;
 }
 
-ModeSelectorCanvas * AppFrame::makeDeltaLockButton(wxWindow *parent) {
-    auto *pCanvas = new ModeSelectorCanvas(parent, "DeltaLock");
+ModeSelectorCanvas *AppFrame::makeDeltaLockButton() {
+    auto *pCanvas = new ModeSelectorCanvas("DeltaLock");
     pCanvas->addChoice(1, "V");
-    pCanvas->setPadding(-1, -1);
+    pCanvas->setPadding(0, 0);
     pCanvas->setHighlightColor(RGBA4f(0.8f, 0.8f, 0.2f));
     pCanvas->setHelpTip("Delta Lock Toggle (V) - Enable to lock modem relative to center frequency.");
     pCanvas->setToggleMode(true);
     pCanvas->setSelection(-1);
-    pCanvas->SetMinSize(wxSize(20, 28));
     return pCanvas;
 }
 
-ModeSelectorCanvas *AppFrame::makeDemodRecordButton(wxWindow *parent) {
-    auto *pCanvas = new ModeSelectorCanvas(parent, "DemodRecord");
+ModeSelectorCanvas *AppFrame::makeDemodRecordButton() {
+    auto *pCanvas = new ModeSelectorCanvas("DemodRecord");
     pCanvas->addChoice(1, "R");
-    pCanvas->setPadding(-1, -1);
+    pCanvas->setPadding(0, 0);
     pCanvas->setHighlightColor(RGBA4f(0.2f, 0.8f, 0.2f));
     pCanvas->setPulseMode(true);
     updateRecordButtonState(pCanvas);
     pCanvas->setToggleMode(true);
     pCanvas->setSelection(-1);
-    pCanvas->SetMinSize(wxSize(12, 28));
     return pCanvas;
 }
 
-MeterCanvas *AppFrame::makeSignalMeter(wxWindow *parent) {
-    auto *pCanvas = new MeterCanvas(parent, "Signal");
+MeterCanvas *AppFrame::makeSignalMeter() {
+    auto *pCanvas = new MeterCanvas("Signal");
     pCanvas->setMax(DEMOD_SIGNAL_MAX);
     pCanvas->setMin(DEMOD_SIGNAL_MIN);
     pCanvas->setLevel(DEMOD_SIGNAL_MIN);
@@ -875,18 +857,17 @@ MeterCanvas *AppFrame::makeSignalMeter(wxWindow *parent) {
     pCanvas->setHelpTip("Current Signal Level.  Click / Drag to set Squelch level.  Right-Click to auto-set above noise.  Double-click or middle-click to reset (squelch off).");
     // Meter scale is fixed, so "off" is the meter minimum.
     pCanvas->setDefaultValue(DEMOD_SIGNAL_MIN);
-    pCanvas->SetMinSize(wxSize(12, 24));
     return pCanvas;
 }
 
-SpectrumCanvas *AppFrame::makeDemodSpectrumCanvas(wxWindow *parent) {
-    auto *pCanvas = new SpectrumCanvas(parent, "DemodSpectrum");
+SpectrumCanvas *AppFrame::makeDemodSpectrumCanvas() {
+    auto *pCanvas = new SpectrumCanvas("DemodSpectrum");
     pCanvas->setView(wxGetApp().getConfig()->getCenterFreq(), 300000);
     return pCanvas;
 }
 
-WaterfallCanvas *AppFrame::makeWaterfallCanvas(wxWindow *parent) {
-    auto *pCanvas = new WaterfallCanvas(parent, "DemodWaterfall");
+WaterfallCanvas *AppFrame::makeWaterfallCanvas() {
+    auto *pCanvas = new WaterfallCanvas("DemodWaterfall");
     pCanvas->setup(DEFAULT_DMOD_FFT_SIZE, DEFAULT_DEMOD_WATERFALL_LINES_NB);
     pCanvas->setView(wxGetApp().getConfig()->getCenterFreq(), 300000);
     pCanvas->setMinBandwidth(8000);
@@ -895,7 +876,7 @@ WaterfallCanvas *AppFrame::makeWaterfallCanvas(wxWindow *parent) {
     return pCanvas;
 }
 
-ModeSelectorCanvas *AppFrame::makeModemSelectorPanel(wxWindow *parent) {
+ModeSelectorCanvas *AppFrame::makeModemSelectorPanel() {
     vector<string> modemList = {"FM", "FMS", "NBFM", "AM", "CW", "LSB", "USB", "DSB", "I/Q" };
 
 #ifdef CUBICSDR_MODEM_EXCLUDE
@@ -909,7 +890,7 @@ ModeSelectorCanvas *AppFrame::makeModemSelectorPanel(wxWindow *parent) {
     }
 #endif
 
-    auto *pCanvas = new ModeSelectorCanvas(parent, "ModemSelector");
+    auto *pCanvas = new ModeSelectorCanvas("ModemSelector");
 
     for (const auto& mt_i : modemList) {
         pCanvas->addChoice(mt_i);
@@ -921,8 +902,6 @@ ModeSelectorCanvas *AppFrame::makeModemSelectorPanel(wxWindow *parent) {
     pCanvas->setHelpTip("Choose modulation type: FM/FMS (F), NBFM (N), AM (A), CW (W), LSB (L), USB (U), DSB/LSB/USB (D), I/Q (I). Click the active type to reset its parameters.");
 #endif
 
-    pCanvas->SetMinSize(wxSize(50, -1));
-    pCanvas->SetMaxSize(wxSize(50, -1));
 
     return pCanvas;
 }
@@ -1383,14 +1362,13 @@ void AppFrame::handleUpdateDeviceParams() {
     sampleRateMenu = newSampleRateMenu;
 
     if (!wxGetApp().getAGCMode()) {
-        gainSpacerItem->Show(true);
-        gainSizerItem->Show(true);
-        gainSizerItem->SetMinSize(devInfo->getSoapyDevice()->listGains(SOAPY_SDR_RX,0).size()*50,0);
-        demodTray->Layout();
+        shell->layout().setPanelVisible(SP_GAIN, true);
+        shell->layout().setSplitMins(
+            splitGain, (float)devInfo->getSoapyDevice()->listGains(SOAPY_SDR_RX, 0).size() * 50.0f, 40.0f);
+        shell->Refresh();
     } else {
-        gainSpacerItem->Show(false);
-        gainSizerItem->Show(false);
-        demodTray->Layout();
+        shell->layout().setPanelVisible(SP_GAIN, false);
+        shell->Refresh();
     }
 
 
@@ -1503,26 +1481,21 @@ bool AppFrame::dispatchMenuAction(int id) {
 
 
 void AppFrame::toggleBookmarks() {
-    // Act on the splitter, not the menu check: activating a check item
+    // Act on the layout, not the menu check: activating a check item
     // flips its native state before the event arrives on macOS (clicks
     // and shortcut alike), which would undo a manual flip here. The
     // item stays a pure indicator synced from the panel below.
-    bool willHide = bookmarkSplitter->IsSplit();
+    bool willHide = shell->layout().panelVisible(SP_BOOKMARKS);
     hideBookmarksItem->Check(willHide);
-    if (willHide) {
-        bookmarkSplitter->Unsplit(bookmarkView);
-        bookmarkSplitter->Layout();
-    } else {
-        resplitBookmarkView();
-        bookmarkSplitter->Layout();
-    }
+    shell->layout().setPanelVisible(SP_BOOKMARKS, !willHide);
+    shell->Refresh();
 }
 
 bool AppFrame::actionOnMenuDisplay(int id) {
 
     //by default, is managed.
     bool bManaged = true;
-	
+
     if (id == wxID_THEME_DEFAULT) {
         ThemeMgr::mgr.setTheme(COLOR_THEME_DEFAULT);
     }
@@ -1574,9 +1547,7 @@ bool AppFrame::actionOnMenuDisplay(int id) {
     //force all windows refresh
     if (bManaged) {
         Refresh();
-        for (auto host : frameHosts) {
-            host->Refresh();
-        }
+        shell->Refresh();
     }
 
     return bManaged;
@@ -1607,8 +1578,7 @@ bool AppFrame::actionOnMenuReset(int id) {
         currentSessionFile = "";
         updateTitle();
 		currentBookmarkFile = "";
-        bookmarkSplitter->Unsplit(bookmarkView);
-        resplitBookmarkView();
+        shell->layout().setPanelVisible(SP_BOOKMARKS, true);
         hideBookmarksItem->Check(false);
         //force all windows refresh
         Refresh();
@@ -1739,16 +1709,16 @@ bool AppFrame::actionOnMenuAGC(int id) {
         }
         if (!wxGetApp().getAGCMode()) {
             wxGetApp().setAGCMode(true);
-            gainSpacerItem->Show(false);
-            gainSizerItem->Show(false);
-            demodTray->Layout();
+            shell->layout().setPanelVisible(SP_GAIN, false);
+            shell->Refresh();
         }
         else {
             wxGetApp().setAGCMode(false);
-            gainSpacerItem->Show(true);
-            gainSizerItem->Show(true);
-            gainSizerItem->SetMinSize(wxGetApp().getDevice()->getSoapyDevice()->listGains(SOAPY_SDR_RX, 0).size() * 40, 0);
-            demodTray->Layout();
+            shell->layout().setPanelVisible(SP_GAIN, true);
+            shell->layout().setSplitMins(splitGain,
+                (float)wxGetApp().getDevice()->getSoapyDevice()->listGains(SOAPY_SDR_RX, 0).size() * 40.0f,
+                40.0f);
+            shell->Refresh();
             gainCanvas->updateGainUI();
         }
 
@@ -2523,8 +2493,10 @@ void AppFrame::tickFrame() {
     frameTickPending.store(false);
     // A menu owns keyboard input while open; yanking focus mid-menu would
     // fight the menu tracking loop.
-    if (!menuOpen && scopeCanvas && scopeCanvas->HasFocus()) {
-        waterfallCanvas->SetFocus();
+    if (!menuOpen && scopeCanvas && scopeCanvas->hasFocus()) {
+        scopeCanvas->setFocused(false);
+        waterfallCanvas->setFocused(true);
+        shell->SetFocus();
     }
 #endif
 
@@ -2545,11 +2517,7 @@ void AppFrame::tickFrame() {
     // can stall for seconds under burst load while frames keep flowing.
     if (bookmarkView) { bookmarkView->pollUpdates(); }
 
-    for (auto host : frameHosts) {
-        if (host) {
-            host->frameUpdate();
-        }
-    }
+    shell->tick();
 }
 
 void AppFrame::OnFrameTimer(wxTimerEvent& /*event*/) {
@@ -2619,7 +2587,7 @@ void AppFrame::processFrame() {
         // stale recording state from a deleted demodulator.
         if (demodRecordButton->getSelection() != -1) {
             demodRecordButton->setSelection(-1);
-            demodRecordButton->Refresh();
+            demodRecordButton->requestRefresh();
         }
         demodRecordButton->clearModeChanged();
     }
@@ -2681,7 +2649,6 @@ void AppFrame::handleModemProperties() {
 
         modemProps->initProperties(demod->getModemArgs(), demod);
         modemProps->updateTheme();
-        demodTray->Layout();
         modemProps->fitColumns();
 #if ENABLE_DIGITAL_LAB
         if (demod->getModemType() == "digital") {
@@ -2700,21 +2667,14 @@ void AppFrame::handleModemProperties() {
         ModemArgInfoList dummyInfo;
         modemProps->initProperties(dummyInfo, nullptr);
         modemProps->updateTheme();
-        demodTray->Layout();
     }
 
-    if (modemProps->IsShown() && modemProps->isCollapsed()
-        && modemProps->GetMinWidth() != modemProps->collapsedWidth()) {
-        modemProps->SetMinSize(wxSize(modemProps->collapsedWidth(), -1));
-        modemProps->SetMaxSize(wxSize(modemProps->collapsedWidth(), -1));
-        demodTray->Layout();
+    int wantPropsWidth = modemProps->isCollapsed() ? modemProps->collapsedWidth() : modemProps->expandedWidth();
+    if (wantPropsWidth != propsAppliedWidth) {
+        propsAppliedWidth = wantPropsWidth;
+        shell->layout().setFixed(splitProps, (float)wantPropsWidth);
         modemProps->fitColumns();
-    } else if (modemProps->IsShown() && !modemProps->isCollapsed()
-        && modemProps->GetMinWidth() != modemProps->expandedWidth()) {
-        modemProps->SetMinSize(wxSize(modemProps->expandedWidth(), -1));
-        modemProps->SetMaxSize(wxSize(modemProps->expandedWidth(), -1));
-        demodTray->Layout();
-        modemProps->fitColumns();
+        shell->Refresh();
     }
 }
 
@@ -2810,7 +2770,7 @@ void AppFrame::handleSoloButton() {
     } else {
         if (wxGetApp().getSoloMode() != (soloMode == 1)) {
             soloModeButton->setSelection(wxGetApp().getSoloMode() ? 1 : -1);
-            soloModeButton->Refresh();
+            soloModeButton->requestRefresh();
         }
     }
 }
@@ -3008,11 +2968,11 @@ void AppFrame::handleCurrentModem() {
             if (demod->isMuted() && muteMode == -1) {
                 demodMuteButton->setSelection(1);
                 wxGetApp().getDemodMgr().setLastMuted(demod->isMuted());
-                demodMuteButton->Refresh();
+                demodMuteButton->requestRefresh();
             } else if (!demod->isMuted() && muteMode == 1) {
                 demodMuteButton->setSelection(-1);
                 wxGetApp().getDemodMgr().setLastMuted(demod->isMuted());
-                demodMuteButton->Refresh();
+                demodMuteButton->requestRefresh();
             }
         }
 
@@ -3030,11 +2990,11 @@ void AppFrame::handleCurrentModem() {
             if (demod->isDeltaLock() && deltaMode == -1) {
                 deltaLockButton->setSelection(1);
                 wxGetApp().getDemodMgr().setLastDeltaLock(true);
-                deltaLockButton->Refresh();
+                deltaLockButton->requestRefresh();
             } else if (!demod->isDeltaLock() && deltaMode == 1) {
                 deltaLockButton->setSelection(-1);
                 wxGetApp().getDemodMgr().setLastDeltaLock(false);
-                deltaLockButton->Refresh();
+                deltaLockButton->requestRefresh();
             }
         }
 
@@ -3045,7 +3005,7 @@ void AppFrame::handleCurrentModem() {
             // off and never open a dialog from the tick.
             if (demodRecordButton->isDisabled()) {
                 demodRecordButton->setSelection(-1);
-                demodRecordButton->Refresh();
+                demodRecordButton->requestRefresh();
             } else {
                 if (demod->isRecording() && recordMode == -1) {
                     demod->setRecording(false);
@@ -3057,10 +3017,10 @@ void AppFrame::handleCurrentModem() {
         } else {
             if (demod->isRecording() && recordMode == -1) {
                 demodRecordButton->setSelection(1);
-                demodRecordButton->Refresh();
+                demodRecordButton->requestRefresh();
             } else if (!demod->isRecording() && recordMode == 1) {
                 demodRecordButton->setSelection(-1);
-                demodRecordButton->Refresh();
+                demodRecordButton->requestRefresh();
             }
         }
 
@@ -3090,100 +3050,6 @@ void AppFrame::handleCurrentModem() {
     lastHandledDemod = demod.get();
 }
 
-
-void AppFrame::OnSplitterSize(wxSizeEvent& event) {
-    wxObject *obj = event.GetEventObject();
-    sashDragArmed = nullptr;
-    if (obj == mainSplitter) {
-        applySplitFraction(mainSplitter, wxGetApp().getConfig()->getMainSplit());
-    } else if (obj == bookmarkSplitter) {
-        applySplitFraction(bookmarkSplitter, wxGetApp().getConfig()->getBookmarkSplit());
-    } else if (obj == mainVisSplitter) {
-        applySplitFraction(mainVisSplitter, wxGetApp().getConfig()->getVisSplit());
-    }
-    event.Skip();
-}
-
-void AppFrame::OnSashChanging(wxSplitterEvent& event) {
-    wxObject *obj = event.GetEventObject();
-    if (obj == mainSplitter || obj == bookmarkSplitter || obj == mainVisSplitter) {
-        sashDragArmed = static_cast<wxSplitterWindow *>(obj);
-    } else {
-        sashDragArmed = nullptr;
-    }
-    event.Skip();
-}
-
-void AppFrame::OnSashChanged(wxSplitterEvent& event) {
-    wxObject *obj = event.GetEventObject();
-    wxSplitterWindow *splitter = nullptr;
-    if (obj == mainSplitter || obj == bookmarkSplitter || obj == mainVisSplitter) {
-        splitter = static_cast<wxSplitterWindow *>(obj);
-    }
-    if (splitter && splitter == sashDragArmed && splitter->IsSplit()) {
-        int span = splitSpan(splitter);
-        if (span > 0) {
-            float frac = (float)event.GetSashPosition() / (float)span;
-            if (frac < 0.0f) {
-                frac = 0.0f;
-            }
-            if (frac > 1.0f) {
-                frac = 1.0f;
-            }
-            if (splitter == mainSplitter) {
-                wxGetApp().getConfig()->setMainSplit(frac);
-            } else if (splitter == bookmarkSplitter) {
-                wxGetApp().getConfig()->setBookmarkSplit(frac);
-            } else {
-                wxGetApp().getConfig()->setVisSplit(frac);
-            }
-        }
-    }
-    sashDragArmed = nullptr;
-    event.Skip();
-}
-
-void AppFrame::resplitBookmarkView() {
-    bookmarkSplitter->SplitVertically(bookmarkView, mainVisSplitter);
-    AppConfig *cfg = wxGetApp().getConfig();
-    restoreOneSplit(bookmarkSplitter, cfg->getBookmarkSplit(), -1.0f, [&](float frac) { cfg->setBookmarkSplit(frac); });
-}
-
-void AppFrame::OnDoubleClickSash(wxSplitterEvent& event)
-{
-    wxWindow *a, *b;
-    wxSplitterWindow *w = nullptr;
-    float g = 0.5;
-
-    if (event.GetId() == wxID_MAIN_SPLITTER) {
-        w = mainSplitter;
-        g = MAIN_SPLIT_DEFAULT;
-    } else if (event.GetId() == wxID_VIS_SPLITTER) {
-        w = mainVisSplitter;
-        g = VIS_SPLIT_DEFAULT;
-    }
-
-    if (w != nullptr) {
-        a = w->GetWindow1();
-        b = w->GetWindow2();
-        w->Unsplit();
-        wxSize s = w->GetSize();
-        
-        w->SplitHorizontally(a, b, int(float(s.GetHeight()) * g));
-        if (event.GetId() == wxID_MAIN_SPLITTER) {
-            wxGetApp().getConfig()->setMainSplit(g);
-        } else {
-            wxGetApp().getConfig()->setVisSplit(g);
-        }
-    }
-    
-    event.Veto();
-}
-
-void AppFrame::OnUnSplit(wxSplitterEvent& event)
-{
-    event.Veto();
-}
 
 void AppFrame::OnAboutDialogClose(wxCommandEvent& /* event */) {
     aboutDlg->Destroy();
@@ -3281,7 +3147,7 @@ void AppFrame::setScopeDeviceName(std::string deviceName) {
 
 void AppFrame::refreshGainUI() {
     gainCanvas->updateGainUI();
-    gainCanvas->Refresh();
+    gainCanvas->requestRefresh();
 }
 
 bool AppFrame::isUserDemodBusy() {
@@ -3297,13 +3163,11 @@ bool AppFrame::computeUserDemodBusy() {
         return true;
     }
     wxMouseState mouse = wxGetMouseState();
-    auto over = [&](wxWindow *win) {
-        return win && win->IsShownOnScreen() && win->GetScreenRect().Contains(mouse.GetPosition());
-    };
-    if (over(modemProps)) {
+    auto over = [&](int panelId) { return shell->panelContainsScreen(panelId, mouse.GetPosition()); };
+    if (over(SP_PROPS)) {
         return true;
     }
-    return mouse.LeftIsDown() && (over(waterfallCanvas) || over(demodWaterfallCanvas));
+    return mouse.LeftIsDown() && (over(SP_WATERFALL) || over(SP_DEMOD_WATER));
 }
 
 BookmarkCanvas *AppFrame::getBookmarkView() {
@@ -3413,7 +3277,7 @@ static bool modemPropKey(int code, EditKey &key) {
     return false;
 }
 
-static void forwardEditKey(wxKeyEvent &event, BgfxCanvas *target) {
+static void forwardEditKey(wxKeyEvent &event, PanelView *target) {
     if (event.GetEventType() != wxEVT_KEY_DOWN) {
         return;
     }
@@ -3428,13 +3292,13 @@ static void forwardEditKey(wxKeyEvent &event, BgfxCanvas *target) {
         } else if (code == 'A' || code == 'a' || code == 1) {
             target->editSelectAll();
         }
-        target->Refresh();
+        target->requestRefresh();
         return;
     }
     EditKey editKey;
     if (modemPropKey(code, editKey)) {
         target->queueKey(editKey);
-        target->Refresh();
+        target->requestRefresh();
     }
 }
 
@@ -3449,7 +3313,7 @@ int AppFrame::OnGlobalKeyDown(wxKeyEvent &event) {
     }
 #endif
     
-    if (modemProps && (modemProps->HasFocus() || modemProps->isMouseInView() || modemProps->capturesKeys())) {
+    if (modemProps && (modemProps->hasFocus() || modemProps->isMouseInView() || modemProps->capturesKeys())) {
         bool ctrlChord = event.ControlDown() && !event.AltDown();
         forwardEditKey(event, modemProps);
         return ctrlChord ? 1 : -1;
@@ -3588,7 +3452,7 @@ int AppFrame::OnGlobalKeyUp(wxKeyEvent &event) {
     }
 #endif
     
-    if (modemProps && (modemProps->HasFocus() || modemProps->isMouseInView() || modemProps->capturesKeys())) {
+    if (modemProps && (modemProps->hasFocus() || modemProps->isMouseInView() || modemProps->capturesKeys())) {
         return 1;
     }
 
@@ -3777,7 +3641,7 @@ int AppFrame::OnGlobalChar(wxKeyEvent &event) {
     }
 #endif
 
-    if (modemProps && (modemProps->HasFocus() || modemProps->isMouseInView() || modemProps->capturesKeys())) {
+    if (modemProps && (modemProps->hasFocus() || modemProps->isMouseInView() || modemProps->capturesKeys())) {
         if (!event.ControlDown() && !event.AltDown()) {
             int uni = event.GetUnicodeKey();
             if (uni >= 32 && uni != WXK_NONE) {
@@ -3785,7 +3649,7 @@ int AppFrame::OnGlobalChar(wxKeyEvent &event) {
                 modemProps->queueText(ch.ToUTF8().data());
             }
         }
-        modemProps->Refresh();
+        modemProps->requestRefresh();
         return 1;
     }
 
@@ -3797,7 +3661,7 @@ int AppFrame::OnGlobalChar(wxKeyEvent &event) {
                 bookmarkView->queueText(ch.ToUTF8().data());
             }
         }
-        bookmarkView->Refresh();
+        bookmarkView->requestRefresh();
         return 1;
     }
 

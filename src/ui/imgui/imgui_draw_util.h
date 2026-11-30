@@ -209,7 +209,7 @@ inline void drawVerticalText(
 inline void drawBarBgColumn(ImDrawList *dl, const Proj &f, float cx, const ThemeColor &c0,
     const ThemeColor &c1, float yLo, float yHi, float alpha) {
     float lx;
-    if (!f.unprojectX(cx + 0.5f, lx) || lx < -1.0f || lx > 1.0f) {
+    if (!f.unprojectX(f.ox + cx + 0.5f, lx) || lx < -1.0f || lx > 1.0f) {
         return;
     }
     float x0, yBot, x1, yMid, x2, yTop;

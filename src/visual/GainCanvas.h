@@ -3,7 +3,7 @@
 
 #pragma once
 
-#include "ui/imgui/BgfxCanvas.h"
+#include "ui/imgui/PanelView.h"
 
 #include <atomic>
 #include <string>
@@ -12,9 +12,9 @@
 #include "SDRDeviceInfo.h"
 #include "Timer.h"
 
-class GainCanvas : public BgfxCanvas {
+class GainCanvas : public PanelView {
 public:
-    GainCanvas(wxWindow *parent);
+    GainCanvas();
     ~GainCanvas() override;
 
     void setHelpTip(std::string tip);

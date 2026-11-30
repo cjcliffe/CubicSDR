@@ -8,13 +8,13 @@
 
 #include <wx/frame.h>
 #include <wx/panel.h>
-#include <wx/splitter.h>
 #include <wx/sizer.h>
 #include <wx/bitmap.h>
 #include <wx/statbmp.h>
 #include <wx/tooltip.h>
 #include <wx/timer.h>
 
+#include "ui/imgui/ShellCanvas.h"
 #include "ScopeCanvas.h"
 #include "SpectrumCanvas.h"
 #include "WaterfallCanvas.h"
@@ -37,7 +37,6 @@
 #ifdef USE_HAMLIB
 #include <hamlib/rig.h>
 class PortSelectorDialog;
-class BgfxCanvas;
 #endif
 
 // Define a new frame type
@@ -112,12 +111,6 @@ private:
     GainCanvas *gainCanvas;
     BookmarkCanvas *bookmarkView;
 
-    wxSizerItem *gainSizerItem, *gainSpacerItem;
-    wxSplitterWindow *mainVisSplitter, *mainSplitter, *bookmarkSplitter;
-    wxSplitterWindow *sashDragArmed = nullptr;
-
-    wxBoxSizer *demodTray;
-
     //Use a raw pointer here to prevent a dangling reference
     DemodulatorInstance* lastHandledDemod;
 
@@ -150,7 +143,15 @@ private:
     virtual WXLRESULT MSWWindowProc(WXUINT nMsgCode, WXWPARAM wParam, WXLPARAM lParam) override;
 #endif
     // Hosts repainted once per frame-timer tick, in a single cycle.
-    std::vector<BgfxCanvas*> frameHosts;
+    ShellCanvas *shell = nullptr;
+    int splitMain = -1;
+    int splitBookmark = -1;
+    int splitVis = -1;
+    int splitProps = -1;
+    int splitGain = -1;
+    int propsAppliedWidth = -1;
+    void buildShellLayout();
+    void restoreShellSplits();
 
     /***
      * Menus
@@ -237,11 +238,6 @@ private:
     void OnMenuClose(wxMenuEvent& event);
     void processFrame();
     int getFrameIntervalMs();
-    void OnDoubleClickSash(wxSplitterEvent& event);
-    void OnUnSplit(wxSplitterEvent& event);
-    void OnSashChanged(wxSplitterEvent& event);
-    void OnSashChanging(wxSplitterEvent& event);
-    void OnSplitterSize(wxSizeEvent& event);
     void OnAboutDialogClose(wxCommandEvent& event);
 	void OnNewWindow(wxCommandEvent& event);
 
@@ -265,28 +261,26 @@ private:
 	/**
 	 * UI init functions
 	 */
-    ModeSelectorCanvas *makeModemSelectorPanel(wxWindow *parent);
-	WaterfallCanvas *makeWaterfallCanvas(wxWindow *parent);
-	SpectrumCanvas *makeDemodSpectrumCanvas(wxWindow *parent);
-	MeterCanvas *makeSignalMeter(wxWindow *parent);
-	ModeSelectorCanvas *makeDeltaLockButton(wxWindow *parent);
-	ModeSelectorCanvas *makeDemodRecordButton(wxWindow *parent);
-	TuningCanvas *makeModemTuner(wxWindow *parent);
-	MeterCanvas *makeModemGainMeter(wxWindow *parent);
-	ModeSelectorCanvas *makeSoloModeButton(wxWindow *parent);
-	ModeSelectorCanvas *makeModemMuteButton(wxWindow *parent);
-	ModeSelectorCanvas *makePeakHoldButton(wxWindow *parent);
-	SpectrumCanvas *makeSpectrumCanvas(wxWindow *parent);
-	MeterCanvas *makeSpectrumAvgMeter(wxWindow *parent);
-	WaterfallCanvas *makeWaterfall(wxWindow *parent);
-	MeterCanvas *makeWaterfallSpeedMeter(wxWindow *parent);
-    ScopeCanvas *makeScopeCanvas(wxPanel *parent);
-    ModeSelectorCanvas *makeModemAdvSelectorPanel(wxPanel *parent);
-    ModemPropsCanvas *makeModemProperties(wxPanel *parent);
+    ModeSelectorCanvas *makeModemSelectorPanel();
+	WaterfallCanvas *makeWaterfallCanvas();
+	SpectrumCanvas *makeDemodSpectrumCanvas();
+	MeterCanvas *makeSignalMeter();
+	ModeSelectorCanvas *makeDeltaLockButton();
+	ModeSelectorCanvas *makeDemodRecordButton();
+	TuningCanvas *makeModemTuner();
+	MeterCanvas *makeModemGainMeter();
+	ModeSelectorCanvas *makeSoloModeButton();
+	ModeSelectorCanvas *makeModemMuteButton();
+	ModeSelectorCanvas *makePeakHoldButton();
+	SpectrumCanvas *makeSpectrumCanvas();
+	MeterCanvas *makeSpectrumAvgMeter();
+	WaterfallCanvas *makeWaterfall();
+	MeterCanvas *makeWaterfallSpeedMeter();
+    ScopeCanvas *makeScopeCanvas();
+    ModeSelectorCanvas *makeModemAdvSelectorPanel();
+    ModemPropsCanvas *makeModemProperties();
 
     void initConfigurationSettings();
-    void restoreSplitterPositions();
-    void resplitBookmarkView();
     void initMenuBar();
     void initIcon();
 
@@ -403,9 +397,7 @@ private:
 #define wxID_SAVEAS_BOOKMARKS 2022
 #define wxID_RESET_BOOKMARKS 2023
 
-#define wxID_MAIN_SPLITTER 2050
-#define wxID_VIS_SPLITTER 2051
-#define wxID_BM_SPLITTER 2052
+
 
 #define wxID_THEME_DEFAULT 2070
 #define wxID_THEME_DEFAULT_JET 2071

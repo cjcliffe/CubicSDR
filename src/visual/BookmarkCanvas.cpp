@@ -14,6 +14,7 @@
 #include "forms/Dialog/ActionDialog.h"
 
 #include "wx/clipbrd.h"
+#include "wx/cursor.h"
 
 #include <chrono>
 #include <cmath>
@@ -149,7 +150,7 @@ std::string ptrToken(const void *p, char prefix) {
 
 } // namespace
 
-BookmarkCanvas::BookmarkCanvas(wxWindow *parent) : BgfxCanvas(parent) {
+BookmarkCanvas::BookmarkCanvas() : PanelView() {
 }
 
 BookmarkCanvas::~BookmarkCanvas() = default;
@@ -202,18 +203,25 @@ void BookmarkCanvas::setExpandState(const std::string &branch, bool expanded) {
 }
 
 void BookmarkCanvas::updateTheme() {
-    Refresh();
+    requestRefresh();
 }
 
 void BookmarkCanvas::pollUpdates() {
     if (doUpdate.exchange(false)) {
         rebuild();
-        Refresh();
+        requestRefresh();
     }
 }
 
 bool BookmarkCanvas::capturesKeys() const {
     return labelEditing || searchFocused || groupDropOpen || menuOpen;
+}
+
+void BookmarkCanvas::commitEditors() {
+    if (labelEditing) {
+        commitLabel();
+    }
+    searchFocused = false;
 }
 
 void BookmarkCanvas::editCopy() {
@@ -225,7 +233,7 @@ void BookmarkCanvas::editCopy() {
         wxTheClipboard->SetData(new wxTextDataObject(wxString::FromUTF8(ed->text.c_str())));
         wxTheClipboard->Close();
     }
-    Refresh();
+    requestRefresh();
 }
 
 void BookmarkCanvas::editCut() {
@@ -243,7 +251,7 @@ void BookmarkCanvas::editCut() {
     if (ed == &searchEdit) {
         rebuild();
     }
-    Refresh();
+    requestRefresh();
 }
 
 void BookmarkCanvas::editPaste() {
@@ -263,7 +271,7 @@ void BookmarkCanvas::editPaste() {
     if (ed == &searchEdit) {
         rebuild();
     }
-    Refresh();
+    requestRefresh();
 }
 
 void BookmarkCanvas::editSelectAll() {
@@ -272,7 +280,7 @@ void BookmarkCanvas::editSelectAll() {
         return;
     }
     ModemProps::editSelectAll(*ed);
-    Refresh();
+    requestRefresh();
 }
 
 void BookmarkCanvas::rebuild() {
@@ -553,7 +561,8 @@ void BookmarkCanvas::removeRow(int row) {
     } else if (r.type == ItemType::Bookmark) {
         auto it = bookmarks.find(r.token);
         if (it != bookmarks.end()) {
-            ActionDialog::showDialog(new ActionDialogRemoveBookmark(it->second));
+            BookmarkEntryPtr entry = it->second;
+            deferAction([entry]() { ActionDialog::showDialog(new ActionDialogRemoveBookmark(entry)); });
         }
     } else if (r.type == ItemType::Recent) {
         auto it = recents.find(r.token);
@@ -562,11 +571,13 @@ void BookmarkCanvas::removeRow(int row) {
             wxGetApp().getBookmarkMgr().updateActiveList();
         }
     } else if (r.type == ItemType::Group) {
-        ActionDialog::showDialog(new ActionDialogRemoveGroup(r.group));
+        std::string group = r.group;
+        deferAction([group]() { ActionDialog::showDialog(new ActionDialogRemoveGroup(group)); });
     } else if (r.type == ItemType::Range) {
         auto it = ranges.find(r.token);
         if (it != ranges.end()) {
-            ActionDialog::showDialog(new ActionDialogRemoveRange(it->second));
+            BookmarkRangeEntryPtr entry = it->second;
+            deferAction([entry]() { ActionDialog::showDialog(new ActionDialogRemoveRange(entry)); });
         }
     }
 }
@@ -668,7 +679,8 @@ void BookmarkCanvas::pressButton(BookmarkTree::PropButton id) {
     case PropButton::UpdateRange: {
         auto it = ranges.find(r.token);
         if (it != ranges.end()) {
-            ActionDialog::showDialog(new ActionDialogUpdateRange(it->second));
+            BookmarkRangeEntryPtr entry = it->second;
+            deferAction([entry]() { ActionDialog::showDialog(new ActionDialogUpdateRange(entry)); });
         }
         break;
     }
@@ -683,7 +695,7 @@ void BookmarkCanvas::pressButton(BookmarkTree::PropButton id) {
         break;
     }
     }
-    Refresh();
+    requestRefresh();
 }
 
 void BookmarkCanvas::bookmarkInto(const std::string &srcToken, const std::string &group) {
@@ -738,8 +750,8 @@ void BookmarkCanvas::addGroupHere(const std::string &name) {
 
 void BookmarkCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
     using namespace BookmarkTree;
-    wxSize size = GetClientSize();
-    ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f), ImGuiCond_Always);
+    ViewSize size = viewSize();
+    ImGui::SetNextWindowPos(viewOrigin(), ImGuiCond_Always);
     ImGui::SetNextWindowSize(ImVec2((float)size.x, (float)size.y), ImGuiCond_Always);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowMinSize, ImVec2(0.0f, 0.0f));
@@ -1345,6 +1357,7 @@ void BookmarkCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
                 textCol, TextAlign::Left);
         }
     }
+    bool anyBtnHover = false;
     if (sel >= 0 && sel < n) {
         const TreeRow &r = rows[(size_t)sel];
         float vy = pTop + 34.0f * fs;
@@ -1372,6 +1385,7 @@ void BookmarkCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
             float by = btnBaseY + (float)rects[i].row * (btnH + 6.0f * fs);
             bool hovBtn = inPanel && lx >= rects[i].x0 && lx < rects[i].x1 && ly >= by - oy
                 && ly < by - oy + btnH;
+            anyBtnHover = anyBtnHover || hovBtn;
             dl->AddRectFilled(ImVec2(ox + rects[i].x0, by), ImVec2(ox + rects[i].x1, by + btnH),
                 hovBtn ? hoverCol : fieldCol);
             dl->AddRect(ImVec2(ox + rects[i].x0, by), ImVec2(ox + rects[i].x1, by + btnH), lineCol);
@@ -1416,6 +1430,16 @@ void BookmarkCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
         }
         drawTrackedText(
             dl, "Add Group", mX + 8.0f * fs, mY + rowH * 0.5f, fontPx, textCol, TextAlign::Left);
+    }
+    bool hovSearch = inPanel && ly >= 0.0f && ly < searchH;
+    bool hovLabel = showLabel && inPanel && lx >= labelX && lx < w - 8.0f * fs && ly >= labelY - oy
+        && ly < labelY - oy + labelH;
+    if (anyBtnHover) {
+        requestCursor(wxCURSOR_HAND);
+    } else if (hovSearch || hovLabel) {
+        requestCursor(wxCURSOR_IBEAM);
+    } else {
+        requestCursor(wxCURSOR_ARROW);
     }
     dl->PopClipRect();
 

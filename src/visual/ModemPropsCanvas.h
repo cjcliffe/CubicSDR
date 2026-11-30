@@ -7,14 +7,14 @@
 #include <utility>
 #include <vector>
 
-#include "ui/imgui/BgfxCanvas.h"
+#include "ui/imgui/PanelView.h"
 #include "DemodulatorInstance.h"
 #include "ModemProps.h"
 #include "Modem.h"
 
-class ModemPropsCanvas : public BgfxCanvas {
+class ModemPropsCanvas : public PanelView {
 public:
-    explicit ModemPropsCanvas(wxWindow *parent);
+    explicit ModemPropsCanvas();
     ~ModemPropsCanvas() override;
 
     void initProperties(ModemArgInfoList newArgs, const DemodulatorInstancePtr &demodInstance);
@@ -33,6 +33,8 @@ public:
 private:
     void drawView(const BgfxEdges &edges, float mx, float my) override;
     void applyWrite(const std::string &key, const std::string &value);
+    void commitEditRow();
+    void commitEditors() override;
 
     std::string title = "Modem Settings";
     std::vector<ModemProps::GridRow> rows;

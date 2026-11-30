@@ -6,7 +6,7 @@
 #include <string>
 #include <vector>
 
-#include "ui/imgui/BgfxCanvas.h"
+#include "ui/imgui/PanelView.h"
 #include "ColorTheme.h"
 
 class ModeSelectorMode {
@@ -19,9 +19,9 @@ public:
     }
 };
 
-class ModeSelectorCanvas : public BgfxCanvas {
+class ModeSelectorCanvas : public PanelView {
 public:
-    ModeSelectorCanvas(wxWindow *parent, const std::string &windowName = "ModeSelector");
+    ModeSelectorCanvas(const std::string &windowName = "ModeSelector");
     ~ModeSelectorCanvas() override;
 
     int getHoveredSelection();

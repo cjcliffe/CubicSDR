@@ -220,15 +220,15 @@ int main(int argc, char **argv) {
                 DividerGeom g;
                 g.id = splits[i];
                 g.vertical = layout.isVertical(splits[i]);
-                float frac = layout.getFrac(splits[i]);
+                float firstPx = layout.splitFirstPx(splits[i]);
                 if (g.vertical) {
-                    float dpos = sr.x + frac * sr.w;
+                    float dpos = sr.x + firstPx;
                     g.x0 = dpos;
                     g.y0 = sr.y;
                     g.x1 = dpos;
                     g.y1 = sr.y + sr.h;
                 } else {
-                    float dpos = sr.y + frac * sr.h;
+                    float dpos = sr.y + firstPx;
                     g.x0 = sr.x;
                     g.y0 = dpos;
                     g.x1 = sr.x + sr.w;

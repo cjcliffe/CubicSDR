@@ -9,13 +9,15 @@
 
 #include "wx/event.h"
 
-#include "ui/imgui/BgfxCanvas.h"
+#include "ui/imgui/PanelView.h"
+
+class wxKeyEvent;
 #include "ScopeCarousel.h"
 #include "ScopeVisualProcessor.h"
 
-class ScopeCanvas : public BgfxCanvas {
+class ScopeCanvas : public PanelView {
 public:
-    ScopeCanvas(wxWindow *parent);
+    ScopeCanvas();
     ~ScopeCanvas() override;
 
     // Public because AppFrame::OnGlobalKeyDown/OnGlobalKeyUp forward here.
