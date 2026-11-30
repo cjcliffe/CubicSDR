@@ -14,7 +14,7 @@
 #include "CubicSDR.h"
 #include "AppFrame.h"
 #include "DemodulatorMgr.h"
-#include "FrequencyDialog.h"
+#include "ui/imgui/DialogState.h"
 
 #include <wx/cursor.h>
 #include <wx/event.h>
@@ -190,10 +190,14 @@ void TuningCanvas::OnKeyDown(wxKeyEvent &event) {
     view.shiftDown = event.ShiftDown();
     view.altDown = event.AltDown();
     if (event.GetKeyCode() == WXK_SPACE) {
-        if (view.hoverState == TUNING_HOVER_CENTER || view.hoverState == TUNING_HOVER_FREQ) {
-            wxGetApp().showFrequencyInput(FrequencyDialog::FDIALOG_TARGET_DEFAULT);
+        if (view.hoverState == TUNING_HOVER_CENTER) {
+            wxGetApp().showFrequencyInput(FDIALOG_TARGET_CENTERFREQ);
+        } else if (view.hoverState == TUNING_HOVER_FREQ) {
+            wxGetApp().showFrequencyInput(FDIALOG_TARGET_FREQ);
         } else if (view.hoverState == TUNING_HOVER_BW) {
-            wxGetApp().showFrequencyInput(FrequencyDialog::FDIALOG_TARGET_BANDWIDTH);
+            wxGetApp().showFrequencyInput(FDIALOG_TARGET_BANDWIDTH);
+        } else {
+            wxGetApp().showFrequencyInput(FDIALOG_TARGET_CENTERFREQ);
         }
     }
 }

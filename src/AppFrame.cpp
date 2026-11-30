@@ -3185,32 +3185,34 @@ bool AppFrame::canFocus() {
 }
 #endif
 
-FrequencyDialog::FrequencyDialogTarget AppFrame::getFrequencyDialogTarget() {
-    FrequencyDialog::FrequencyDialogTarget target = FrequencyDialog::FrequencyDialogTarget::FDIALOG_TARGET_DEFAULT;
+FrequencyDialogTarget AppFrame::getFrequencyDialogTarget() {
+    FrequencyDialogTarget target = FDIALOG_TARGET_CENTERFREQ;
     
     if (waterfallSpeedMeter->isMouseInView()) {
-        target = FrequencyDialog::FrequencyDialogTarget::FDIALOG_TARGET_WATERFALL_LPS;
+        target = FDIALOG_TARGET_WATERFALL_LPS;
     }
     else if (spectrumAvgMeter->isMouseInView()) {
-        target = FrequencyDialog::FrequencyDialogTarget::FDIALOG_TARGET_SPECTRUM_AVG;
+        target = FDIALOG_TARGET_SPECTRUM_AVG;
     }
     else if (demodTuner->isMouseInView()) {
         switch (demodTuner->getHoverState()) {
             case TuningCanvas::ActiveState::TUNING_HOVER_BW:
-                target = FrequencyDialog::FrequencyDialogTarget::FDIALOG_TARGET_BANDWIDTH;
+                target = FDIALOG_TARGET_BANDWIDTH;
                 break;
             case TuningCanvas::ActiveState::TUNING_HOVER_FREQ:
-                target = FrequencyDialog::FrequencyDialogTarget::FDIALOG_TARGET_FREQ;
+                target = FDIALOG_TARGET_FREQ;
                 break;
             case TuningCanvas::ActiveState::TUNING_HOVER_CENTER:
+                target = FDIALOG_TARGET_CENTERFREQ;
+                break;
             default:
-                target = FrequencyDialog::FrequencyDialogTarget::FDIALOG_TARGET_DEFAULT;
+                target = FDIALOG_TARGET_CENTERFREQ;
                 break;
                 
         }
     }
     else if (gainCanvas->isMouseInView()) {
-        target = FrequencyDialog::FrequencyDialogTarget::FDIALOG_TARGET_GAIN;
+        target = FDIALOG_TARGET_GAIN;
     }
     return target;
 }
@@ -3305,6 +3307,55 @@ static void forwardEditKey(wxKeyEvent &event, PanelView *target) {
 int AppFrame::OnGlobalKeyDown(wxKeyEvent &event) {
     if (!this->IsActive()) {
         return -1;
+    }
+
+    if (shell != nullptr) {
+        shell->feedDialogKey(event, true);
+    }
+    if (dialogState().open) {
+        if (!event.ControlDown() && !event.AltDown()) {
+            int code = event.GetKeyCode();
+            bool controlKey = (code >= WXK_F1 && code <= WXK_F24);
+            switch (code) {
+            case WXK_BACK:
+            case WXK_TAB:
+            case WXK_RETURN:
+            case WXK_ESCAPE:
+            case WXK_DELETE:
+            case WXK_INSERT:
+            case WXK_HOME:
+            case WXK_END:
+            case WXK_PAGEUP:
+            case WXK_PAGEDOWN:
+            case WXK_LEFT:
+            case WXK_RIGHT:
+            case WXK_UP:
+            case WXK_DOWN:
+            case WXK_SHIFT:
+            case WXK_CONTROL:
+            case WXK_MENU:
+            case WXK_WINDOWS_MENU:
+            case WXK_NUMPAD_ENTER:
+            case WXK_NUMPAD_LEFT:
+            case WXK_NUMPAD_RIGHT:
+            case WXK_NUMPAD_UP:
+            case WXK_NUMPAD_DOWN:
+            case WXK_NUMPAD_INSERT:
+            case WXK_NUMPAD_DELETE:
+            case WXK_NUMPAD_HOME:
+            case WXK_NUMPAD_END:
+            case WXK_NUMPAD_PAGEUP:
+            case WXK_NUMPAD_PAGEDOWN:
+                controlKey = true;
+                break;
+            default:
+                break;
+            }
+            if (!controlKey) {
+                return -1;
+            }
+        }
+        return 1;
     }
 
 #ifdef USE_HAMLIB
@@ -3444,6 +3495,13 @@ int AppFrame::OnGlobalKeyDown(wxKeyEvent &event) {
 int AppFrame::OnGlobalKeyUp(wxKeyEvent &event) {
     if (!this->IsActive()) {
         return -1;
+    }
+
+    if (shell != nullptr) {
+        shell->feedDialogKey(event, false);
+    }
+    if (dialogState().open) {
+        return 1;
     }
     
 #ifdef USE_HAMLIB
@@ -3633,6 +3691,19 @@ int AppFrame::OnGlobalKeyUp(wxKeyEvent &event) {
 int AppFrame::OnGlobalChar(wxKeyEvent &event) {
     if (!this->IsActive()) {
         return -1;
+    }
+
+    if (dialogState().open) {
+        if (dialogState().suppressCharOnce) {
+            dialogState().suppressCharOnce = false;
+        } else if (shell != nullptr && !event.ControlDown() && !event.AltDown()) {
+            int uni = event.GetUnicodeKey();
+            if (uni >= 32 && uni != WXK_NONE) {
+                wxString ch((wxChar)uni, 1);
+                shell->feedDialogText(ch.ToUTF8().data());
+            }
+        }
+        return 1;
     }
 
 #ifdef USE_HAMLIB

@@ -3,12 +3,14 @@
 
 #include "ui/imgui/ShellCanvas.h"
 #include "ui/imgui/BgfxBackend.h"
+#include "ui/imgui/DialogState.h"
 #include "ui/imgui/imgui_bgfx.h"
 #include "ui/imgui/imgui_draw_util.h"
 
 #include "ColorTheme.h"
 #include "CubicSDR.h"
 #include "AppFrame.h"
+#include "wx/clipbrd.h"
 #include "wx/cursor.h"
 #include "wx/dcclient.h"
 #include "wx/image.h"
@@ -17,7 +19,95 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
+#include <cstring>
+#include <string>
 #include <vector>
+
+namespace {
+
+std::string g_dialogClipboardText;
+
+const char *dialogClipboardGet(void * /*userData*/) {
+    if (wxTheClipboard->Open()) {
+        if (wxTheClipboard->IsSupported(wxDF_TEXT)) {
+            wxTextDataObject data;
+            wxTheClipboard->GetData(data);
+            g_dialogClipboardText = data.GetText().ToStdString();
+        }
+        wxTheClipboard->Close();
+    }
+    return g_dialogClipboardText.c_str();
+}
+
+void dialogClipboardSet(void * /*userData*/, const char *text) {
+    if (text == nullptr) {
+        return;
+    }
+    if (wxTheClipboard->Open()) {
+        wxTheClipboard->SetData(new wxTextDataObject(wxString::FromUTF8(text)));
+        wxTheClipboard->Close();
+    }
+}
+
+ImGuiKey mapDialogKey(int code) {
+    switch (code) {
+    case WXK_LEFT:
+    case WXK_NUMPAD_LEFT:
+        return ImGuiKey_LeftArrow;
+    case WXK_RIGHT:
+    case WXK_NUMPAD_RIGHT:
+        return ImGuiKey_RightArrow;
+    case WXK_UP:
+    case WXK_NUMPAD_UP:
+        return ImGuiKey_UpArrow;
+    case WXK_DOWN:
+    case WXK_NUMPAD_DOWN:
+        return ImGuiKey_DownArrow;
+    case WXK_HOME:
+    case WXK_NUMPAD_HOME:
+        return ImGuiKey_Home;
+    case WXK_END:
+    case WXK_NUMPAD_END:
+        return ImGuiKey_End;
+    case WXK_PAGEUP:
+    case WXK_NUMPAD_PAGEUP:
+        return ImGuiKey_PageUp;
+    case WXK_PAGEDOWN:
+    case WXK_NUMPAD_PAGEDOWN:
+        return ImGuiKey_PageDown;
+    case WXK_INSERT:
+    case WXK_NUMPAD_INSERT:
+        return ImGuiKey_Insert;
+    case WXK_DELETE:
+    case WXK_NUMPAD_DELETE:
+        return ImGuiKey_Delete;
+    case WXK_BACK:
+        return ImGuiKey_Backspace;
+    case WXK_TAB:
+        return ImGuiKey_Tab;
+    case WXK_RETURN:
+    case WXK_NUMPAD_ENTER:
+        return ImGuiKey_Enter;
+    case WXK_ESCAPE:
+        return ImGuiKey_Escape;
+    case WXK_SPACE:
+        return ImGuiKey_Space;
+    default:
+        break;
+    }
+    if ((code >= 'A' && code <= 'Z') || (code >= 'a' && code <= 'z')) {
+        return (ImGuiKey)(ImGuiKey_A + (code & ~32) - 'A');
+    }
+    if (code >= '0' && code <= '9') {
+        return (ImGuiKey)(ImGuiKey_0 + code - '0');
+    }
+    if (code >= WXK_NUMPAD0 && code <= WXK_NUMPAD9) {
+        return (ImGuiKey)(ImGuiKey_Keypad0 + code - WXK_NUMPAD0);
+    }
+    return ImGuiKey_None;
+}
+
+} // namespace
 
 ShellCanvas::ShellCanvas(wxWindow *parent)
     : wxWindow(parent, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxWANTS_CHARS | wxBORDER_NONE),
@@ -25,7 +115,9 @@ ShellCanvas::ShellCanvas(wxWindow *parent)
       wheelX(0.0f), wheelY(0.0f), lastPaintS(0.0), lastSize(-1, -1), lastMouseX(-1.0f),
       lastMouseY(-1.0f), mouseIn(false), leftDown(false), rightDown(false), middleDown(false),
       shiftDown(false), altDown(false), hoverPanel(nullptr), dragSplit(-1), dragGrab(0.0f),
-      appliedCursor(wxCURSOR_ARROW) {
+      appliedCursor(wxCURSOR_ARROW), numDialogKeys(0), dialogCtrl(false), dialogShift(false),
+      dialogAlt(false) {
+    dialogText[0] = '\0';
     SetBackgroundStyle(wxBG_STYLE_PAINT);
     Bind(wxEVT_PAINT, &ShellCanvas::OnPaint, this);
     Bind(wxEVT_SIZE, &ShellCanvas::OnSize, this);
@@ -42,6 +134,7 @@ ShellCanvas::ShellCanvas(wxWindow *parent)
     Bind(wxEVT_LEAVE_WINDOW, &ShellCanvas::OnLeave, this);
     Bind(wxEVT_SET_FOCUS, &ShellCanvas::OnFocusSet, this);
     Bind(wxEVT_KILL_FOCUS, &ShellCanvas::OnFocusKill, this);
+    imguiSetClipboardFns(dialogClipboardGet, dialogClipboardSet, nullptr);
 }
 
 ShellCanvas::~ShellCanvas() {
@@ -81,6 +174,50 @@ void ShellCanvas::attachPanel(int panelId, PanelView *panel) {
             wxGetApp().getAppFrame()->setStatusText(this, tip);
         };
         panel->onDeferAction = [this](std::function<void()> action) { deferred.push_back(action); };
+    }
+    Refresh();
+}
+
+void ShellCanvas::queueDialogKey(ImGuiKey key, bool down) {
+    if (key == ImGuiKey_None || numDialogKeys >= 16) {
+        return;
+    }
+    dialogKeys[numDialogKeys].key = key;
+    dialogKeys[numDialogKeys].down = down;
+    numDialogKeys++;
+}
+
+void ShellCanvas::feedDialogKey(const wxKeyEvent &event, bool down) {
+    bool ctrl = event.ControlDown();
+    bool shift = event.ShiftDown();
+    bool alt = event.AltDown();
+    if (ctrl != dialogCtrl) {
+        queueDialogKey(ImGuiMod_Ctrl, ctrl);
+        dialogCtrl = ctrl;
+    }
+    if (shift != dialogShift) {
+        queueDialogKey(ImGuiMod_Shift, shift);
+        dialogShift = shift;
+    }
+    if (alt != dialogAlt) {
+        queueDialogKey(ImGuiMod_Alt, alt);
+        dialogAlt = alt;
+    }
+    queueDialogKey(mapDialogKey(event.GetKeyCode()), down);
+    Refresh();
+}
+
+void ShellCanvas::feedDialogText(const char *utf8) {
+    if (utf8 != nullptr) {
+        size_t have = std::strlen(dialogText);
+        size_t add = std::strlen(utf8);
+        if (have + add >= sizeof(dialogText)) {
+            add = sizeof(dialogText) - have - 1;
+        }
+        if (add > 0) {
+            std::memcpy(dialogText + have, utf8, add);
+            dialogText[have + add] = '\0';
+        }
     }
     Refresh();
 }
@@ -193,6 +330,14 @@ void ShellCanvas::OnPaint(wxPaintEvent &WXUNUSED(event)) {
     in.wheelY = wheelY;
     wheelX = 0.0f;
     wheelY = 0.0f;
+    in.numKeys = numDialogKeys;
+    for (int i = 0; i < numDialogKeys && i < 16; i++) {
+        in.keys[i] = dialogKeys[i];
+    }
+    numDialogKeys = 0;
+    std::strncpy(in.text, dialogText, sizeof(in.text) - 1);
+    in.text[sizeof(in.text) - 1] = '\0';
+    dialogText[0] = '\0';
     double nowS = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
     float dt = lastPaintS <= 0.0 ? 1.0f / 60.0f : (float)(nowS - lastPaintS);
     lastPaintS = nowS;
@@ -213,7 +358,8 @@ void ShellCanvas::OnPaint(wxPaintEvent &WXUNUSED(event)) {
         kv.second->renderView();
     }
     ImDrawList *fg = ImGui::GetForegroundDrawList();
-    std::vector<int> allSplits = tree.splitIds();
+    bool dialogOpen = dialogState().open;
+    std::vector<int> allSplits = dialogOpen ? std::vector<int>() : tree.splitIds();
     for (size_t i = 0; i < allSplits.size(); i++) {
         int id = allSplits[i];
         if (!tree.splitActive(id)) {
@@ -244,6 +390,13 @@ void ShellCanvas::OnPaint(wxPaintEvent &WXUNUSED(event)) {
         } else {
             float dpos = roundf(sr.y + firstPx) + thick * 0.5f;
             fg->AddLine(ImVec2(sr.x, dpos), ImVec2(sr.x + sr.w, dpos), col, thick);
+        }
+    }
+    if (dialogOpen) {
+        DialogAction action = drawDialogOverlay(dialogState(), (float)size.x, (float)size.y);
+        if (action == DialogAction::Submitted) {
+            DialogState submitted = dialogState();
+            deferred.push_back([submitted]() { applyDialogSubmit(submitted); });
         }
     }
     imguiEndFrame(viewId);
@@ -287,6 +440,10 @@ void ShellCanvas::OnMotion(wxMouseEvent &event) {
     lastMouseX = (float)event.GetX();
     lastMouseY = (float)event.GetY();
     mouseIn = true;
+    if (dialogState().open) {
+        Refresh();
+        return;
+    }
     refreshLayout();
     if (dragSplit >= 0) {
         float pos = tree.isVertical(dragSplit) ? lastMouseX : lastMouseY;
@@ -315,8 +472,25 @@ void ShellCanvas::OnButton(wxMouseEvent &event) {
     altDown = event.AltDown();
     lastMouseX = (float)event.GetX();
     lastMouseY = (float)event.GetY();
-    refreshLayout();
     wxEventType type = event.GetEventType();
+    if (dialogState().open) {
+        if (type == wxEVT_LEFT_DOWN || type == wxEVT_LEFT_DCLICK) {
+            leftDown = true;
+        } else if (type == wxEVT_LEFT_UP) {
+            leftDown = false;
+        } else if (type == wxEVT_RIGHT_DOWN) {
+            rightDown = true;
+        } else if (type == wxEVT_RIGHT_UP) {
+            rightDown = false;
+        } else if (type == wxEVT_MIDDLE_DOWN) {
+            middleDown = true;
+        } else if (type == wxEVT_MIDDLE_UP) {
+            middleDown = false;
+        }
+        Refresh();
+        return;
+    }
+    refreshLayout();
     if (type == wxEVT_LEFT_DOWN || type == wxEVT_LEFT_DCLICK) {
         int div = dividerAt(lastMouseX, lastMouseY);
         if (div >= 0) {
@@ -403,6 +577,20 @@ void ShellCanvas::OnButton(wxMouseEvent &event) {
 void ShellCanvas::OnWheel(wxMouseEvent &event) {
     shiftDown = event.ShiftDown();
     altDown = event.AltDown();
+    if (dialogState().open) {
+        int delta = event.GetWheelDelta();
+        if (delta == 0) {
+            delta = 120;
+        }
+        int rot = event.GetWheelRotation() * 120 / delta;
+        if (event.GetWheelAxis() == wxMOUSE_WHEEL_HORIZONTAL) {
+            wheelX += (float)rot / 120.0f;
+        } else {
+            wheelY += (float)rot / 120.0f;
+        }
+        Refresh();
+        return;
+    }
     int delta = event.GetWheelDelta();
     if (delta == 0) {
         delta = 120;

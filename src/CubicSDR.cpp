@@ -16,6 +16,7 @@
 #endif
 
 #include "CubicSDR.h"
+#include "Frequency.h"
 #include <wx/stdpaths.h>
 #include <wx/filename.h>
 #include <wx/msgdlg.h>
@@ -157,7 +158,7 @@ CubicSDR::CubicSDR() : coreState(DEFAULT_SAMPLE_RATE), agcMode(false)
         agcMode.store(true);
         soloMode.store(false);
         shuttingDown.store(false);
-        fdlgTarget = FrequencyDialog::FDIALOG_TARGET_DEFAULT;
+        fdlgTarget = FDIALOG_TARGET_DEFAULT;
         stoppedDev = nullptr;
 }
 
@@ -926,7 +927,7 @@ int CubicSDR::getPPM() {
     return coreState.getPPM();
 }
 
-void CubicSDR::showFrequencyInput(FrequencyDialog::FrequencyDialogTarget targetMode) {
+void CubicSDR::showFrequencyInput(FrequencyDialogTarget targetMode, DemodulatorInstancePtr demod) {
     const wxString demodTitle("Set Demodulator Frequency (MHz default)");
     const wxString freqTitle("Set Center Frequency (MHz default)");
     const wxString bwTitle("Modem Bandwidth (150Hz - 500kHz, kHz default)");
@@ -935,23 +936,30 @@ void CubicSDR::showFrequencyInput(FrequencyDialog::FrequencyDialogTarget targetM
     const wxString gainTitle("Gain Entry: "+wxGetApp().getActiveGainEntry());
 
     wxString title;
-    auto activeModem = demodMgr.getCurrentModem();
+    auto activeModem = demod ? demod : demodMgr.getCurrentModem();
+
+    if (targetMode == FDIALOG_TARGET_CENTERFREQ) {
+        activeModem = nullptr;
+    }
 
     switch (targetMode) {
-        case FrequencyDialog::FDIALOG_TARGET_DEFAULT:
-        case FrequencyDialog::FDIALOG_TARGET_FREQ:
+        case FDIALOG_TARGET_DEFAULT:
+        case FDIALOG_TARGET_FREQ:
             title = activeModem ?demodTitle:freqTitle;
             break;
-        case FrequencyDialog::FDIALOG_TARGET_BANDWIDTH:
+        case FDIALOG_TARGET_CENTERFREQ:
+            title = freqTitle;
+            break;
+        case FDIALOG_TARGET_BANDWIDTH:
             title = bwTitle;
             break;
-        case FrequencyDialog::FDIALOG_TARGET_WATERFALL_LPS:
+        case FDIALOG_TARGET_WATERFALL_LPS:
             title = lpsTitle;
             break;
-        case FrequencyDialog::FDIALOG_TARGET_SPECTRUM_AVG:
+        case FDIALOG_TARGET_SPECTRUM_AVG:
             title = avgTitle;
             break;
-        case FrequencyDialog::FDIALOG_TARGET_GAIN:
+        case FDIALOG_TARGET_GAIN:
             title = gainTitle;
             if (wxGetApp().getActiveGainEntry().empty()) {
                 return;
@@ -961,8 +969,41 @@ void CubicSDR::showFrequencyInput(FrequencyDialog::FrequencyDialogTarget targetM
             break;
     }
 
-    FrequencyDialog fdialog(appframe, -1, title, activeModem, wxPoint(-100,-100), wxSize(350, 75), wxDEFAULT_DIALOG_STYLE, targetMode);
-    fdialog.ShowModal();
+    std::string initial;
+    if (targetMode == FDIALOG_TARGET_DEFAULT || targetMode == FDIALOG_TARGET_FREQ
+        || targetMode == FDIALOG_TARGET_CENTERFREQ) {
+        if (activeModem) {
+            initial = frequencyToStr(activeModem->getFrequency());
+        } else {
+            initial = frequencyToStr(wxGetApp().getFrequency());
+        }
+    }
+
+    if (targetMode == FDIALOG_TARGET_BANDWIDTH) {
+        std::string lastDemodType = activeModem ? activeModem->getDemodulatorType()
+                                               : wxGetApp().getDemodMgr().getLastDemodulatorType();
+        if (lastDemodType == "USB" || lastDemodType == "LSB") {
+            initial = frequencyToStr(wxGetApp().getDemodMgr().getLastBandwidth() / 2);
+        } else {
+            initial = frequencyToStr(wxGetApp().getDemodMgr().getLastBandwidth());
+        }
+    }
+
+    if (targetMode == FDIALOG_TARGET_WATERFALL_LPS) {
+        initial = std::to_string(wxGetApp().getAppFrame()->getWaterfallDataThread()->getLinesPerSecond());
+    }
+
+    if (targetMode == FDIALOG_TARGET_SPECTRUM_AVG) {
+        initial = std::to_string(wxGetApp().getSpectrumProcessor()->getFFTAverageRate());
+    }
+
+    if (targetMode == FDIALOG_TARGET_GAIN) {
+        if (!wxGetApp().getActiveGainEntry().empty()) {
+            initial = std::to_string((int)wxGetApp().getGain(wxGetApp().getActiveGainEntry()));
+        }
+    }
+
+    openDialog(targetMode, false, activeModem, title.ToStdString(), initial);
 }
 
 void CubicSDR::showLabelInput(DemodulatorInstancePtr demod) {
@@ -970,11 +1011,15 @@ void CubicSDR::showLabelInput(DemodulatorInstancePtr demod) {
     DemodulatorInstancePtr selectedDemod = demod;
 
     if (selectedDemod != nullptr) {
-
         const wxString demodTitle("Edit Demodulator label");
 
-        DemodLabelDialog labelDialog(appframe, -1, demodTitle, selectedDemod, wxPoint(-100, -100), wxSize(500, 75), wxDEFAULT_DIALOG_STYLE);
-        labelDialog.ShowModal();
+        wxString labelStr = selectedDemod->getDemodulatorUserLabel();
+        if (labelStr.empty()) {
+            labelStr = selectedDemod->getDemodulatorType();
+        }
+
+        openDialog(FDIALOG_TARGET_DEFAULT, true, selectedDemod, demodTitle.ToStdString(),
+            labelStr.ToUTF8().data());
     }
 }
 
@@ -1196,7 +1241,12 @@ int CubicSDR::FilterEvent(wxEvent& event) {
     }
 
     if (event.GetEventType() == wxEVT_KEY_DOWN || event.GetEventType() == wxEVT_CHAR_HOOK) {
-		return appframe->OnGlobalKeyDown((wxKeyEvent&)event);
+        bool wasOpen = dialogState().open;
+        int result = appframe->OnGlobalKeyDown((wxKeyEvent&)event);
+        if (!wasOpen && dialogState().open) {
+            dialogState().suppressCharOnce = true;
+        }
+        return result;
     }
     
     if (event.GetEventType() == wxEVT_KEY_UP || event.GetEventType() == wxEVT_CHAR_HOOK) {

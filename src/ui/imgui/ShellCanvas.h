@@ -4,8 +4,10 @@
 #pragma once
 
 #include "ui/imgui/PanelView.h"
+#include "ui/imgui/imgui_bgfx.h"
 
 #include "SizerLayout.h"
+#include "wx/event.h"
 #include "wx/window.h"
 
 #include <bgfx/bgfx.h>
@@ -25,6 +27,8 @@ public:
     PanelView *panelAt(float x, float y);
     bool panelContainsScreen(int panelId, const wxPoint &screenPt);
     void tick();
+    void feedDialogKey(const wxKeyEvent &event, bool down);
+    void feedDialogText(const char *utf8);
 
     std::function<void(int, float)> onSplitChanged;
     std::function<void(int)> onSplitDoubleClick;
@@ -73,6 +77,14 @@ private:
     float dragGrab;
     int appliedCursor;
     std::vector<std::function<void()>> deferred;
+
+    ImguiKeyPress dialogKeys[16];
+    int numDialogKeys;
+    char dialogText[64];
+    bool dialogCtrl;
+    bool dialogShift;
+    bool dialogAlt;
+    void queueDialogKey(ImGuiKey key, bool down);
 
     void transferFocus(PanelView *target);
     void drainActions();

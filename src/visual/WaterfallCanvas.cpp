@@ -489,7 +489,13 @@ void WaterfallCanvas::OnKeyDown(wxKeyEvent& event) {
         }
         break;
     case WXK_SPACE:
-        wxGetApp().showFrequencyInput();
+        if (hoverDemod) {
+            wxGetApp().showFrequencyInput(FDIALOG_TARGET_DEFAULT, hoverDemod);
+        } else if (isView) {
+            wxGetApp().showFrequencyInput();
+        } else {
+            wxGetApp().showFrequencyInput(FDIALOG_TARGET_CENTERFREQ);
+        }
         break;
     case 'E':
         {

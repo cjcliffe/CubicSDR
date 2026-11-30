@@ -368,8 +368,6 @@ SET (cubicsdr_sources
     src/AppServices.cpp
     src/AppFrame.cpp
     src/AppConfig.cpp
-    src/FrequencyDialog.cpp
-    src/DemodLabelDialog.cpp
     src/IOThread.cpp
     src/visual/ModemPropsCanvas.cpp
     src/BookmarkMgr.cpp
@@ -430,6 +428,7 @@ SET (cubicsdr_sources
     src/process/SpectrumVisualDataThread.cpp
     src/ui/imgui/imgui_bgfx.cpp
     src/ui/imgui/ShellCanvas.cpp
+    src/ui/imgui/DialogState.cpp
     ${imgui_SOURCE_DIR}/imgui.cpp
     ${imgui_SOURCE_DIR}/imgui_draw.cpp
     ${imgui_SOURCE_DIR}/imgui_tables.cpp
@@ -477,8 +476,7 @@ SET (cubicsdr_headers
     src/CubicSDR.h
     src/AppFrame.h
     src/AppConfig.h
-    src/FrequencyDialog.h
-    src/DemodLabelDialog.h
+    src/ui/imgui/DialogState.h
     src/IOThread.h
     src/visual/ModemPropsCanvas.h
     src/BookmarkMgr.h

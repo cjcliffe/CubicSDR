@@ -17,8 +17,7 @@
 #include "DemodulatorMgr.h"
 #include "AppConfig.h"
 #include "AppFrame.h"
-#include "FrequencyDialog.h"
-#include "DemodLabelDialog.h"
+#include "ui/imgui/DialogState.h"
 #include "BookmarkMgr.h"
 #include "SessionMgr.h"
 #include "AppServices.h"
@@ -134,7 +133,8 @@ public:
     void setPPM(int ppm_in);
     int getPPM();
 
-    void showFrequencyInput(FrequencyDialog::FrequencyDialogTarget targetMode = FrequencyDialog::FDIALOG_TARGET_DEFAULT);
+    void showFrequencyInput(FrequencyDialogTarget targetMode = FDIALOG_TARGET_DEFAULT,
+        DemodulatorInstancePtr demod = nullptr);
     void showLabelInput(DemodulatorInstancePtr demod);
     AppFrame *getAppFrame();
     
@@ -253,7 +253,7 @@ private:
     
     std::atomic_bool frequency_locked;
     std::atomic_llong lock_freq;
-    FrequencyDialog::FrequencyDialogTarget fdlgTarget;
+    FrequencyDialogTarget fdlgTarget;
     std::string activeGain;
     std::atomic_bool soloMode;
     SDRDeviceInfo *stoppedDev;

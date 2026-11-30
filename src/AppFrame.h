@@ -25,7 +25,7 @@
 #include "FFTVisualDataThread.h"
 #include "SDRDeviceInfo.h"
 #include "ModemPropsCanvas.h"
-#include "FrequencyDialog.h"
+#include "ui/imgui/DialogState.h"
 #include "BookmarkCanvas.h"
 #include "AboutDialog.h"
 #include "DemodulatorInstance.h"
@@ -65,7 +65,7 @@ public:
     void setWaterfallLinesPerSecond(int lps);
     void setSpectrumAvgSpeed(double avg);
     
-    FrequencyDialog::FrequencyDialogTarget getFrequencyDialogTarget();
+    FrequencyDialogTarget getFrequencyDialogTarget();
     void refreshGainUI();
     void setViewState(long long center_freq, int bandwidth);
     void setViewState();

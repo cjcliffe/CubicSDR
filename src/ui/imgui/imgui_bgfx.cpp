@@ -159,6 +159,16 @@ bool imguiInitBackend() {
     return true;
 }
 
+void imguiSetClipboardFns(ImguiClipboardGetFn getFn, ImguiClipboardSetFn setFn, void *userData) {
+    if (g_ctx != nullptr) {
+        ImGui::SetCurrentContext(g_ctx);
+        ImGuiIO &io = ImGui::GetIO();
+        io.GetClipboardTextFn = getFn;
+        io.SetClipboardTextFn = setFn;
+        io.ClipboardUserData = userData;
+    }
+}
+
 void imguiShutdownBackend() {
     if (g_ctx != nullptr) {
         ImGui::SetCurrentContext(g_ctx);
@@ -207,6 +217,12 @@ void imguiBeginFrame(const ImguiInput &in, int width, int height, float dt, floa
     io.AddMouseButtonEvent(ImGuiMouseButton_Right, in.right);
     io.AddMouseButtonEvent(ImGuiMouseButton_Middle, in.middle);
     io.AddMouseWheelEvent(in.wheelX, in.wheelY);
+    for (int i = 0; i < in.numKeys && i < 16; i++) {
+        io.AddKeyEvent(in.keys[i].key, in.keys[i].down);
+    }
+    if (in.text[0] != '\0') {
+        io.AddInputCharactersUTF8(in.text);
+    }
     ImGui::NewFrame();
 }
 
