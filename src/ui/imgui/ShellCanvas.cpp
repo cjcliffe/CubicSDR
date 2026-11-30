@@ -45,6 +45,10 @@ ShellCanvas::ShellCanvas(wxWindow *parent)
 }
 
 ShellCanvas::~ShellCanvas() {
+    for (auto &kv : panels) {
+        delete kv.second;
+    }
+    panels.clear();
     if (bgfx::isValid(fb)) {
         bgfx::destroy(fb);
         fb = BGFX_INVALID_HANDLE;
@@ -53,10 +57,6 @@ ShellCanvas::~ShellCanvas() {
         bgfxBackendRelease();
         backendHeld = false;
     }
-    for (auto &kv : panels) {
-        delete kv.second;
-    }
-    panels.clear();
 }
 
 SizerLayout::Layout &ShellCanvas::layout() {
