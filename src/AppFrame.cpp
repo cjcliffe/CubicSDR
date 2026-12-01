@@ -35,6 +35,7 @@
 #include "DemodulatorMgr.h"
 #include "ui/imgui/DeviceDialogState.h"
 #include "ui/imgui/DialogState.h"
+#include "ui/imgui/MenuState.h"
 #include "TuneRange.h"
 #include "SpectrumDsp.h"
 #include "WaterfallLps.h"
@@ -59,7 +60,6 @@ EVT_SIZE(AppFrame::OnSize)
 EVT_MENU(wxID_ANY, AppFrame::OnMenu)
 EVT_TIMER(wxID_FRAME_TIMER, AppFrame::OnFrameTimer)
 EVT_MENU_OPEN(AppFrame::OnMenuOpen)
-EVT_MENU_CLOSE(AppFrame::OnMenuClose)
 wxEND_EVENT_TABLE()
 
 #ifdef USE_HAMLIB
@@ -181,9 +181,6 @@ AppFrame::AppFrame() :
 
     // Initialize menu
     initMenuBar();
-
-    // Create status bar
-    CreateStatusBar();
 
     // Show the window
     Show();
@@ -2490,8 +2487,8 @@ void AppFrame::tickFrame() {
 #ifdef _WIN32
     frameTickPending.store(false);
     // A menu owns keyboard input while open; yanking focus mid-menu would
-    // fight the menu tracking loop.
-    if (!menuOpen && scopeCanvas && scopeCanvas->hasFocus()) {
+    // fight menu navigation.
+    if (!menuState().dropdownOpen && scopeCanvas && scopeCanvas->hasFocus()) {
         scopeCanvas->setFocused(false);
         waterfallCanvas->setFocused(true);
         shell->SetFocus();
@@ -2522,13 +2519,10 @@ void AppFrame::OnFrameTimer(wxTimerEvent& /*event*/) {
     tickFrame();
 }
 
-void AppFrame::OnMenuOpen(wxMenuEvent& /*event*/) {
-    menuOpen = true;
-    refreshLatencyLabels();
-}
 
-void AppFrame::OnMenuClose(wxMenuEvent& /*event*/) {
-    menuOpen = false;
+
+void AppFrame::OnMenuOpen(wxMenuEvent& /*event*/) {
+    refreshLatencyLabels();
 }
 
 #ifdef _WIN32
@@ -2690,8 +2684,8 @@ void AppFrame::handleScopeSpectrumProcessors() {
         spectrumAvgMeter->setLevel(val);
         proc->setFFTAverageRate(val);
 
-        GetStatusBar()->SetStatusText(
-                wxString::Format(wxT("Spectrum averaging speed changed to %0.2f%%."), val * 100.0));
+        menuState().statusText =
+            wxString::Format(wxT("Spectrum averaging speed changed to %0.2f%%."), val * 100.0).ToStdString();
     }
 
     SpectrumVisualProcessor *dproc = wxGetApp().getDemodSpectrumProcessor();
@@ -2709,8 +2703,8 @@ void AppFrame::handleScopeSpectrumProcessors() {
         int lps = waterfallMeterToLps(val);
         waterfallDataThread->setLinesPerSecond(lps);
         waterfallCanvas->setLinesPerSecond(lps);
-        GetStatusBar()->SetStatusText(
-                wxString::Format(wxT("Waterfall max speed changed to %d lines per second."), lps));
+        menuState().statusText =
+            wxString::Format(wxT("Waterfall max speed changed to %d lines per second."), lps).ToStdString();
     }
 
     wproc->setView(waterfallCanvas->getViewState(), waterfallCanvas->getCenterFrequency(),
@@ -3072,7 +3066,8 @@ void AppFrame::saveSession(const std::string& fileName) {
     wxGetApp().getSessionMgr().saveSession(fileName);
 
     currentSessionFile = fileName;
-    GetStatusBar()->SetStatusText(wxString::Format(wxT("Saved session: %s"), currentSessionFile.c_str()));
+    menuState().statusText =
+        wxString::Format(wxT("Saved session: %s"), currentSessionFile.c_str()).ToStdString();
     updateTitle();
 }
 
@@ -3105,7 +3100,8 @@ bool AppFrame::loadSession(const std::string& fileName) {
 
     currentSessionFile = fileName;
 
-    GetStatusBar()->SetStatusText(wxString::Format(wxT("Loaded session file: %s"), currentSessionFile.c_str()));
+    menuState().statusText =
+        wxString::Format(wxT("Loaded session file: %s"), currentSessionFile.c_str()).ToStdString();
     updateTitle();
 
     wxGetApp().getBookmarkMgr().updateActiveList();
@@ -3157,7 +3153,7 @@ bool AppFrame::computeUserDemodBusy() {
     // sticks a latch for the rest of the session, which would silently
     // disable every squelch steal. Runs on the UI thread; the post thread
     // reads the cached atomic.
-    if (menuOpen) {
+    if (menuState().dropdownOpen) {
         return true;
     }
     wxMouseState mouse = wxGetMouseState();
@@ -3355,6 +3351,9 @@ int AppFrame::OnGlobalKeyDown(wxKeyEvent &event) {
         }
         return 1;
     }
+    if (menuState().dropdownOpen) {
+        return 1;
+    }
 
 #ifdef USE_HAMLIB
     if (rigPortDialog != nullptr) {
@@ -3499,6 +3498,9 @@ int AppFrame::OnGlobalKeyUp(wxKeyEvent &event) {
         shell->feedDialogKey(event, false);
     }
     if (anyOverlayOpen()) {
+        return 1;
+    }
+    if (menuState().dropdownOpen) {
         return 1;
     }
     
@@ -3703,6 +3705,9 @@ int AppFrame::OnGlobalChar(wxKeyEvent &event) {
         }
         return 1;
     }
+    if (menuState().dropdownOpen) {
+        return 1;
+    }
 
 #ifdef USE_HAMLIB
     if (rigPortDialog != nullptr) {
@@ -3879,7 +3884,7 @@ int AppFrame::getViewBandwidth() {
 
 
 void AppFrame::setStatusText(wxWindow* window, const std::string& statusText) {
-    GetStatusBar()->SetStatusText(statusText);
+    menuState().statusText = statusText;
     if (wxGetApp().getConfig()->getShowTips()) {
         if (statusText != lastToolTip) {
             wxToolTip::Enable(false);
@@ -3896,8 +3901,9 @@ void AppFrame::setStatusText(wxWindow* window, const std::string& statusText) {
 }
 
 void AppFrame::setStatusText(const std::string& statusText, int value) {
-    GetStatusBar()->SetStatusText(
-        wxString::Format(statusText.c_str(), wxNumberFormatter::ToString((long)value, wxNumberFormatter::Style_WithThousandsSep)));
+    menuState().statusText =
+        wxString::Format(statusText.c_str(), wxNumberFormatter::ToString((long)value, wxNumberFormatter::Style_WithThousandsSep))
+            .ToStdString();
 }
 
 wxString AppFrame::getSettingsLabel(const std::string& settingsName,

@@ -51,10 +51,30 @@ struct ConfirmState {
 
 ConfirmState &confirmState();
 
-inline bool anyDialogOpen() {
-    return dialogState().open || confirmState().open;
-}
-
 void openConfirm(const std::string &title, const std::string &message, std::function<void()> onOK);
 void closeConfirm();
 DialogAction drawConfirmOverlay(ConfirmState &cs, float ww, float wh);
+
+struct PromptState {
+    bool open = false;
+    std::string title;
+    std::string message;
+    char buf[256] = {0};
+    bool focusField = false;
+    float openWidth = 0.0f;
+    bool intMode = false;
+    long long intMin = 0;
+    long long intMax = 0;
+    std::function<void(const std::string &)> onSubmit;
+};
+
+PromptState &promptState();
+
+inline bool anyDialogOpen() {
+    return dialogState().open || confirmState().open || promptState().open;
+}
+
+void openPrompt(const std::string &title, const std::string &message, const std::string &initial,
+    bool intMode, long long intMin, long long intMax, std::function<void(const std::string &)> onSubmit);
+void closePrompt();
+DialogAction drawPromptOverlay(PromptState &ps, float ww, float wh);

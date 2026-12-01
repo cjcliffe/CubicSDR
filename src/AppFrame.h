@@ -90,6 +90,7 @@ public:
     //set tooltip to window
     void setStatusText(wxWindow* window, const std::string& statusText);
     void setStatusText(const std::string& statusText, int value);
+    bool dispatchMenuAction(int id);
 
 
 #ifdef USE_HAMLIB
@@ -122,8 +123,7 @@ private:
     // few dozen ticks, and the button only updates when the verdict flips.
     int lastRecordPathState = -1;
     unsigned recordPathCheckTick = 0;
-    // Set while a menu is open so the frame tick leaves focus alone.
-    bool menuOpen = false;
+
     // Single per-frame update shared by the timer and window-message tick paths.
     // Declared on all platforms; the Windows-only parts of the body stay guarded.
     void tickFrame();
@@ -228,14 +228,12 @@ private:
      * wx Events
      */
     void OnMenu(wxCommandEvent& event);
-    bool dispatchMenuAction(int id);
     void OnClose(wxCloseEvent& event);
     void OnMove(wxMoveEvent& event);
     void OnSize(wxSizeEvent& event);
     void trackWindowGeometry();
     void OnFrameTimer(wxTimerEvent& event);
     void OnMenuOpen(wxMenuEvent& event);
-    void OnMenuClose(wxMenuEvent& event);
     void processFrame();
     int getFrameIntervalMs();
     void OnAboutDialogClose(wxCommandEvent& event);

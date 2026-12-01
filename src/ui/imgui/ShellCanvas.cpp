@@ -5,6 +5,7 @@
 #include "ui/imgui/BgfxBackend.h"
 #include "ui/imgui/DeviceDialogState.h"
 #include "ui/imgui/DialogState.h"
+#include "ui/imgui/MenuState.h"
 #include "ui/imgui/imgui_bgfx.h"
 #include "ui/imgui/imgui_draw_util.h"
 
@@ -361,11 +362,11 @@ void ShellCanvas::OnPaint(wxPaintEvent &WXUNUSED(event)) {
         kv.second->renderView();
     }
     ImDrawList *fg = ImGui::GetForegroundDrawList();
-    bool dialogOpen = anyOverlayOpen();
-    if (dialogOpen) {
+    bool overlaysOpen = anyOverlayOpen() || menuState().dropdownOpen;
+    if (overlaysOpen) {
         applyCursor(-1);
     }
-    std::vector<int> allSplits = dialogOpen ? std::vector<int>() : tree.splitIds();
+    std::vector<int> allSplits = overlaysOpen ? std::vector<int>() : tree.splitIds();
     for (size_t i = 0; i < allSplits.size(); i++) {
         int id = allSplits[i];
         if (!tree.splitActive(id)) {
@@ -398,6 +399,9 @@ void ShellCanvas::OnPaint(wxPaintEvent &WXUNUSED(event)) {
             fg->AddLine(ImVec2(sr.x, dpos), ImVec2(sr.x + sr.w, dpos), col, thick);
         }
     }
+    drawMenuStrip(0.0f, 0.0f, (float)size.x, kMenuStripH,
+        [this](std::function<void()> action) { deferred.push_back(action); });
+    drawStatusStrip(0.0f, (float)size.y - kStatusStripH, (float)size.x, kStatusStripH);
     if (deviceDialogState().open) {
         drawDeviceOverlay(deviceDialogState(), (float)size.x, (float)size.y,
             [this](std::function<void()> action) { deferred.push_back(action); });
@@ -416,6 +420,18 @@ void ShellCanvas::OnPaint(wxPaintEvent &WXUNUSED(event)) {
             deferred.push_back([onOK]() {
                 if (onOK) {
                     onOK();
+                }
+            });
+        }
+    }
+    if (promptState().open) {
+        DialogAction action = drawPromptOverlay(promptState(), (float)size.x, (float)size.y);
+        if (action == DialogAction::Submitted) {
+            std::string value(promptState().buf);
+            std::function<void(const std::string &)> onSubmit = promptState().onSubmit;
+            deferred.push_back([value, onSubmit]() {
+                if (onSubmit) {
+                    onSubmit(value);
                 }
             });
         }
@@ -461,7 +477,7 @@ void ShellCanvas::OnMotion(wxMouseEvent &event) {
     lastMouseX = (float)event.GetX();
     lastMouseY = (float)event.GetY();
     mouseIn = true;
-    if (anyOverlayOpen()) {
+    if (anyOverlayOpen() || menuState().dropdownOpen) {
         Refresh();
         return;
     }
@@ -494,7 +510,7 @@ void ShellCanvas::OnButton(wxMouseEvent &event) {
     lastMouseX = (float)event.GetX();
     lastMouseY = (float)event.GetY();
     wxEventType type = event.GetEventType();
-    if (anyOverlayOpen()) {
+    if (anyOverlayOpen() || menuState().dropdownOpen) {
         if (type == wxEVT_LEFT_DOWN || type == wxEVT_LEFT_DCLICK) {
             leftDown = true;
         } else if (type == wxEVT_LEFT_UP) {
@@ -598,7 +614,7 @@ void ShellCanvas::OnButton(wxMouseEvent &event) {
 void ShellCanvas::OnWheel(wxMouseEvent &event) {
     shiftDown = event.ShiftDown();
     altDown = event.AltDown();
-    if (anyOverlayOpen()) {
+    if (anyOverlayOpen() || menuState().dropdownOpen) {
         int delta = event.GetWheelDelta();
         if (delta == 0) {
             delta = 120;
@@ -693,7 +709,8 @@ bool ShellCanvas::ensureBackend() {
 
 void ShellCanvas::refreshLayout() {
     wxSize size = GetClientSize();
-    SizerLayout::Rect container{0.0f, 0.0f, (float)size.x, (float)size.y};
+    SizerLayout::Rect container{
+        0.0f, kMenuStripH, (float)size.x, (float)size.y - kMenuStripH - kStatusStripH};
     rects = tree.layout(container);
     for (auto &kv : rects) {
         SizerLayout::Rect &r = kv.second;

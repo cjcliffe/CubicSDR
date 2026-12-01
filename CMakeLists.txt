@@ -430,6 +430,7 @@ SET (cubicsdr_sources
     src/ui/imgui/ShellCanvas.cpp
     src/ui/imgui/DialogState.cpp
     src/ui/imgui/DeviceDialogState.cpp
+    src/ui/imgui/MenuState.cpp
     ${imgui_SOURCE_DIR}/imgui.cpp
     ${imgui_SOURCE_DIR}/imgui_draw.cpp
     ${imgui_SOURCE_DIR}/imgui_tables.cpp
@@ -473,6 +474,7 @@ SET (cubicsdr_headers
     src/AppConfig.h
     src/ui/imgui/DialogState.h
     src/ui/imgui/DeviceDialogState.h
+    src/ui/imgui/MenuState.h
     src/IOThread.h
     src/visual/ModemPropsCanvas.h
     src/BookmarkMgr.h

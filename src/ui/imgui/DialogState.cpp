@@ -6,6 +6,7 @@
 
 #include <imgui.h>
 
+#include <cstdlib>
 #include <cstring>
 
 #include "CubicSDR.h"
@@ -74,6 +75,165 @@ void closeConfirm() {
     ConfirmState &cs = confirmState();
     cs.open = false;
     cs.onOK = nullptr;
+}
+
+PromptState &promptState() {
+    static PromptState state;
+    return state;
+}
+
+void openPrompt(const std::string &title, const std::string &message, const std::string &initial,
+    bool intMode, long long intMin, long long intMax, std::function<void(const std::string &)> onSubmit) {
+    PromptState &ps = promptState();
+    ps.open = true;
+    ps.title = title;
+    ps.message = message;
+    std::strncpy(ps.buf, initial.c_str(), sizeof(ps.buf) - 1);
+    ps.buf[sizeof(ps.buf) - 1] = '\0';
+    ps.focusField = true;
+    ps.intMode = intMode;
+    ps.intMin = intMin;
+    ps.intMax = intMax;
+    ps.onSubmit = onSubmit;
+}
+
+void closePrompt() {
+    PromptState &ps = promptState();
+    ps.open = false;
+    ps.onSubmit = nullptr;
+}
+
+namespace {
+
+bool parsePromptInt(const char *text, long long minVal, long long maxVal, long long &out) {
+    if (text == nullptr || *text == '\0') {
+        return false;
+    }
+    char *end = nullptr;
+    long long value = std::strtoll(text, &end, 10);
+    if (end == nullptr || *end != '\0') {
+        return false;
+    }
+    if (value < minVal || value > maxVal) {
+        return false;
+    }
+    out = value;
+    return true;
+}
+
+int intFilter(ImGuiInputTextCallbackData *data) {
+    if (data->EventFlag == ImGuiInputTextFlags_CallbackCharFilter) {
+        if (data->EventChar < 256
+            && (data->EventChar == '-' || (data->EventChar >= '0' && data->EventChar <= '9'))) {
+            return 0;
+        }
+        return 1;
+    }
+    return 0;
+}
+
+float maxLineWidth(const char *text) {
+    float maxW = 0.0f;
+    const char *p = text;
+    while (*p != '\0') {
+        const char *nl = std::strchr(p, '\n');
+        const char *end = nl != nullptr ? nl : p + std::strlen(p);
+        float lineW = ImGui::CalcTextSize(p, end).x;
+        if (lineW > maxW) {
+            maxW = lineW;
+        }
+        if (nl == nullptr) {
+            break;
+        }
+        p = nl + 1;
+    }
+    return maxW;
+}
+
+} // namespace
+
+DialogAction drawPromptOverlay(PromptState &ps, float ww, float wh) {
+    if (!ps.open) {
+        return DialogAction::None;
+    }
+    ImGui::PushFont(imguiMonoFont(), 18.0f);
+    float w = ps.openWidth;
+    if (ps.focusField || w <= 0.0f) {
+        float titleW = ImGui::CalcTextSize(ps.title.c_str()).x;
+        float msgW = maxLineWidth(ps.message.c_str());
+        float contentW = ImGui::CalcTextSize(ps.buf).x;
+        float maxW = titleW;
+        if (msgW > maxW) {
+            maxW = msgW;
+        }
+        if (contentW > maxW) {
+            maxW = contentW;
+        }
+        w = maxW * 1.2f + 64.0f;
+        if (w < 360.0f) {
+            w = 360.0f;
+        }
+        if (w > ww - 40.0f) {
+            w = ww - 40.0f;
+        }
+        ps.openWidth = w;
+    }
+    ImDrawList *bg = ImGui::GetBackgroundDrawList();
+    bg->AddRectFilled(ImVec2(0.0f, 0.0f), ImVec2(ww, wh), ImGui::GetColorU32(ImGuiCol_ModalWindowDimBg));
+    if (ps.focusField) {
+        ImGui::SetNextWindowPos(ImVec2((ww - w) * 0.5f, wh * 0.5f - 60.0f), ImGuiCond_Always);
+        ImGui::SetNextWindowSize(ImVec2(w, 0.0f), ImGuiCond_Always);
+        ImGui::SetNextWindowFocus();
+    }
+    bool keepOpen = true;
+    DialogAction action = DialogAction::None;
+    ImGuiWindowFlags modalFlags = ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoCollapse
+        | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing;
+    bool begun = ImGui::Begin(ps.title.c_str(), &keepOpen, modalFlags);
+    ImVec2 modalPos(0.0f, 0.0f);
+    ImVec2 modalSize(0.0f, 0.0f);
+    if (begun) {
+        modalPos = ImGui::GetWindowPos();
+        modalSize = ImGui::GetWindowSize();
+        if (ps.focusField) {
+            ImGui::SetKeyboardFocusHere();
+            ps.focusField = false;
+        }
+        ImGui::TextWrapped("%s", ps.message.c_str());
+        ImGuiInputTextFlags flags = ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll;
+        ImGuiInputTextCallback filter = nullptr;
+        if (ps.intMode) {
+            flags |= ImGuiInputTextFlags_CallbackCharFilter;
+            filter = intFilter;
+        }
+        ImGui::SetNextItemWidth(w - 16.0f);
+        bool done = ImGui::InputText("##in", ps.buf, sizeof(ps.buf), flags, filter);
+        ImGui::TextDisabled("Enter applies, Escape cancels");
+        if (done) {
+            long long intVal = 0;
+            if (!ps.intMode || parsePromptInt(ps.buf, ps.intMin, ps.intMax, intVal)) {
+                action = DialogAction::Submitted;
+                ps.open = false;
+            }
+        } else if (ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
+            action = DialogAction::Cancelled;
+            closePrompt();
+        } else if (!keepOpen) {
+            action = DialogAction::Cancelled;
+            closePrompt();
+        }
+    }
+    ImGui::End();
+    if (action == DialogAction::None && begun && ImGui::IsMouseClicked(ImGuiMouseButton_Left, false)) {
+        ImVec2 mp = ImGui::GetIO().MousePos;
+        if (mp.x < modalPos.x || mp.y < modalPos.y || mp.x >= modalPos.x + modalSize.x
+            || mp.y >= modalPos.y + modalSize.y) {
+            action = DialogAction::Cancelled;
+            closePrompt();
+        }
+    }
+    ImGui::PopFont();
+    return action;
 }
 
 DialogAction drawConfirmOverlay(ConfirmState &cs, float ww, float wh) {
