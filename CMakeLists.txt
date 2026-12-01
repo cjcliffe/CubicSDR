@@ -430,14 +430,14 @@ SET (cubicsdr_sources
     src/ui/imgui/ShellCanvas.cpp
     src/ui/imgui/DialogState.cpp
     src/ui/imgui/DeviceDialogState.cpp
+    src/ui/imgui/AboutDialogState.cpp
     src/ui/imgui/MenuState.cpp
     ${imgui_SOURCE_DIR}/imgui.cpp
     ${imgui_SOURCE_DIR}/imgui_draw.cpp
     ${imgui_SOURCE_DIR}/imgui_tables.cpp
     ${imgui_SOURCE_DIR}/imgui_widgets.cpp
     src/visual/BookmarkCanvas.cpp
-    src/forms/Dialog/AboutDialogBase.cpp
-    src/forms/Dialog/AboutDialog.cpp
+
     external/lodepng/lodepng.cpp
     external/tinyxml/tinyxml.cpp
     external/tinyxml/tinystr.cpp
@@ -474,6 +474,7 @@ SET (cubicsdr_headers
     src/AppConfig.h
     src/ui/imgui/DialogState.h
     src/ui/imgui/DeviceDialogState.h
+    src/ui/imgui/AboutDialogState.h
     src/ui/imgui/MenuState.h
     src/IOThread.h
     src/visual/ModemPropsCanvas.h
@@ -532,8 +533,7 @@ SET (cubicsdr_headers
     src/process/FFTDataDistributor.h
     src/process/SpectrumVisualDataThread.h
     src/visual/BookmarkCanvas.h
-    src/forms/Dialog/AboutDialogBase.h
-    src/forms/Dialog/AboutDialog.h
+
     external/lodepng/lodepng.h
     external/tinyxml/tinyxml.h
     external/tinyxml/tinystr.h

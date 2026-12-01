@@ -3,6 +3,7 @@
 
 #include "ui/imgui/ShellCanvas.h"
 #include "ui/imgui/BgfxBackend.h"
+#include "ui/imgui/AboutDialogState.h"
 #include "ui/imgui/DeviceDialogState.h"
 #include "ui/imgui/DialogState.h"
 #include "ui/imgui/MenuState.h"
@@ -115,7 +116,8 @@ ImGuiKey mapDialogKey(int code) {
 ShellCanvas::ShellCanvas(wxWindow *parent)
     : wxWindow(parent, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxWANTS_CHARS | wxBORDER_NONE),
       viewId(bgfxBackendNextView()), fb(BGFX_INVALID_HANDLE), isMainWindow(false), backendHeld(false),
-      wheelX(0.0f), wheelY(0.0f), lastPaintS(0.0), lastSize(-1, -1), lastMouseX(-1.0f),
+      wheelX(0.0f), wheelY(0.0f), lastPaintS(0.0), lastSize(-1, -1), lastPaintSize(-1, -1),
+      lastMouseX(-1.0f),
       lastMouseY(-1.0f), mouseIn(false), leftDown(false), rightDown(false), middleDown(false),
       shiftDown(false), altDown(false), hoverPanel(nullptr), dragSplit(-1), dragGrab(0.0f),
       appliedCursor(wxCURSOR_ARROW), numDialogKeys(0), dialogCtrl(false), dialogShift(false),
@@ -308,6 +310,13 @@ void ShellCanvas::OnPaint(wxPaintEvent &WXUNUSED(event)) {
     if (size.x <= 0 || size.y <= 0) {
         return;
     }
+    double nowS = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    double minInterval =
+        (double)wxGetApp().getAppFrame()->getFrameIntervalMs() / 1000.0;
+    if (size == lastPaintSize && nowS - lastPaintS < minInterval) {
+        return;
+    }
+    lastPaintSize = size;
     if (!isMainWindow) {
         if (!bgfx::isValid(fb)) {
             void *nwh = nullptr;
@@ -343,7 +352,6 @@ void ShellCanvas::OnPaint(wxPaintEvent &WXUNUSED(event)) {
     std::strncpy(in.text, dialogText, sizeof(in.text) - 1);
     in.text[sizeof(in.text) - 1] = '\0';
     dialogText[0] = '\0';
-    double nowS = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
     float dt = lastPaintS <= 0.0 ? 1.0f / 60.0f : (float)(nowS - lastPaintS);
     lastPaintS = nowS;
     if (dt > 0.1f) {
@@ -435,6 +443,9 @@ void ShellCanvas::OnPaint(wxPaintEvent &WXUNUSED(event)) {
                 }
             });
         }
+    }
+    if (aboutState().open) {
+        drawAboutOverlay(aboutState(), (float)size.x, (float)size.y);
     }
     imguiEndFrame(viewId);
     bgfx::frame();

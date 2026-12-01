@@ -63,6 +63,7 @@ private:
     float wheelY;
     double lastPaintS;
     wxSize lastSize;
+    wxSize lastPaintSize;
 
     float lastMouseX;
     float lastMouseY;

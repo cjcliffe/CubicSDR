@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include "ui/imgui/AboutDialogState.h"
 #include "ui/imgui/DialogState.h"
 
 #include "SDRDeviceInfo.h"
@@ -72,7 +73,8 @@ inline bool deviceDialogOpen() {
 }
 
 inline bool anyOverlayOpen() {
-    return anyDialogOpen() || deviceDialogState().open || deviceDialogState().addOpen;
+    return anyDialogOpen() || deviceDialogState().open || deviceDialogState().addOpen
+        || aboutState().open;
 }
 
 void openDeviceDialog(bool dismissOnStart);

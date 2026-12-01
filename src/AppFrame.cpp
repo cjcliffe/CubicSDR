@@ -990,21 +990,8 @@ bool AppFrame::actionOnMenuReset(int id) {
 
 bool AppFrame::actionOnMenuAbout(int id) {
 
-#ifdef __APPLE__
-    if (id == wxApp::s_macAboutMenuItemId) {
-#else 
     if (id == wxID_ABOUT_CUBICSDR) {
-#endif
-        if (aboutDlg != nullptr) {
-            aboutDlg->Raise();
-            aboutDlg->SetFocus();
-        }
-        else {
-            aboutDlg = new AboutDialog(nullptr);
-            aboutDlg->Connect(wxEVT_CLOSE_WINDOW, wxCommandEventHandler(AppFrame::OnAboutDialogClose), nullptr, this);
-
-            aboutDlg->Show();
-        }
+        openAboutDialog();
 
         return true;
     }
@@ -1715,9 +1702,7 @@ void AppFrame::OnClose(wxCloseEvent& event) {
     frameTimer.Stop();
 #endif
     wxGetApp().closeDeviceSelector();
-    if (aboutDlg) {
-        aboutDlg->Destroy();
-    }
+    closeAboutDialog();
 
     if (wxGetApp().getDemodSpectrumProcessor()) {
         wxGetApp().getDemodSpectrumProcessor()->removeOutput(demodSpectrumCanvas->getVisualDataQueue());
@@ -2330,11 +2315,6 @@ void AppFrame::handleCurrentModem() {
     lastHandledDemod = demod.get();
 }
 
-
-void AppFrame::OnAboutDialogClose(wxCommandEvent& /* event */) {
-    aboutDlg->Destroy();
-    aboutDlg = nullptr;
-}
 
 void AppFrame::updateTitle() {
     wxString titleBar = CUBICSDR_TITLE;

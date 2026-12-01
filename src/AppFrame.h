@@ -27,7 +27,7 @@
 #include "ModemPropsCanvas.h"
 #include "ui/imgui/DialogState.h"
 #include "BookmarkCanvas.h"
-#include "AboutDialog.h"
+#include "ui/imgui/AboutDialogState.h"
 #include "DemodulatorInstance.h"
 #include "DemodulatorThread.h"
 #include <map>
@@ -95,6 +95,7 @@ public:
                               const std::string& settingsValue,
                               const std::string& settingsSuffix = "");
     bool isBookmarksPanelVisible();
+    int getFrameIntervalMs();
     SDRDeviceInfo *getMenuDeviceInfo();
     const SoapySDR::ArgInfoList &getMenuSettingArgs();
     const std::vector<long> &getMenuSampleRates();
@@ -195,7 +196,7 @@ private:
 
 	std::vector<std::string> antennaNames;
 
-    AboutDialog *aboutDlg = nullptr;
+
     std::string lastToolTip;
 
 #ifdef ENABLE_DIGITAL_LAB
@@ -214,8 +215,7 @@ private:
     void OnFrameTimer(wxTimerEvent& event);
 
     void processFrame();
-    int getFrameIntervalMs();
-    void OnAboutDialogClose(wxCommandEvent& event);
+
 	void OnNewWindow(wxCommandEvent& event);
 
     /**

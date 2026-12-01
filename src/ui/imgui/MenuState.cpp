@@ -10,6 +10,7 @@
 #include <sstream>
 
 #include "AppFrame.h"
+#include "ui/imgui/DeviceDialogState.h"
 #include "AudioMixer.h"
 #include "AudioSinkFileThread.h"
 #include "ColorTheme.h"
@@ -134,6 +135,7 @@ void drawMenuStrip(float x, float y, float w, float h,
     bool anyOpen = false;
     if (begun && ImGui::BeginMenuBar()) {
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8.0f, 6.0f));
+        ImGui::BeginDisabled(anyOverlayOpen());
         if (ImGui::BeginMenu("File")) {
             anyOpen = true;
 #ifdef CUBICSDR_ENABLE_ABOUT_DIALOG
@@ -556,6 +558,7 @@ void drawMenuStrip(float x, float y, float w, float h,
                 !frame->isBookmarksPanelVisible(), defer);
             ImGui::EndMenu();
         }
+        ImGui::EndDisabled();
         ImGui::PopStyleVar();
         ImGui::EndMenuBar();
     }
