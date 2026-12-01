@@ -3312,7 +3312,7 @@ int AppFrame::OnGlobalKeyDown(wxKeyEvent &event) {
     if (shell != nullptr) {
         shell->feedDialogKey(event, true);
     }
-    if (dialogState().open) {
+    if (anyDialogOpen()) {
         if (!event.ControlDown() && !event.AltDown()) {
             int code = event.GetKeyCode();
             bool controlKey = (code >= WXK_F1 && code <= WXK_F24);
@@ -3500,7 +3500,7 @@ int AppFrame::OnGlobalKeyUp(wxKeyEvent &event) {
     if (shell != nullptr) {
         shell->feedDialogKey(event, false);
     }
-    if (dialogState().open) {
+    if (anyDialogOpen()) {
         return 1;
     }
     
@@ -3693,7 +3693,7 @@ int AppFrame::OnGlobalChar(wxKeyEvent &event) {
         return -1;
     }
 
-    if (dialogState().open) {
+    if (anyDialogOpen()) {
         if (dialogState().suppressCharOnce) {
             dialogState().suppressCharOnce = false;
         } else if (shell != nullptr && !event.ControlDown() && !event.AltDown()) {

@@ -56,6 +56,108 @@ void closeDialog() {
     ds.demod.reset();
 }
 
+ConfirmState &confirmState() {
+    static ConfirmState state;
+    return state;
+}
+
+void openConfirm(const std::string &title, const std::string &message, std::function<void()> onOK) {
+    ConfirmState &cs = confirmState();
+    cs.open = true;
+    cs.title = title;
+    cs.message = message;
+    cs.onOK = onOK;
+    cs.focusOK = true;
+}
+
+void closeConfirm() {
+    ConfirmState &cs = confirmState();
+    cs.open = false;
+    cs.onOK = nullptr;
+}
+
+DialogAction drawConfirmOverlay(ConfirmState &cs, float ww, float wh) {
+    if (!cs.open) {
+        return DialogAction::None;
+    }
+    ImGui::PushFont(imguiMonoFont(), 18.0f);
+    float w = cs.openWidth;
+    if (cs.focusOK || w <= 0.0f) {
+        float maxW = ImGui::CalcTextSize(cs.title.c_str()).x;
+        const char *p = cs.message.c_str();
+        while (*p != '\0') {
+            const char *nl = std::strchr(p, '\n');
+            float lineW = ImGui::CalcTextSize(p, nl != nullptr ? nl : p + std::strlen(p)).x;
+            if (lineW > maxW) {
+                maxW = lineW;
+            }
+            if (nl == nullptr) {
+                break;
+            }
+            p = nl + 1;
+        }
+        w = maxW * 1.2f + 64.0f;
+        if (w < 360.0f) {
+            w = 360.0f;
+        }
+        if (w > ww - 40.0f) {
+            w = ww - 40.0f;
+        }
+        cs.openWidth = w;
+    }
+    ImDrawList *bg = ImGui::GetBackgroundDrawList();
+    bg->AddRectFilled(ImVec2(0.0f, 0.0f), ImVec2(ww, wh), ImGui::GetColorU32(ImGuiCol_ModalWindowDimBg));
+    if (cs.focusOK) {
+        ImGui::SetNextWindowPos(ImVec2((ww - w) * 0.5f, wh * 0.5f - 60.0f), ImGuiCond_Always);
+        ImGui::SetNextWindowSize(ImVec2(w, 0.0f), ImGuiCond_Always);
+        ImGui::SetNextWindowFocus();
+    }
+    bool keepOpen = true;
+    DialogAction action = DialogAction::None;
+    ImGuiWindowFlags modalFlags = ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoCollapse
+        | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing;
+    bool begun = ImGui::Begin(cs.title.c_str(), &keepOpen, modalFlags);
+    ImVec2 modalPos(0.0f, 0.0f);
+    ImVec2 modalSize(0.0f, 0.0f);
+    if (begun) {
+        modalPos = ImGui::GetWindowPos();
+        modalSize = ImGui::GetWindowSize();
+        ImGui::TextWrapped("%s", cs.message.c_str());
+        float btnW = (w - 16.0f - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
+        bool cancelPressed = ImGui::Button("Cancel", ImVec2(btnW, 0.0f));
+        ImGui::SameLine();
+        if (cs.focusOK) {
+            ImGui::SetKeyboardFocusHere();
+            cs.focusOK = false;
+        }
+        bool okPressed = ImGui::Button("OK", ImVec2(btnW, 0.0f));
+        if (cancelPressed) {
+            action = DialogAction::Cancelled;
+            closeConfirm();
+        } else if (okPressed || ImGui::IsKeyPressed(ImGuiKey_Enter, false)) {
+            action = DialogAction::Submitted;
+            cs.open = false;
+        } else if (ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
+            action = DialogAction::Cancelled;
+            closeConfirm();
+        } else if (!keepOpen) {
+            action = DialogAction::Cancelled;
+            closeConfirm();
+        }
+    }
+    ImGui::End();
+    if (action == DialogAction::None && begun && ImGui::IsMouseClicked(ImGuiMouseButton_Left, false)) {
+        ImVec2 mp = ImGui::GetIO().MousePos;
+        if (mp.x < modalPos.x || mp.y < modalPos.y || mp.x >= modalPos.x + modalSize.x
+            || mp.y >= modalPos.y + modalSize.y) {
+            action = DialogAction::Cancelled;
+            closeConfirm();
+        }
+    }
+    ImGui::PopFont();
+    return action;
+}
+
 DialogAction drawDialogOverlay(DialogState &ds, float ww, float wh) {
     if (!ds.open) {
         return DialogAction::None;

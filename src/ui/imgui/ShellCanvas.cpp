@@ -18,6 +18,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <functional>
 #include <cstdlib>
 #include <cstring>
 #include <string>
@@ -358,7 +359,7 @@ void ShellCanvas::OnPaint(wxPaintEvent &WXUNUSED(event)) {
         kv.second->renderView();
     }
     ImDrawList *fg = ImGui::GetForegroundDrawList();
-    bool dialogOpen = dialogState().open;
+    bool dialogOpen = anyDialogOpen();
     std::vector<int> allSplits = dialogOpen ? std::vector<int>() : tree.splitIds();
     for (size_t i = 0; i < allSplits.size(); i++) {
         int id = allSplits[i];
@@ -392,11 +393,22 @@ void ShellCanvas::OnPaint(wxPaintEvent &WXUNUSED(event)) {
             fg->AddLine(ImVec2(sr.x, dpos), ImVec2(sr.x + sr.w, dpos), col, thick);
         }
     }
-    if (dialogOpen) {
+    if (dialogState().open) {
         DialogAction action = drawDialogOverlay(dialogState(), (float)size.x, (float)size.y);
         if (action == DialogAction::Submitted) {
             DialogState submitted = dialogState();
             deferred.push_back([submitted]() { applyDialogSubmit(submitted); });
+        }
+    }
+    if (confirmState().open) {
+        DialogAction action = drawConfirmOverlay(confirmState(), (float)size.x, (float)size.y);
+        if (action == DialogAction::Submitted) {
+            std::function<void()> onOK = confirmState().onOK;
+            deferred.push_back([onOK]() {
+                if (onOK) {
+                    onOK();
+                }
+            });
         }
     }
     imguiEndFrame(viewId);
@@ -440,7 +452,7 @@ void ShellCanvas::OnMotion(wxMouseEvent &event) {
     lastMouseX = (float)event.GetX();
     lastMouseY = (float)event.GetY();
     mouseIn = true;
-    if (dialogState().open) {
+    if (anyDialogOpen()) {
         Refresh();
         return;
     }
@@ -473,7 +485,7 @@ void ShellCanvas::OnButton(wxMouseEvent &event) {
     lastMouseX = (float)event.GetX();
     lastMouseY = (float)event.GetY();
     wxEventType type = event.GetEventType();
-    if (dialogState().open) {
+    if (anyDialogOpen()) {
         if (type == wxEVT_LEFT_DOWN || type == wxEVT_LEFT_DCLICK) {
             leftDown = true;
         } else if (type == wxEVT_LEFT_UP) {
@@ -577,7 +589,7 @@ void ShellCanvas::OnButton(wxMouseEvent &event) {
 void ShellCanvas::OnWheel(wxMouseEvent &event) {
     shiftDown = event.ShiftDown();
     altDown = event.AltDown();
-    if (dialogState().open) {
+    if (anyDialogOpen()) {
         int delta = event.GetWheelDelta();
         if (delta == 0) {
             delta = 120;

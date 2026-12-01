@@ -11,7 +11,7 @@
 #include "FontScale.h"
 #include "Frequency.h"
 #include "StringUtil.h"
-#include "forms/Dialog/ActionDialog.h"
+#include "ui/imgui/DialogState.h"
 
 #include "wx/clipbrd.h"
 #include "wx/cursor.h"
@@ -34,100 +34,17 @@ const float kFontPx = 15.0f;
 
 BookmarkRangeEntryPtr makeActiveRangeEntry();
 
-class ActionDialogRemoveBookmark : public ActionDialog {
-public:
-    explicit ActionDialogRemoveBookmark(BookmarkEntryPtr be)
-        : ActionDialog(wxGetApp().getAppFrame(), wxID_ANY, wxT("Remove Bookmark?")) {
-        subject = be;
-        m_questionText->SetLabelText(wxString(L"Are you sure you want to remove the bookmark\n '")
-            + wxString(BookmarkMgr::getBookmarkEntryDisplayName(subject)) + wxString("'?"));
+wxString rangeConfirmName(const BookmarkRangeEntryPtr &rangeEnt) {
+    std::wstring name = rangeEnt->label;
+
+    if (name.length() == 0) {
+        std::string wstr = frequencyToStr(rangeEnt->startFreq) + " - " + frequencyToStr(rangeEnt->endFreq);
+
+        name = wxString(wstr).ToStdWstring();
     }
 
-    void doClickOK() override {
-        wxGetApp().getBookmarkMgr().removeBookmark(subject);
-        wxGetApp().getBookmarkMgr().updateBookmarks();
-    }
-
-private:
-    BookmarkEntryPtr subject;
-};
-
-class ActionDialogRemoveGroup : public ActionDialog {
-public:
-    explicit ActionDialogRemoveGroup(std::string groupName)
-        : ActionDialog(wxGetApp().getAppFrame(), wxID_ANY, wxT("Remove Group?")) {
-        subject = groupName;
-        m_questionText->SetLabelText(wxString(L"Warning: Are you sure you want to remove the group\n '")
-            + wxString(subject) + wxString("' AND ALL BOOKMARKS WITHIN IT?"));
-    }
-
-    void doClickOK() override {
-        wxGetApp().getBookmarkMgr().removeGroup(subject);
-        wxGetApp().getBookmarkMgr().updateBookmarks();
-        wxGetApp().getBookmarkMgr().updateActiveList();
-    }
-
-private:
-    std::string subject;
-};
-
-class ActionDialogRemoveRange : public ActionDialog {
-public:
-    explicit ActionDialogRemoveRange(const BookmarkRangeEntryPtr &rangeEnt)
-        : ActionDialog(wxGetApp().getAppFrame(), wxID_ANY, wxT("Remove Range?")) {
-        subject = rangeEnt;
-
-        std::wstring name = rangeEnt->label;
-
-        if (name.length() == 0) {
-            std::string wstr = frequencyToStr(rangeEnt->startFreq) + " - " + frequencyToStr(rangeEnt->endFreq);
-
-            name = wxString(wstr).ToStdWstring();
-        }
-
-        m_questionText->SetLabelText(L"Are you sure you want to remove the range\n '" + name + L"'?");
-    }
-
-    void doClickOK() override {
-        wxGetApp().getBookmarkMgr().removeRange(subject);
-        wxGetApp().getBookmarkMgr().updateActiveList();
-    }
-
-private:
-    BookmarkRangeEntryPtr subject;
-};
-
-class ActionDialogUpdateRange : public ActionDialog {
-public:
-    explicit ActionDialogUpdateRange(const BookmarkRangeEntryPtr &rangeEnt)
-        : ActionDialog(wxGetApp().getAppFrame(), wxID_ANY, wxT("Update Range?")) {
-        subject = rangeEnt;
-
-        std::wstring name = rangeEnt->label;
-
-        if (name.length() == 0) {
-            std::string wstr = frequencyToStr(rangeEnt->startFreq) + " - " + frequencyToStr(rangeEnt->endFreq);
-
-            name = wxString(wstr).ToStdWstring();
-        }
-
-        m_questionText->SetLabelText(
-            L"Are you sure you want to update the range\n '" + name + L"' to the active range?");
-    }
-
-    void doClickOK() override {
-        BookmarkRangeEntryPtr ue = makeActiveRangeEntry();
-
-        subject->freq = ue->freq;
-        subject->startFreq = ue->startFreq;
-        subject->endFreq = ue->endFreq;
-
-        wxGetApp().getBookmarkMgr().updateActiveList();
-    }
-
-private:
-    BookmarkRangeEntryPtr subject;
-};
+    return wxString(name);
+}
 
 BookmarkRangeEntryPtr makeActiveRangeEntry() {
     BookmarkRangeEntryPtr re(new BookmarkRangeEntry);
@@ -562,7 +479,14 @@ void BookmarkCanvas::removeRow(int row) {
         auto it = bookmarks.find(r.token);
         if (it != bookmarks.end()) {
             BookmarkEntryPtr entry = it->second;
-            deferAction([entry]() { ActionDialog::showDialog(new ActionDialogRemoveBookmark(entry)); });
+            deferAction([entry]() {
+                wxString msg = wxString(L"Are you sure you want to remove the bookmark\n '")
+                    + wxString(BookmarkMgr::getBookmarkEntryDisplayName(entry)) + wxString("'?");
+                openConfirm("Remove Bookmark?", msg.ToUTF8().data(), [entry]() {
+                    wxGetApp().getBookmarkMgr().removeBookmark(entry);
+                    wxGetApp().getBookmarkMgr().updateBookmarks();
+                });
+            });
         }
     } else if (r.type == ItemType::Recent) {
         auto it = recents.find(r.token);
@@ -572,12 +496,27 @@ void BookmarkCanvas::removeRow(int row) {
         }
     } else if (r.type == ItemType::Group) {
         std::string group = r.group;
-        deferAction([group]() { ActionDialog::showDialog(new ActionDialogRemoveGroup(group)); });
+        deferAction([group]() {
+            wxString msg = wxString(L"Warning: Are you sure you want to remove the group\n '") + wxString(group)
+                + wxString("' AND ALL BOOKMARKS WITHIN IT?");
+            openConfirm("Remove Group?", msg.ToUTF8().data(), [group]() {
+                wxGetApp().getBookmarkMgr().removeGroup(group);
+                wxGetApp().getBookmarkMgr().updateBookmarks();
+                wxGetApp().getBookmarkMgr().updateActiveList();
+            });
+        });
     } else if (r.type == ItemType::Range) {
         auto it = ranges.find(r.token);
         if (it != ranges.end()) {
             BookmarkRangeEntryPtr entry = it->second;
-            deferAction([entry]() { ActionDialog::showDialog(new ActionDialogRemoveRange(entry)); });
+            deferAction([entry]() {
+                wxString msg = wxString(L"Are you sure you want to remove the range\n '")
+                    + rangeConfirmName(entry) + wxString("'?");
+                openConfirm("Remove Range?", msg.ToUTF8().data(), [entry]() {
+                    wxGetApp().getBookmarkMgr().removeRange(entry);
+                    wxGetApp().getBookmarkMgr().updateActiveList();
+                });
+            });
         }
     }
 }
@@ -680,7 +619,17 @@ void BookmarkCanvas::pressButton(BookmarkTree::PropButton id) {
         auto it = ranges.find(r.token);
         if (it != ranges.end()) {
             BookmarkRangeEntryPtr entry = it->second;
-            deferAction([entry]() { ActionDialog::showDialog(new ActionDialogUpdateRange(entry)); });
+            deferAction([entry]() {
+                wxString msg = wxString(L"Are you sure you want to update the range\n '")
+                    + rangeConfirmName(entry) + wxString("' to the active range?");
+                openConfirm("Update Range?", msg.ToUTF8().data(), [entry]() {
+                    BookmarkRangeEntryPtr ue = makeActiveRangeEntry();
+                    entry->freq = ue->freq;
+                    entry->startFreq = ue->startFreq;
+                    entry->endFreq = ue->endFreq;
+                    wxGetApp().getBookmarkMgr().updateActiveList();
+                });
+            });
         }
         break;
     }

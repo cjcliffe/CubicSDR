@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <functional>
 #include <string>
 
 #include "DemodulatorInstance.h"
@@ -38,3 +39,22 @@ void closeDialog();
 enum class DialogAction { None, Submitted, Cancelled };
 DialogAction drawDialogOverlay(DialogState &ds, float ww, float wh);
 void applyDialogSubmit(const DialogState &ds);
+
+struct ConfirmState {
+    bool open = false;
+    std::string title;
+    std::string message;
+    std::function<void()> onOK;
+    bool focusOK = false;
+    float openWidth = 0.0f;
+};
+
+ConfirmState &confirmState();
+
+inline bool anyDialogOpen() {
+    return dialogState().open || confirmState().open;
+}
+
+void openConfirm(const std::string &title, const std::string &message, std::function<void()> onOK);
+void closeConfirm();
+DialogAction drawConfirmOverlay(ConfirmState &cs, float ww, float wh);
