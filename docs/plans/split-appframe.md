@@ -15,10 +15,10 @@ Split into 5 compilation units (same class, multiple `.cpp` files — no header 
 | New File | Content | Est. Lines |
 |----------|---------|------------|
 | `AppFrame.cpp` (kept) | Constructor, destructor, init*, make* factory methods, OnClose, OnNewWindow, shell layout, accessors, utilities | ~1,000 |
-| `AppFrame_Menus.cpp` | `OnMenu`, all 19 `actionOnMenu*` methods, `makeFileMenu`, `makeDisplayMenu`, `makeAudioSampleRateMenu`, `makeRecordingMenu`, `updateRecordingMenu`, `getSettingsLabel` | ~900 |
+| `AppFrame_Menus.cpp` | `OnMenu`, `dispatchMenuAction`, all `actionOnMenu*` methods, `getSettingsLabel` | ~900 |
 | `AppFrame_Handlers.cpp` | `tickFrame`, `OnFrameTimer`, all `handle*` methods, `handleUpdateDeviceParams` | ~700 |
 | `AppFrame_Keyboard.cpp` | `OnGlobalKeyDown`, `OnGlobalKeyUp`, `gkNudge`, `toggleDemodRecording`, `toggleAllActiveDemodRecording` | ~330 |
-| `AppFrame_Hamlib.cpp` | All `#ifdef USE_HAMLIB` methods: `makeRigMenu`, `enableRig`, `disableRig`, `setRigControlPort`, `dismissRigControlPortDialog`, `actionOnMenuRig`, `handleRigMenu` | ~300 |
+| `AppFrame_Hamlib.cpp` | All `#ifdef USE_HAMLIB` methods: `enableRig`, `disableRig`, `setRigControlPort`, `dismissRigControlPortDialog`, `actionOnMenuRig`, `handleRigMenu` | ~300 |
 
 ### Steps
 

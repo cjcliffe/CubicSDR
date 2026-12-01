@@ -213,7 +213,8 @@ void GainCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
     ColorTheme *theme = ThemeMgr::mgr.currentTheme;
     ThemeColor bg{theme->generalBackground.r, theme->generalBackground.g, theme->generalBackground.b};
     ThemeColor level{theme->meterLevel.r, theme->meterLevel.g, theme->meterLevel.b};
-    imguiSetClearColor(packClear(bg));
+    ImGui::GetWindowDrawList()->AddRectFilled(
+        origin, ImVec2(origin.x + wsize.x, origin.y + wsize.y), packColor(bg.r, bg.g, bg.b));
 
     PanelFrame f{ImGui::GetWindowDrawList(), origin.x, origin.y, wsize.x, wsize.y};
     ImU32 bgL = packColor(bg.r, bg.g, bg.b);

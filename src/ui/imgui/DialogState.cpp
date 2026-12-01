@@ -178,8 +178,6 @@ DialogAction drawPromptOverlay(PromptState &ps, float ww, float wh) {
         }
         ps.openWidth = w;
     }
-    ImDrawList *bg = ImGui::GetBackgroundDrawList();
-    bg->AddRectFilled(ImVec2(0.0f, 0.0f), ImVec2(ww, wh), ImGui::GetColorU32(ImGuiCol_ModalWindowDimBg));
     if (ps.focusField) {
         ImGui::SetNextWindowPos(ImVec2((ww - w) * 0.5f, wh * 0.5f - 60.0f), ImGuiCond_Always);
         ImGui::SetNextWindowSize(ImVec2(w, 0.0f), ImGuiCond_Always);
@@ -265,8 +263,6 @@ DialogAction drawConfirmOverlay(ConfirmState &cs, float ww, float wh) {
         }
         cs.openWidth = w;
     }
-    ImDrawList *bg = ImGui::GetBackgroundDrawList();
-    bg->AddRectFilled(ImVec2(0.0f, 0.0f), ImVec2(ww, wh), ImGui::GetColorU32(ImGuiCol_ModalWindowDimBg));
     if (cs.focusOK) {
         ImGui::SetNextWindowPos(ImVec2((ww - w) * 0.5f, wh * 0.5f - 60.0f), ImGuiCond_Always);
         ImGui::SetNextWindowSize(ImVec2(w, 0.0f), ImGuiCond_Always);
@@ -336,8 +332,6 @@ DialogAction drawDialogOverlay(DialogState &ds, float ww, float wh) {
         }
         ds.openWidth = w;
     }
-    ImDrawList *bg = ImGui::GetBackgroundDrawList();
-    bg->AddRectFilled(ImVec2(0.0f, 0.0f), ImVec2(ww, wh), ImGui::GetColorU32(ImGuiCol_ModalWindowDimBg));
     if (ds.focusField) {
         ImGui::SetNextWindowPos(ImVec2((ww - w) * 0.5f, wh * 0.5f - 60.0f), ImGuiCond_Always);
         ImGui::SetNextWindowSize(ImVec2(w, 0.0f), ImGuiCond_Always);

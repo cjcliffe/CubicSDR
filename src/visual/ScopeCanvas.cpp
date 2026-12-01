@@ -419,7 +419,8 @@ void ScopeCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
     ThemeColor text{theme->text.r, theme->text.g, theme->text.b};
     float fillAlpha = theme->fftFill.a;
     double fontScale = FontScale::getScaleFactor();
-    imguiSetClearColor(packClear(bg));
+    ImGui::GetWindowDrawList()->AddRectFilled(
+        origin, ImVec2(origin.x + wsize.x, origin.y + wsize.y), packColor(bg.r, bg.g, bg.b));
 
     ImU32 bgTop = packColor(0.0f, 0.0f, 0.0f);
     ImU32 bgBottom = packColor(bg.r * 3.0f, bg.g * 3.0f, bg.b * 3.0f);

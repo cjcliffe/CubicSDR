@@ -7,8 +7,8 @@
 #include <map>
 #include <string>
 
-constexpr float kMenuStripH = 30.0f;
-constexpr float kStatusStripH = 24.0f;
+constexpr float kMenuStripH = 23.0f;
+constexpr float kStatusStripH = 20.0f;
 
 extern const unsigned int kLatencyFrameLevels[];
 extern const int kLatencyFrameCount;

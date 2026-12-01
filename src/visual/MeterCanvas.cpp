@@ -178,7 +178,8 @@ void MeterCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
     ThemeColor bg{theme->generalBackground.r, theme->generalBackground.g, theme->generalBackground.b};
     ThemeColor levelCol{theme->meterLevel.r, theme->meterLevel.g, theme->meterLevel.b};
     ThemeColor valueCol{theme->meterValue.r, theme->meterValue.g, theme->meterValue.b};
-    imguiSetClearColor(packClear(bg));
+    ImGui::GetWindowDrawList()->AddRectFilled(
+        origin, ImVec2(origin.x + wsize.x, origin.y + wsize.y), packColor(bg.r, bg.g, bg.b));
 
     float levelPos = span > 0.0f ? (level - levelMin) / span : 0.0f;
     float inputPos = span > 0.0f ? (userInputValue - levelMin) / span : 0.0f;

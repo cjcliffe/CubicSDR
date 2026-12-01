@@ -920,7 +920,8 @@ void WaterfallCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
 
     std::lock_guard<std::mutex> lock(tex_update);
 
-    imguiSetClearColor(0x000000FF);
+    ImGui::GetWindowDrawList()->AddRectFilled(
+        origin, ImVec2(origin.x + wsize.x, origin.y + wsize.y), IM_COL32(0, 0, 0, 255));
     ColorTheme *currentTheme = ThemeMgr::mgr.currentTheme;
 
     if (texReady) {

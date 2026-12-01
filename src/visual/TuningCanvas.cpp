@@ -463,7 +463,8 @@ void TuningCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
     ThemeColor barDown{theme->tuningBarDown.r, theme->tuningBarDown.g, theme->tuningBarDown.b};
     ThemeColor bg{theme->generalBackground.r, theme->generalBackground.g, theme->generalBackground.b};
     ImU32 textCol = packColor(theme->text.r, theme->text.g, theme->text.b);
-    imguiSetClearColor(packClear(bg));
+    ImGui::GetWindowDrawList()->AddRectFilled(
+        origin, ImVec2(origin.x + wsize.x, origin.y + wsize.y), packColor(bg.r, bg.g, bg.b));
 
     auto activeDemod = wxGetApp().getDemodMgr().getCurrentModem();
     long long freq = 0;

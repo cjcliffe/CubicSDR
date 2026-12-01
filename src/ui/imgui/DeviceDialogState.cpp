@@ -958,8 +958,6 @@ void drawDeviceOverlay(DeviceDialogState &ds, float ww, float wh, const DeferSin
     if (h < 300.0f) {
         h = wh - 40.0f;
     }
-    ImDrawList *bg = ImGui::GetBackgroundDrawList();
-    bg->AddRectFilled(ImVec2(0.0f, 0.0f), ImVec2(ww, wh), ImGui::GetColorU32(ImGuiCol_ModalWindowDimBg));
     ImGui::SetNextWindowSizeConstraints(ImVec2(500.0f, 350.0f), ImVec2(ww - 20.0f, wh - 20.0f));
     if (ds.justOpened) {
         ImGui::SetNextWindowPos(ImVec2((ww - w) * 0.5f, (wh - h) * 0.5f), ImGuiCond_Always);

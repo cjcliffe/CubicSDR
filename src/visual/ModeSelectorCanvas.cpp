@@ -89,9 +89,9 @@ void ModeSelectorCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
     }
 
     ColorTheme *theme = ThemeMgr::mgr.currentTheme;
-    imguiSetClearColor(((uint32_t)clampByte(theme->generalBackground.r) << 24)
-        | ((uint32_t)clampByte(theme->generalBackground.g) << 16)
-        | ((uint32_t)clampByte(theme->generalBackground.b) << 8) | 0xFFu);
+    ImGui::GetWindowDrawList()->AddRectFilled(origin, ImVec2(origin.x + wsize.x, origin.y + wsize.y),
+        packColor(theme->generalBackground.r, theme->generalBackground.g,
+            theme->generalBackground.b));
 
     for (int i = 0; i < numChoices; i++) {
         ModeSelector::SelectorCell cell =

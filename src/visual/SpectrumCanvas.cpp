@@ -386,7 +386,8 @@ void SpectrumCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
     ThemeColor hover{theme->waterfallHover.r, theme->waterfallHover.g, theme->waterfallHover.b};
     ThemeColor isNew{theme->waterfallNew.r, theme->waterfallNew.g, theme->waterfallNew.b};
     float fillAlpha = theme->fftFill.a;
-    imguiSetClearColor(packClear(bg));
+    ImGui::GetWindowDrawList()->AddRectFilled(
+        origin, ImVec2(origin.x + wsize.x, origin.y + wsize.y), packColor(bg.r, bg.g, bg.b));
 
     ImU32 bgTop = packColor(bg.r, bg.g, bg.b);
     ImU32 bgBottom = packColor(bg.r * 2.0f, bg.g * 2.0f, bg.b * 2.0f);

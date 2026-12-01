@@ -324,6 +324,7 @@ void ShellCanvas::OnPaint(wxPaintEvent &WXUNUSED(event)) {
         bgfx::setViewFrameBuffer(viewId, fb);
     }
     refreshLayout();
+    imguiSetClearColor(0x46465AFF);
     ImguiInput in;
     in.mx = lastMouseX;
     in.my = lastMouseY;
@@ -385,12 +386,11 @@ void ShellCanvas::OnPaint(wxPaintEvent &WXUNUSED(event)) {
         }
         float firstPx = tree.splitFirstPx(id);
         bool hot = tracked && (id == dragSplit || (dragSplit < 0 && dividerAt(lastMouseX, lastMouseY) == id));
-        uint32_t col = IM_COL32(70, 70, 90, 255);
-        float thick = 1.0f;
-        if (hot) {
-            col = IM_COL32(120, 170, 255, 255);
-            thick = 3.0f;
+        if (!hot) {
+            continue;
         }
+        uint32_t col = IM_COL32(120, 170, 255, 255);
+        float thick = 3.0f;
         if (tree.isVertical(id)) {
             float dpos = roundf(sr.x + firstPx) + thick * 0.5f;
             fg->AddLine(ImVec2(dpos, sr.y), ImVec2(dpos, sr.y + sr.h), col, thick);

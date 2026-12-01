@@ -59,7 +59,6 @@ EVT_MOVE(AppFrame::OnMove)
 EVT_SIZE(AppFrame::OnSize)
 EVT_MENU(wxID_ANY, AppFrame::OnMenu)
 EVT_TIMER(wxID_FRAME_TIMER, AppFrame::OnFrameTimer)
-EVT_MENU_OPEN(AppFrame::OnMenuOpen)
 wxEND_EVENT_TABLE()
 
 #ifdef USE_HAMLIB
@@ -77,33 +76,6 @@ static void showBookmarkReset() {
             wxGetApp().getBookmarkMgr().updateBookmarks();
             wxGetApp().getBookmarkMgr().updateActiveList();
         });
-}
-
-
-// Latency submenu levels, in frames; the index doubles as the wxID_LATENCY_BASE offset.
-static const unsigned int LATENCY_FRAME_LEVELS[] = { 512, 1024, 2048, 4096 };
-static const int LATENCY_FRAME_COUNT = 4;
-
-static int latencyIndexForFrames(int frames) {
-    for (int i = 0; i < LATENCY_FRAME_COUNT; i++) {
-        if ((int)LATENCY_FRAME_LEVELS[i] == frames) {
-            return i;
-        }
-    }
-    return 1;
-}
-
-// Device rate behind the latency labels: the active demod's output, falling
-// back to the 48kHz reference when nothing audible is selected.
-static int latencyLabelRate() {
-    auto active = wxGetApp().getDemodMgr().getCurrentModem();
-    if (active) {
-        auto found = AudioThread::deviceSampleRate.find(active->getOutputDevice());
-        if (found != AudioThread::deviceSampleRate.end() && found->second > 0) {
-            return found->second;
-        }
-    }
-    return 48000;
 }
 
 
@@ -179,8 +151,8 @@ AppFrame::AppFrame() :
     // Load and apply configuration
     initConfigurationSettings();
 
-    // Initialize menu
-    initMenuBar();
+    // Initialize accelerators
+    initAccelerators();
 
     // Show the window
     Show();
@@ -211,39 +183,10 @@ void AppFrame::initIcon() {
 
 }
 
-void AppFrame::initMenuBar() {// File Menu
-    menuBar = new wxMenuBar;
-    fileMenu = makeFileMenu();
-    menuBar->Append(fileMenu, wxT("&File"));
-
-    // Settings Menu
-    settingsMenu = new wxMenu;
-    menuBar->Append(settingsMenu, wxT("&Settings"));
-
-    // Sample Rate Menu
-    sampleRateMenu = new wxMenu;
-    menuBar->Append(sampleRateMenu, wxT("Sample &Rate"));
-
-    // Audio Sample Rate Menu
-    menuBar->Append(makeAudioSampleRateMenu(), wxT("Audio &Sample Rate"));
-
-    //Add a Recording menu
-    recordingMenu = makeRecordingMenu();
-    menuBar->Append(recordingMenu, wxT("Recordin&g"));
-
+void AppFrame::initAccelerators() {
 #ifdef USE_HAMLIB
     rigPortDialog = nullptr;
-
-    // Rig Menu
-    rigMenu = makeRigMenu();
-    menuBar->Append(rigMenu, wxT("&Rig Control"));
 #endif
-
-    // Display Menu
-    displayMenu = makeDisplayMenu();
-    menuBar->Append(displayMenu, wxT("&Display"));
-
-    SetMenuBar(menuBar);
 
     wxAcceleratorEntry entries[3];
     entries[0].Set(wxACCEL_CTRL, (int) 'O', wxID_OPEN);
@@ -548,194 +491,10 @@ ModeSelectorCanvas *AppFrame::makeModemAdvSelectorPanel() {
     return pCanvas;
 }
 
-#ifdef USE_HAMLIB
-wxMenu *AppFrame::makeRigMenu() {
-    auto *pMenu = new wxMenu;
-
-    rigEnableMenuItem = pMenu->AppendCheckItem(wxID_RIG_TOGGLE, wxT("Enable Rig"));
-
-    pMenu->Append(wxID_RIG_SDR_IF, wxT("SDR-IF"));
-
-    rigControlMenuItem = pMenu->AppendCheckItem(wxID_RIG_CONTROL, wxT("Control Rig"));
-    rigControlMenuItem->Check(wxGetApp().getConfig()->getRigControlMode());
-
-    rigFollowMenuItem = pMenu->AppendCheckItem(wxID_RIG_FOLLOW, wxT("Follow Rig"));
-    rigFollowMenuItem->Check(wxGetApp().getConfig()->getRigFollowMode());
-
-    rigCenterLockMenuItem = pMenu->AppendCheckItem(wxID_RIG_CENTERLOCK, wxT("Floating Center"));
-    rigCenterLockMenuItem->Check(wxGetApp().getConfig()->getRigCenterLock());
-
-    rigFollowModemMenuItem = pMenu->AppendCheckItem(wxID_RIG_FOLLOW_MODEM, wxT("Track Modem"));
-    rigFollowModemMenuItem->Check(wxGetApp().getConfig()->getRigFollowModem());
-
-    rigModelMenu = new wxMenu;
-    RigList &rl = RigThread::enumerate();
-    numRigs = rl.size();
-
-    std::map<string, int> mfgCount;
-    std::map<string, wxMenu *> mfgMenu;
-    for (auto ri : rl) {
-        mfgCount[ri->mfg_name]++;
-    }
-
-    int modelMenuId = wxID_RIG_MODEL_BASE;
-
-    for (auto ri : rl) {
-        string modelString(ri->mfg_name);
-        modelString.append(" ");
-        modelString.append(ri->model_name);
-
-        wxMenu *parentMenu = nullptr;
-
-        if (mfgCount[ri->mfg_name] > 1) {
-            if (mfgMenu.find(ri->mfg_name) == mfgMenu.end()) {
-                rigModelMenu->AppendSubMenu(mfgMenu[ri->mfg_name] = new wxMenu(), ri->mfg_name);
-            }
-            parentMenu = mfgMenu[ri->mfg_name];
-        } else {
-            parentMenu = rigModelMenu;
-        }
-
-        rigModelMenuItems[ri->rig_model] = parentMenu->AppendCheckItem(modelMenuId, modelString, ri->copyright);
-
-        if (rigModel == ri->rig_model) {
-            rigModelMenuItems[ri->rig_model]->Check(true);
-        }
-
-        modelMenuId++;
-    }
-
-    pMenu->AppendSubMenu(rigModelMenu, wxT("Model"));
-
-    auto *rigSerialMenu = new wxMenu;
-
-    rigSerialRates.push_back(1200);
-    rigSerialRates.push_back(2400);
-    rigSerialRates.push_back(4800);
-    rigSerialRates.push_back(9600);
-    rigSerialRates.push_back(19200);
-    rigSerialRates.push_back(38400);
-    rigSerialRates.push_back(57600);
-    rigSerialRates.push_back(115200);
-    rigSerialRates.push_back(128000);
-    rigSerialRates.push_back(256000);
-
-    int rateMenuId = wxID_RIG_SERIAL_BASE;
-    for (auto rate_i : rigSerialRates) {
-        string rateString;
-        rateString.append(std::to_string(rate_i));
-        rateString.append(" baud");
-
-        rigSerialMenuItems[rate_i] = rigSerialMenu->AppendRadioItem(rateMenuId, rateString, wxT("Description?"));
-
-        if (rigSerialRate == rate_i) {
-            rigSerialMenuItems[rate_i]->Check(true);
-        }
-
-        rateMenuId++;
-    }
-
-    pMenu->AppendSubMenu(rigSerialMenu, wxT("Serial Rate"));
-
-    rigPortMenuItem = pMenu->Append(wxID_RIG_PORT, wxT("Control Port"));
-
-    return pMenu;
-}
-#endif
-
-
 ScopeCanvas *AppFrame::makeScopeCanvas() {
     auto *pCanvas = new ScopeCanvas();
     pCanvas->setHelpTip("Audio Visuals, drag left/right to toggle Scope or Spectrum, 'B' to toggle decibels display.");
     return pCanvas;
-}
-
-wxMenu *AppFrame::makeDisplayMenu() {
-
-    //Add Display menu
-    auto *dispMenu = new wxMenu;
-    auto *fontMenu = new wxMenu;
-
-    int fontScale = wxGetApp().getConfig()->getFontScale();
-
-    fontMenu->AppendRadioItem(wxID_DISPLAY_BASE, "Default")->Check(FontScale::SCALE_NORMAL == fontScale);
-    fontMenu->AppendRadioItem(wxID_DISPLAY_BASE + 1, "1.5x")->Check(FontScale::SCALE_MEDIUM == fontScale);
-    fontMenu->AppendRadioItem(wxID_DISPLAY_BASE + 2, "2.0x")->Check(FontScale::SCALE_LARGE == fontScale);
-
-    dispMenu->AppendSubMenu(fontMenu, "&Text Size");
-
-    auto *themeMenu = new wxMenu;
-
-    int themeId = wxGetApp().getConfig()->getTheme();
-
-    themeMenu->AppendRadioItem(wxID_THEME_DEFAULT, "Default")->Check(themeId==COLOR_THEME_DEFAULT);
-	themeMenu->AppendRadioItem(wxID_THEME_DEFAULT_JET, "Default (Jet Waterfall)")->Check(themeId == COLOR_THEME_DEFAULT_JET);
-    themeMenu->AppendRadioItem(wxID_THEME_RADAR, "RADAR")->Check(themeId==COLOR_THEME_RADAR);
-    themeMenu->AppendRadioItem(wxID_THEME_BW, "Black & White")->Check(themeId==COLOR_THEME_BW);
-    themeMenu->AppendRadioItem(wxID_THEME_SHARP, "Sharp")->Check(themeId==COLOR_THEME_SHARP);
-    themeMenu->AppendRadioItem(wxID_THEME_RAD, "Rad")->Check(themeId==COLOR_THEME_RAD);
-    themeMenu->AppendRadioItem(wxID_THEME_TOUCH, "Touch")->Check(themeId==COLOR_THEME_TOUCH);
-    themeMenu->AppendRadioItem(wxID_THEME_HD, "HD")->Check(themeId==COLOR_THEME_HD);
-
-    dispMenu->AppendSubMenu(themeMenu, wxT("&Color Scheme"));
-
-    hideBookmarksItem = dispMenu->AppendCheckItem(wxID_DISPLAY_BOOKMARKS, wxT("Hide Bookmarks\tCtrl+B"));
-    hideBookmarksItem->Check(!wxGetApp().getConfig()->getBookmarksVisible());
-
-    return dispMenu;
-}
-
-wxMenu *AppFrame::makeAudioSampleRateMenu() {
-    // Audio Sample Rates
-    auto *pMenu = new wxMenu;
-
-    auto outputDevices = wxGetApp().getDemodMgr().getOutputDevices();
-
-#define NUM_RATES_DEFAULT 4
-    unsigned int desired_rates[NUM_RATES_DEFAULT] = { 48000, 44100, 96000, 192000 };
-
-    for (auto & outputDevice : outputDevices) {
-        unsigned int desired_rate = 0;
-        unsigned int desired_rank = NUM_RATES_DEFAULT + 1;
-
-        for (unsigned int & sampleRate : outputDevice.second.sampleRates) {
-            for (unsigned int i = 0; i < NUM_RATES_DEFAULT; i++) {
-                if (desired_rates[i] == sampleRate) {
-                    if (desired_rank > i) {
-                        desired_rank = i;
-                        desired_rate = sampleRate;
-                    }
-                }
-            }
-        }
-
-        if (desired_rank > NUM_RATES_DEFAULT) {
-            desired_rate = outputDevice.second.sampleRates.back();
-        }
-        AudioThread::deviceSampleRate[outputDevice.first] = desired_rate;
-    }
-
-    for (auto & outputDevice : outputDevices) {
-        int menu_id = wxID_AUDIO_BANDWIDTH_BASE + wxID_AUDIO_DEVICE_MULTIPLIER * outputDevice.first;
-        auto *subMenu = new wxMenu;
-        pMenu->AppendSubMenu(subMenu, outputDevice.second.name, wxT("Description?"));
-
-        int j = 0;
-        for (auto srate = outputDevice.second.sampleRates.begin(); srate != outputDevice.second.sampleRates.end();
-             srate++) {
-            stringstream srateName;
-            srateName << ((float) (*srate) / 1000.0f) << "kHz";
-            wxMenuItem *itm = subMenu->AppendRadioItem(menu_id + j, srateName.str(), wxT("Description?"));
-
-            if ((int)(*srate) == AudioThread::deviceSampleRate[outputDevice.first]) {
-                itm->Check(true);
-            }
-            audioSampleRateMenuItems[menu_id + j] = itm;
-
-            j++;
-        }
-    }
-    return pMenu;
 }
 
 MeterCanvas *AppFrame::makeWaterfallSpeedMeter() {
@@ -914,86 +673,6 @@ AppFrame::~AppFrame() {
     t_FFTData->join();
 }
 
-wxMenu *AppFrame::makeFileMenu() {
-    
-    auto *menu = new wxMenu;
-#ifndef __APPLE__ 
-#ifdef CUBICSDR_ENABLE_ABOUT_DIALOG
-    menu->Append(wxID_ABOUT_CUBICSDR, "About " CUBICSDR_INSTALL_NAME);
-#endif
-#endif
-    menu->Append(wxID_SDR_DEVICES, "SDR Devices\tCtrl+D");
-    menu->AppendSeparator();
-    menu->Append(wxID_SDR_START_STOP, "Stop / Start Device");
-    menu->AppendSeparator();
-
-    auto *sessionMenu = new wxMenu;
-    
-    sessionMenu->Append(wxID_OPEN, "&Open Session");
-    sessionMenu->Append(wxID_SAVE, "&Save Session");
-    sessionMenu->Append(wxID_SAVEAS, "Save Session &As..");
-    sessionMenu->AppendSeparator();
-    sessionMenu->Append(wxID_RESET, "&Reset Session");
-
-    menu->AppendSubMenu(sessionMenu, "Session");
-
-    menu->AppendSeparator();
-
-    auto *bookmarkMenu = new wxMenu;
-    
-    bookmarkMenu->Append(wxID_OPEN_BOOKMARKS, "Open Bookmarks");
-	bookmarkMenu->Append(wxID_SAVE_BOOKMARKS, "Save Bookmarks");
-	bookmarkMenu->Append(wxID_SAVEAS_BOOKMARKS, "Save Bookmarks As..");
-	bookmarkMenu->AppendSeparator();
-	bookmarkMenu->Append(wxID_RESET_BOOKMARKS, "Reset Bookmarks");
-
-    menu->AppendSubMenu(bookmarkMenu, "Bookmarks");
-    
-#ifndef __APPLE__
-    menu->AppendSeparator();
-    menu->Append(wxID_CLOSE);
-#else
-#ifdef CUBICSDR_ENABLE_ABOUT_DIALOG
-    if (wxApp::s_macAboutMenuItemId != wxID_NONE) {
-        wxString aboutLabel;
-        aboutLabel.Printf(_("About %s"), CUBICSDR_INSTALL_NAME);
-        menu->Append(wxApp::s_macAboutMenuItemId, aboutLabel);
-    }
-#endif
-#endif
-
-    return menu;
-}
-
-wxMenu *AppFrame::makeRecordingMenu() {
-	
-	recordingMenuItems.clear();
-
-	auto *menu = new wxMenu;
-
-	recordingMenuItems[wxID_RECORDING_PATH] = menu->Append(wxID_RECORDING_PATH, getSettingsLabel("Set Recording Path", "<Not Set>"));
-
-	menu->AppendSeparator();
-
-	//Squelch options as sub-menu:
-	auto *subMenu = new wxMenu;
-	recordingMenuItems[wxID_RECORDING_SQUELCH_BASE] = menu->AppendSubMenu(subMenu, "Squelch");
-
-	recordingMenuItems[wxID_RECORDING_SQUELCH_SILENCE] = subMenu->AppendRadioItem(wxID_RECORDING_SQUELCH_SILENCE, "Record Silence", 
-		"Record below squelch-break audio as silence, i.e records as the user may hear.");
-	recordingMenuItems[wxID_RECORDING_SQUELCH_SKIP] = subMenu->AppendRadioItem(wxID_RECORDING_SQUELCH_SKIP, "Skip Silence", 
-		"Do not record below squelch-break audio, i.e squelch-break audio parts are packed together.");
-	recordingMenuItems[wxID_RECORDING_SQUELCH_ALWAYS] = subMenu->AppendRadioItem(wxID_RECORDING_SQUELCH_ALWAYS, "Record Always", 
-		"Record everything irrespective of the squelch level.");
-	
-	recordingMenuItems[wxID_RECORDING_FILE_TIME_LIMIT] = menu->Append(wxID_RECORDING_FILE_TIME_LIMIT, getSettingsLabel("File time limit", "<Not Set>"), 
-		"Creates a new file automatically, each time the recording lasts longer than the limit, named according to the current time.");
-
-	recordingMenuItems[wxID_RECORDING_SQUELCH_SILENCE]->Check(true);
-
-	return menu;
-}
-
 void AppFrame::initDeviceParams(SDRDeviceInfo *devInfo_in) {
     devInfo = devInfo_in;
     deviceChanged.store(true);
@@ -1004,311 +683,48 @@ void AppFrame::notifyDeviceChanged() {
 }
 
 void AppFrame::handleUpdateDeviceParams() {
-    
+
     if (!deviceChanged.load() || devInfo == nullptr) {
         return;
     }
 
     menuState().settingsWasOpen = false;
 
-    int i = 0;
     SoapySDR::Device *soapyDev = devInfo->getSoapyDevice();
-    
-    // Build settings menu
-    auto *newSettingsMenu = new wxMenu;
-    showTipMenuItem = newSettingsMenu->AppendCheckItem(wxID_SET_TIPS, "Show Hover Tips");
-    showTipMenuItem->Check(wxGetApp().getConfig()->getShowTips());
-
-    // Frame rate menu:
-    frameMenuItems.clear();
-
-    auto *frameSubMenu = new wxMenu;
-
-    frameMenuItems[wxID_FRAME_BASE + (int)AppConfig::FRAME_HIGH] = frameSubMenu->AppendRadioItem(wxID_FRAME_BASE + (int)AppConfig::FRAME_HIGH, "High (60 fps)");
-    frameMenuItems[wxID_FRAME_BASE + (int)AppConfig::FRAME_NORMAL] = frameSubMenu->AppendRadioItem(wxID_FRAME_BASE + (int)AppConfig::FRAME_NORMAL, "Normal (30 fps)");
-    frameMenuItems[wxID_FRAME_BASE + (int)AppConfig::FRAME_LOW] = frameSubMenu->AppendRadioItem(wxID_FRAME_BASE + (int)AppConfig::FRAME_LOW, "Low (15 fps)");
-
-    AppConfig::FrameRateEnum frameRate = wxGetApp().getConfig()->getFrameRate();
-
-    frameMenuItems[wxID_FRAME_BASE + (int)frameRate]->Check(true);
-
-    wxMenuItem* selectedFrameRateItem = frameMenuItems[wxID_FRAME_BASE + (int)frameRate];
-
-    frameMenuItems[wxID_FRAME_CURRENT] = newSettingsMenu->AppendSubMenu(frameSubMenu, "Frame Rate");
-    frameMenuItems[wxID_FRAME_CURRENT]->SetItemLabel(getSettingsLabel("Frame Rate", selectedFrameRateItem->GetItemLabel().ToStdString()));
-
-    // Spectrum FFT size menu:
-    fftMenuItems.clear();
-
-    auto *fftSubMenu = new wxMenu;
-
-    fftMenuItems[wxID_FFT_BASE] = fftSubMenu->AppendRadioItem(wxID_FFT_BASE, "1024");
-    fftMenuItems[wxID_FFT_BASE + 1] = fftSubMenu->AppendRadioItem(wxID_FFT_BASE + 1, "2048");
-    fftMenuItems[wxID_FFT_BASE + 2] = fftSubMenu->AppendRadioItem(wxID_FFT_BASE + 2, "4096");
-    fftMenuItems[wxID_FFT_BASE + 3] = fftSubMenu->AppendRadioItem(wxID_FFT_BASE + 3, "8192");
-
-    int fftSize = wxGetApp().getConfig()->getSpectrumFFTSize();
-    int fftChecked = wxID_FFT_BASE + (fftSize == 8192 ? 3 : (fftSize == 4096 ? 2 : (fftSize == 1024 ? 0 : 1)));
-
-    fftMenuItems[fftChecked]->Check(true);
-
-    wxMenuItem* selectedFftItem = fftMenuItems[fftChecked];
-
-    fftMenuItems[wxID_FFT_CURRENT] = newSettingsMenu->AppendSubMenu(fftSubMenu, "Spectrum FFT Size");
-    fftMenuItems[wxID_FFT_CURRENT]->SetItemLabel(getSettingsLabel("Spectrum FFT Size", selectedFftItem->GetItemLabel().ToStdString()));
-
-    // DSP menu:
-    dspMenuItems.clear();
-
-    auto *dspSubMenu = new wxMenu;
-
-    dspMenuItems[wxID_DSP_BASE + (int)AppConfig::DSP_ENHANCED] = dspSubMenu->AppendRadioItem(wxID_DSP_BASE + (int)AppConfig::DSP_ENHANCED, "Enhanced");
-    dspMenuItems[wxID_DSP_BASE + (int)AppConfig::DSP_NORMAL] = dspSubMenu->AppendRadioItem(wxID_DSP_BASE + (int)AppConfig::DSP_NORMAL, "Normal");
 
     AppConfig::DspModeEnum dspMode = wxGetApp().getConfig()->getDspMode();
-
     if (dspMode == AppConfig::DSP_ENHANCED) {
         wxGetApp().setChannelizerType(SDRPostThreadChannelizerType::SDRPostPFBCH2);
     } else {
         wxGetApp().setChannelizerType(SDRPostThreadChannelizerType::SDRPostPFBCH);
     }
 
-    dspMenuItems[wxID_DSP_BASE + (int)dspMode]->Check(true);
+    wxGetApp().setStreamPacing(wxGetApp().getConfig()->getStreamPacing());
 
-    wxMenuItem* selectedDspItem = dspMenuItems[wxID_DSP_BASE + (int)dspMode];
-
-    dspMenuItems[wxID_DSP_CURRENT] = newSettingsMenu->AppendSubMenu(dspSubMenu, "DSP");
-    dspMenuItems[wxID_DSP_CURRENT]->SetItemLabel(getSettingsLabel("DSP", selectedDspItem->GetItemLabel().ToStdString()));
-
-    // Pacing menu:
-    pacingMenuItems.clear();
-
-    auto *pacingSubMenu = new wxMenu;
-
-    pacingMenuItems[wxID_PACING_BASE + 1] = pacingSubMenu->AppendRadioItem(wxID_PACING_BASE + 1, "On");
-    pacingMenuItems[wxID_PACING_BASE + 0] = pacingSubMenu->AppendRadioItem(wxID_PACING_BASE + 0, "Off");
-
-    bool pacing = wxGetApp().getConfig()->getStreamPacing();
-    wxGetApp().setStreamPacing(pacing);
-
-    pacingMenuItems[wxID_PACING_BASE + (pacing ? 1 : 0)]->Check(true);
-
-    wxMenuItem* selectedPacingItem = pacingMenuItems[wxID_PACING_BASE + (pacing ? 1 : 0)];
-
-    pacingMenuItems[wxID_PACING_CURRENT] = newSettingsMenu->AppendSubMenu(pacingSubMenu, "Pacing");
-    pacingMenuItems[wxID_PACING_CURRENT]->SetItemLabel(getSettingsLabel("Pacing", selectedPacingItem->GetItemLabel().ToStdString()));
-
-    // Latency menu:
-    latencyMenuItems.clear();
-
-    auto *latencySubMenu = new wxMenu;
-
-    int latencyRate = latencyLabelRate();
-    for (int i = 0; i < LATENCY_FRAME_COUNT; i++) {
-        latencyMenuItems[wxID_LATENCY_BASE + i] = latencySubMenu->AppendRadioItem(wxID_LATENCY_BASE + i,
-            AudioMixer::formatLatencyLabel(LATENCY_FRAME_LEVELS[i], latencyRate));
-    }
-
-    int latencyIndex = latencyIndexForFrames(wxGetApp().getConfig()->getAudioBufferFrames());
-
-    latencyMenuItems[wxID_LATENCY_BASE + latencyIndex]->Check(true);
-
-    wxMenuItem* selectedLatencyItem = latencyMenuItems[wxID_LATENCY_BASE + latencyIndex];
-
-    latencyMenuItems[wxID_LATENCY_CURRENT] = newSettingsMenu->AppendSubMenu(latencySubMenu, "Latency");
-    latencyMenuItems[wxID_LATENCY_CURRENT]->SetItemLabel(getSettingsLabel("Latency", selectedLatencyItem->GetItemLabel().ToStdString()));
-
-    newSettingsMenu->AppendSeparator();
-
-    settingsMenuItems.clear();
-
-    settingsMenuItems[wxID_SET_DB_OFFSET] = newSettingsMenu->Append(wxID_SET_DB_OFFSET, getSettingsLabel("Power Level Offset",  std::to_string(wxGetApp().getConfig()->getDBOffset()), "dB"));
-    settingsMenuItems[wxID_SET_FREQ_OFFSET] =  newSettingsMenu->Append(wxID_SET_FREQ_OFFSET, getSettingsLabel("Frequency Offset", std::to_string(wxGetApp().getOffset() / 1000 ) , "kHz"));
-
-    if (devInfo->hasCORR(SOAPY_SDR_RX, 0)) {
-        settingsMenuItems[wxID_SET_PPM] = newSettingsMenu->Append(wxID_SET_PPM, getSettingsLabel("Device PPM", std::to_string(wxGetApp().getPPM()) , "ppm"));
-    }
-
-    if (devInfo->getDriver() != "rtlsdr") {
-        iqSwapMenuItem = newSettingsMenu->AppendCheckItem(wxID_SET_IQSWAP, "I/Q Swap");
-        iqSwapMenuItem->Check(wxGetApp().getSDRThread()->getIQSwap());
-    }
-
-    agcMenuItem = nullptr;
-    if (!soapyDev->listGains(SOAPY_SDR_RX, 0).empty()) {
-        agcMenuItem = newSettingsMenu->AppendCheckItem(wxID_AGC_CONTROL, "Automatic Gain");
-        agcMenuItem->Check(wxGetApp().getAGCMode());
-    } else if (!wxGetApp().getAGCMode()) {
+    if (soapyDev->listGains(SOAPY_SDR_RX, 0).empty() && !wxGetApp().getAGCMode()) {
         wxGetApp().setAGCMode(true);
     }
 
-    //Add an Antenna menu if more than one (RX) antenna, to keep the UI free of useless entries
-    antennaNames.clear();
-    antennaMenuItems.clear();
-    std::vector<std::string> availableAntennas = devInfo->getAntennaNames(SOAPY_SDR_RX, 0);
- 
-    if (availableAntennas.size() > 1) {
-              
-        newSettingsMenu->AppendSeparator();
+    antennaNames = devInfo->getAntennaNames(SOAPY_SDR_RX, 0);
 
-        antennaNames = availableAntennas;
-
-        auto *subMenu = new wxMenu;
-        
-        int i = 0;
-        std::string antennaChecked;
-        for (const std::string& currentAntenna : availableAntennas) {
-           
-            antennaMenuItems[wxID_ANTENNAS_BASE + i] = subMenu->AppendRadioItem(wxID_ANTENNAS_BASE + i, currentAntenna);
-
-            if (wxGetApp().getAntennaName() == currentAntenna) {
-                antennaMenuItems[wxID_ANTENNAS_BASE + i]->Check(true);
-                antennaChecked = currentAntenna;
-            }
-
-            i++;
-        }
-        antennaMenuItems[wxID_ANTENNA_CURRENT] = newSettingsMenu->AppendSubMenu(subMenu, "Antenna");
-        
-        //Change the Antenna label to indicate the current antenna.
-        if (!antennaChecked.empty()) {
-        
-            antennaMenuItems[wxID_ANTENNA_CURRENT]->SetItemLabel(getSettingsLabel("Antenna", antennaChecked));
-        }
-    }
-
-    //Add an informative, read-only menu entry to display the current TX selected antenna, if any.
-    if (devInfo->getAntennaNames(SOAPY_SDR_TX, 0).size() > 1) {
-
-        currentTXantennaName = devInfo->getAntennaName(SOAPY_SDR_TX, 0);
-        
-        newSettingsMenu->AppendSeparator();
-        
-        antennaMenuItems[wxID_ANTENNA_CURRENT_TX] = newSettingsMenu->Append(wxID_ANTENNA_CURRENT_TX, getSettingsLabel("TX Antenna", currentTXantennaName));
-        antennaMenuItems[wxID_ANTENNA_CURRENT_TX]->Enable(false);
-    }
-
-    //Runtime settings part
-    SoapySDR::ArgInfoList::const_iterator args_i;
     settingArgs = soapyDev->getSettingInfo();
-
-    if (!settingArgs.empty()) {
-        newSettingsMenu->AppendSeparator();
-    }
-    //for each Runtime option of index i:
-    for (args_i = settingArgs.begin(); args_i != settingArgs.end(); args_i++) {
-
-        SoapySDR::ArgInfo arg = (*args_i);
-
-        std::string currentVal = soapyDev->readSetting(arg.key);
-        
-		if (arg.type == SoapySDR::ArgInfo::BOOL) {
-            wxMenuItem *item = newSettingsMenu->AppendCheckItem(wxID_SETTINGS_BASE+i, arg.name, arg.description);
-            item->Check(currentVal=="true");
-            i++;
-        } else if (arg.type == SoapySDR::ArgInfo::INT) {
-            
-            settingsMenuItems[wxID_SETTINGS_BASE + i] = newSettingsMenu->Append(wxID_SETTINGS_BASE + i, getSettingsLabel(arg.name, currentVal, arg.units), arg.description);
-            i++;
-        } else if (arg.type == SoapySDR::ArgInfo::FLOAT) {
-            settingsMenuItems[wxID_SETTINGS_BASE + i] = newSettingsMenu->Append(wxID_SETTINGS_BASE + i, getSettingsLabel(arg.name, currentVal, arg.units), arg.description);
-            i++;
-        } else if (arg.type == SoapySDR::ArgInfo::STRING) {
-            if (!arg.options.empty()) {
-                auto *subMenu = new wxMenu;
-                int j = 0;
-                std::vector<int> subItemsIds;
-				//for each of this options
-                for (const std::string& optName : arg.options) {
-					//by default the option name is the same as the displayed name.
-                    std::string displayName = optName;
-                    
-					if (!arg.optionNames.empty()) {
-                        displayName = arg.optionNames[j];
-                    }
-                    wxMenuItem *item = subMenu->AppendRadioItem(wxID_SETTINGS_BASE+i, displayName);
-                    subItemsIds.push_back(wxID_SETTINGS_BASE + i);
-                    
-                    if (currentVal == optName) {
-                        item->Check(true);
-                    }
-                    j++;
-                    i++;
-                }
-                settingsMenuItems[wxID_SETTINGS_BASE + i] = newSettingsMenu->AppendSubMenu(subMenu, getSettingsLabel(arg.name, currentVal, arg.units), arg.description);
-                //map subitems ids to their parent item !
-                for (int currentSubId : subItemsIds) {
-                    settingsMenuItems[currentSubId] = settingsMenuItems[wxID_SETTINGS_BASE + i];
-                }
-            } else {
-                settingsMenuItems[wxID_SETTINGS_BASE + i] = newSettingsMenu->Append(wxID_SETTINGS_BASE + i, getSettingsLabel(arg.name, currentVal, arg.units), arg.description);
-                i++;
-            }
+    settingsIdMax = wxID_SETTINGS_BASE;
+    for (const SoapySDR::ArgInfo &countArg : settingArgs) {
+        if (countArg.type == SoapySDR::ArgInfo::STRING && !countArg.options.empty()) {
+            settingsIdMax += (int)countArg.options.size();
+        } else {
+            settingsIdMax++;
         }
     }
-    settingsIdMax = wxID_SETTINGS_BASE+i;
-    
-    menuBar->Replace(1, newSettingsMenu, wxT("&Settings"));
-    settingsMenu = newSettingsMenu;
-    
-    // Build/Rebuild the sample rate menu :
+
     sampleRates = devInfo->getSampleRates(SOAPY_SDR_RX, 0);
-    sampleRateMenuItems.clear();
-    
-    auto *newSampleRateMenu = new wxMenu;
-    int ofs = 0;
-    
-    //Current sample rate, try to keep it as is.
-    long sampleRate = wxGetApp().getSampleRate();
-   
-    long minRate = sampleRates.front();
-    long maxRate = sampleRates.back();
-
-    //If it is beyond limits, make device choose a reasonable value
-    if (sampleRate < minRate || sampleRate > maxRate) {
-        sampleRate = devInfo->getSampleRateNear(SOAPY_SDR_RX, 0, sampleRate);
-    }
-
-    //Check if a manual entry was previously set: if so, check its value is still within the limits of the device. If not so, reset it.
-    if (manualSampleRate > 0 && 
-        (manualSampleRate < minRate || manualSampleRate > maxRate)) {
-        manualSampleRate = -1;
-    }
-
-    bool checked = false;
-    for (long & i : sampleRates) {
-
-        sampleRateMenuItems[wxID_BANDWIDTH_BASE+ofs] = newSampleRateMenu->AppendRadioItem(wxID_BANDWIDTH_BASE+ofs, frequencyToStr(i));
-        
-        if (sampleRate == i) {
-            sampleRateMenuItems[wxID_BANDWIDTH_BASE+ofs]->Check(true);
-            checked = true;
+    if (!sampleRates.empty()) {
+        long minRate = sampleRates.front();
+        long maxRate = sampleRates.back();
+        if (manualSampleRate > 0 && (manualSampleRate < minRate || manualSampleRate > maxRate)) {
+            manualSampleRate = -1;
         }
-        ofs++;
     }
-    
-    //Add a manual sample value radio button, but disabled by default in case the user 
-    //never ever uses manual entry.
-    if (manualSampleRate <= 0) {
-        sampleRateMenuItems[wxID_BANDWIDTH_MANUAL] = newSampleRateMenu->AppendRadioItem(wxID_BANDWIDTH_MANUAL, wxT("Manual :  N/A"));
-        sampleRateMenuItems[wxID_BANDWIDTH_MANUAL]->Enable(false);
-    }
-    else {
-        sampleRateMenuItems[wxID_BANDWIDTH_MANUAL] = newSampleRateMenu->AppendRadioItem(wxID_BANDWIDTH_MANUAL, wxString("Manual :  ") + wxString(frequencyToStr(manualSampleRate)));
-        sampleRateMenuItems[wxID_BANDWIDTH_MANUAL]->Enable(true);
-    }
-
-    //We apply the current sample rate after all 
-    if (!checked) {
-        sampleRateMenuItems[wxID_BANDWIDTH_MANUAL]->Check(true);
-    }
-
-    //Append a normal button (NOT a radio-button) for manual entry dialog at the end
-    newSampleRateMenu->AppendSeparator();
-    sampleRateMenuItems[wxID_BANDWIDTH_MANUAL_DIALOG] = newSampleRateMenu->Append(wxID_BANDWIDTH_MANUAL_DIALOG, wxT("Manual Entry..."));
-
-    menuBar->Replace(2, newSampleRateMenu, wxT("Sample &Rate"));
-    sampleRateMenu = newSampleRateMenu;
 
     if (!wxGetApp().getAGCMode()) {
         shell->layout().setPanelVisible(SP_GAIN, true);
@@ -1320,13 +736,12 @@ void AppFrame::handleUpdateDeviceParams() {
         shell->Refresh();
     }
 
-
 #if USE_HAMLIB
     if (wxGetApp().getConfig()->getRigEnabled() && !wxGetApp().rigIsActive()) {
         enableRig();
-        rigEnableMenuItem->Check(true);
+        rigEnableWanted = true;
     }
-    
+
     std::string deviceId = devInfo->getDeviceId();
     DeviceConfig *devConfig = wxGetApp().getConfig()->getDevice(deviceId);
 
@@ -1339,7 +754,7 @@ void AppFrame::handleUpdateDeviceParams() {
         }
     }
 #endif
-    
+
     deviceChanged.store(false);
 }
 
@@ -1369,6 +784,24 @@ void AppFrame::disableRig() {
     wxGetApp().unlockFrequency();
     wxGetApp().getConfig()->setRigEnabled(false);
 }
+
+#ifdef USE_HAMLIB
+int AppFrame::getMenuRigModel() {
+    return rigModel;
+}
+
+int AppFrame::getMenuRigSerialRate() {
+    return rigSerialRate;
+}
+
+const std::vector<int> &AppFrame::getMenuRigSerialRates() {
+    return rigSerialRates;
+}
+
+bool AppFrame::getMenuRigEnableWanted() {
+    return rigEnableWanted;
+}
+#endif
 
 void AppFrame::setRigControlPort(const std::string& portName) {
     if (rigPortDialog == nullptr) {
@@ -1546,7 +979,6 @@ bool AppFrame::actionOnMenuReset(int id) {
         updateTitle();
 		currentBookmarkFile = "";
         shell->layout().setPanelVisible(SP_BOOKMARKS, true);
-        hideBookmarksItem->Check(false);
         //force all windows refresh
         Refresh();
 
@@ -1758,8 +1190,6 @@ bool AppFrame::actionOnMenuAudioSampleRate(int id) {
                 srate++) {
 
                 if (evId == menu_id + j) {
-                    //audioSampleRateMenuItems[menu_id+j];
-                    //std::cout << "Would set audio sample rate on device " << mdevices_i->second.name << " (" << mdevices_i->first << ") to " << (*srate) << "Hz" << std::endl;
                     AudioThread::setDeviceSampleRate(outputDevice.first, *srate);
 
                     return true;
@@ -1949,11 +1379,11 @@ bool AppFrame::actionOnMenuRig(int id) {
 #ifdef USE_HAMLIB
 
     bool resetRig = false;
-    if (id >= wxID_RIG_MODEL_BASE && id < wxID_RIG_MODEL_BASE + numRigs) {
+    RigList &rl = RigThread::enumerate();
+    if (id >= wxID_RIG_MODEL_BASE && id < wxID_RIG_MODEL_BASE + (int)rl.size()) {
 
         int rigIdx = id - wxID_RIG_MODEL_BASE;
 
-        RigList &rl = RigThread::enumerate();
         rigModel = rl[rigIdx]->rig_model;
 
         if (devInfo != nullptr) {
@@ -1972,14 +1402,6 @@ bool AppFrame::actionOnMenuRig(int id) {
 
         resetRig = true;
         bManaged = true;
-
-        for (auto ri : rigModelMenuItems) {
-            if (ri.second->IsChecked()) {
-                ri.second->Check(false);
-            }
-        }
-
-        rigModelMenuItems[rigModel]->Check(true);
     }
 
     int rigSerialIdMax = wxID_RIG_SERIAL_BASE + rigSerialRates.size();
@@ -2002,8 +1424,10 @@ bool AppFrame::actionOnMenuRig(int id) {
         resetRig = false;
         if (!wxGetApp().rigIsActive()) {
             enableRig();
+            rigEnableWanted = true;
         } else {
             disableRig();
+            rigEnableWanted = false;
         }
 
         bManaged = true;
@@ -2013,17 +1437,20 @@ bool AppFrame::actionOnMenuRig(int id) {
         if (devInfo != nullptr) {
             std::string deviceId = devInfo->getDeviceId();
             DeviceConfig *devConfig = wxGetApp().getConfig()->getDevice(deviceId);
-            long long freqRigIF = wxGetNumberFromUser("Rig SDR-IF Frequency", "Frequency (Hz)", "Frequency",
-                                                      devConfig->getRigIF(rigModel), 0, 2000000000);
-            if (freqRigIF != -1) {
-                rigSDRIF = freqRigIF;
-                devConfig->setRigIF(rigModel, rigSDRIF);
-            }
-            if (rigSDRIF && wxGetApp().rigIsActive()) {
-                wxGetApp().lockFrequency(rigSDRIF);
-            } else {
-                wxGetApp().unlockFrequency();
-            }
+            openPrompt("Frequency", "Rig SDR-IF Frequency (Hz)",
+                std::to_string(devConfig->getRigIF(rigModel)), true, 0, 2000000000,
+                [this](const std::string &value) {
+                    rigSDRIF = std::stoll(value);
+                    std::string devId = devInfo != nullptr ? devInfo->getDeviceId() : "";
+                    if (!devId.empty()) {
+                        wxGetApp().getConfig()->getDevice(devId)->setRigIF(rigModel, rigSDRIF);
+                    }
+                    if (rigSDRIF && wxGetApp().rigIsActive()) {
+                        wxGetApp().lockFrequency(rigSDRIF);
+                    } else {
+                        wxGetApp().unlockFrequency();
+                    }
+                });
         }
         bManaged = true;
     }
@@ -2032,10 +1459,9 @@ bool AppFrame::actionOnMenuRig(int id) {
         if (wxGetApp().rigIsActive()) {
             RigThread *rt = wxGetApp().getRigThread();
             rt->setControlMode(!rt->getControlMode());
-            rigControlMenuItem->Check(rt->getControlMode());
             wxGetApp().getConfig()->setRigControlMode(rt->getControlMode());
         } else {
-            wxGetApp().getConfig()->setRigControlMode(rigControlMenuItem->IsChecked());
+            wxGetApp().getConfig()->setRigControlMode(!wxGetApp().getConfig()->getRigControlMode());
         }
         bManaged = true;
     }
@@ -2044,10 +1470,9 @@ bool AppFrame::actionOnMenuRig(int id) {
         if (wxGetApp().rigIsActive()) {
             RigThread *rt = wxGetApp().getRigThread();
             rt->setFollowMode(!rt->getFollowMode());
-            rigFollowMenuItem->Check(rt->getFollowMode());
             wxGetApp().getConfig()->setRigFollowMode(rt->getFollowMode());
         } else {
-            wxGetApp().getConfig()->setRigFollowMode(rigFollowMenuItem->IsChecked());
+            wxGetApp().getConfig()->setRigFollowMode(!wxGetApp().getConfig()->getRigFollowMode());
         }
 
         bManaged = true;
@@ -2057,10 +1482,9 @@ bool AppFrame::actionOnMenuRig(int id) {
         if (wxGetApp().rigIsActive()) {
             RigThread *rt = wxGetApp().getRigThread();
             rt->setCenterLock(!rt->getCenterLock());
-            rigCenterLockMenuItem->Check(rt->getCenterLock());
             wxGetApp().getConfig()->setRigCenterLock(rt->getCenterLock());
         } else {
-            wxGetApp().getConfig()->setRigCenterLock(rigCenterLockMenuItem->IsChecked());
+            wxGetApp().getConfig()->setRigCenterLock(!wxGetApp().getConfig()->getRigCenterLock());
         }
 
         bManaged = true;
@@ -2070,10 +1494,9 @@ bool AppFrame::actionOnMenuRig(int id) {
         if (wxGetApp().rigIsActive()) {
             RigThread *rt = wxGetApp().getRigThread();
             rt->setFollowModem(!rt->getFollowModem());
-            rigFollowModemMenuItem->Check(rt->getFollowModem());
             wxGetApp().getConfig()->setRigFollowModem(rt->getFollowModem());
         } else {
-            wxGetApp().getConfig()->setRigFollowModem(rigFollowModemMenuItem->IsChecked());
+            wxGetApp().getConfig()->setRigFollowModem(!wxGetApp().getConfig()->getRigFollowModem());
         }
 
         bManaged = true;
@@ -2234,8 +1657,8 @@ bool AppFrame::actionOnMenuPacing(int id) {
 }
 
 bool AppFrame::actionOnMenuLatency(int id) {
-    if (id >= wxID_LATENCY_BASE && id < wxID_LATENCY_BASE + LATENCY_FRAME_COUNT) {
-        int frames = (int)LATENCY_FRAME_LEVELS[id - wxID_LATENCY_BASE];
+    if (id >= wxID_LATENCY_BASE && id < wxID_LATENCY_BASE + kLatencyFrameCount) {
+        int frames = (int)kLatencyFrameLevels[id - wxID_LATENCY_BASE];
 
         wxGetApp().getConfig()->setAudioBufferFrames(frames);
         AudioThread::setBufferFrames(frames);
@@ -2243,23 +1666,6 @@ bool AppFrame::actionOnMenuLatency(int id) {
         return true;
     }
     return false;
-}
-
-void AppFrame::refreshLatencyLabels() {
-    if (latencyMenuItems.empty()) {
-        return;
-    }
-
-    int rate = latencyLabelRate();
-    for (int i = 0; i < LATENCY_FRAME_COUNT; i++) {
-        latencyMenuItems[wxID_LATENCY_BASE + i]->SetItemLabel(
-            AudioMixer::formatLatencyLabel(LATENCY_FRAME_LEVELS[i], rate));
-    }
-
-    wxMenuItem *selectedLatencyItem =
-        latencyMenuItems[wxID_LATENCY_BASE + latencyIndexForFrames(wxGetApp().getConfig()->getAudioBufferFrames())];
-    latencyMenuItems[wxID_LATENCY_CURRENT]->SetItemLabel(
-        getSettingsLabel("Latency", selectedLatencyItem->GetItemLabel().ToStdString()));
 }
 
 bool AppFrame::actionOnMenuSDRStartStop(int id) {
@@ -2335,14 +1741,9 @@ void AppFrame::OnClose(wxCloseEvent& event) {
     wxGetApp().getConfig()->setModemPropsCollapsed(modemProps->isCollapsed());
     wxGetApp().getConfig()->setBookmarksVisible(isBookmarksPanelVisible());
 #ifdef USE_HAMLIB
-    wxGetApp().getConfig()->setRigEnabled(rigEnableMenuItem->IsChecked());
     wxGetApp().getConfig()->setRigModel(rigModel);
     wxGetApp().getConfig()->setRigRate(rigSerialRate);
     wxGetApp().getConfig()->setRigPort(rigPort);
-    wxGetApp().getConfig()->setRigFollowMode(rigFollowMenuItem->IsChecked());
-    wxGetApp().getConfig()->setRigControlMode(rigControlMenuItem->IsChecked());
-    wxGetApp().getConfig()->setRigCenterLock(rigCenterLockMenuItem->IsChecked());
-    wxGetApp().getConfig()->setRigFollowModem(rigFollowModemMenuItem->IsChecked());
 #endif
     wxGetApp().getConfig()->save();
     wxGetApp().getBookmarkMgr().saveToFile("bookmarks.xml");
@@ -2429,10 +1830,6 @@ void AppFrame::OnFrameTimer(wxTimerEvent& /*event*/) {
 
 
 
-void AppFrame::OnMenuOpen(wxMenuEvent& /*event*/) {
-    refreshLatencyLabels();
-}
-
 #ifdef _WIN32
 WXLRESULT AppFrame::MSWWindowProc(WXUINT nMsgCode, WXWPARAM wParam, WXLPARAM lParam) {
     if (nMsgCode == WM_FRAME_TICK) {
@@ -2462,8 +1859,6 @@ int AppFrame::getFrameIntervalMs() {
 
 void AppFrame::processFrame() {
     handleUpdateDeviceParams();
-
-    handleTXAntennaChange();
 
     // The recording path can vanish outside the app; re-gate the button
     // every tick so it never records into the void with the glow on.
@@ -2502,26 +1897,12 @@ void AppFrame::processFrame() {
 #endif
 }
 
-void AppFrame::handleTXAntennaChange() {//Refresh the current TX antenna on, if any:
-    if ((antennaMenuItems.find(wxID_ANTENNA_CURRENT_TX) != antennaMenuItems.end()) && devInfo) {
-        string actualTxAntenna = devInfo->getAntennaName(SOAPY_SDR_TX, 0);
-
-        if (currentTXantennaName != actualTxAntenna) {
-            currentTXantennaName = actualTxAntenna;
-            antennaMenuItems[wxID_ANTENNA_CURRENT_TX]->SetItemLabel(
-                    getSettingsLabel("TX Antenna", currentTXantennaName));
-        }
-    }
-}
-
 #if USE_HAMLIB
 void AppFrame::handleRigMenu() {
-    if (rigEnableMenuItem->IsChecked()) {
-        if (!wxGetApp().rigIsActive()) {
-            rigEnableMenuItem->Check(false);
-            wxGetApp().stopRig();
-            wxGetApp().getConfig()->setRigEnabled(false);
-        }
+    if (rigEnableWanted && !wxGetApp().rigIsActive()) {
+        rigEnableWanted = false;
+        wxGetApp().stopRig();
+        wxGetApp().getConfig()->setRigEnabled(false);
     }
 }
 #endif
@@ -2779,7 +2160,6 @@ void AppFrame::handleCurrentModem() {
             auto outputDevices = wxGetApp().getDemodMgr().getOutputDevices();
             scopeCanvas->setDeviceName(outputDevices[outputDevice].name);
         }
-//            outputDeviceMenuItems[outputDevice]->Check(true);
         string dType = demod->getDemodulatorType();
         demodModeSelector->setSelection(dType);
 #ifdef ENABLE_DIGITAL_LAB
@@ -2985,23 +2365,16 @@ bool AppFrame::loadSession(const std::string& fileName) {
     int sample_rate = wxGetApp().getSampleRate();
 
     //scan the available sample rates and see if it matches a predefined one
-    int menuIndex = -1;
+    bool predefined = false;
     for (auto discreteRate : sampleRates) {
         if (discreteRate == sample_rate) {
-            menuIndex++;
-            //activate Bandwidth Menu entry matching this predefined sample_rate.
-            sampleRateMenuItems[wxID_BANDWIDTH_BASE + menuIndex]->Check(true);
+            predefined = true;
             break;
         }
     } //end for
     //this is a manual entry
-    if (menuIndex == -1) {
+    if (!predefined) {
         manualSampleRate = sample_rate;
-        sampleRateMenuItems[wxID_BANDWIDTH_MANUAL]->Enable(true);
-        // Apply the manual value, activate the menu entry
-
-        sampleRateMenuItems[wxID_BANDWIDTH_MANUAL]->SetItemLabel(wxString("Manual Entry :  ") + frequencyToStr(sample_rate));
-        sampleRateMenuItems[wxID_BANDWIDTH_MANUAL]->Check(true);
     }
 
     deviceChanged.store(true);

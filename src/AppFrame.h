@@ -105,6 +105,10 @@ public:
 #ifdef USE_HAMLIB
 	void setRigControlPort(const std::string& portName);
 	void dismissRigControlPortDialog();
+    int getMenuRigModel();
+    int getMenuRigSerialRate();
+    const std::vector<int> &getMenuRigSerialRates();
+    bool getMenuRigEnableWanted();
 #endif
 
 
@@ -162,39 +166,6 @@ private:
     void buildShellLayout();
     void restoreShellSplits();
 
-    /***
-     * Menus
-     */
-    wxMenuBar *menuBar = nullptr;
-
-	wxMenu *fileMenu = nullptr;
-
-	wxMenu *settingsMenu = nullptr;
-	wxMenuItem *showTipMenuItem;
-	wxMenuItem *iqSwapMenuItem = nullptr;
-	wxMenuItem *agcMenuItem = nullptr;
-
-	wxMenu *sampleRateMenu = nullptr;
-
-	wxMenu *displayMenu = nullptr;
-	wxMenuItem *hideBookmarksItem;
-
-    wxMenu *recordingMenu = nullptr;
-
-	//depending on context, maps the item id to wxMenuItem*,
-	//OR the submenu item id to its parent  wxMenuItem*.
-	std::map<int, wxMenuItem *> sampleRateMenuItems;
-	std::map<int, wxMenuItem *> antennaMenuItems;
-	std::map<int, wxMenuItem *> settingsMenuItems;
-	std::map<int, wxMenuItem *> frameMenuItems;
-	std::map<int, wxMenuItem *> dspMenuItems;
-	std::map<int, wxMenuItem *> pacingMenuItems;
-	std::map<int, wxMenuItem *> latencyMenuItems;
-	std::map<int, wxMenuItem *> fftMenuItems;
-	std::map<int, wxMenuItem *> audioSampleRateMenuItems;
-	std::map<int, wxMenuItem *> recordingMenuItems;
-
-
 	/***
 	 * Waterfall Data Thread
 	 */
@@ -223,7 +194,6 @@ private:
 	std::atomic_bool modemPropertiesUpdated;
 
 	std::vector<std::string> antennaNames;
-    std::string currentTXantennaName;
 
     AboutDialog *aboutDlg = nullptr;
     std::string lastToolTip;
@@ -242,7 +212,7 @@ private:
     void OnSize(wxSizeEvent& event);
     void trackWindowGeometry();
     void OnFrameTimer(wxTimerEvent& event);
-    void OnMenuOpen(wxMenuEvent& event);
+
     void processFrame();
     int getFrameIntervalMs();
     void OnAboutDialogClose(wxCommandEvent& event);
@@ -288,13 +258,8 @@ private:
     ModemPropsCanvas *makeModemProperties();
 
     void initConfigurationSettings();
-    void initMenuBar();
+    void initAccelerators();
     void initIcon();
-
-    wxMenu *makeFileMenu();
-    wxMenu *makeAudioSampleRateMenu();
-    wxMenu *makeDisplayMenu();
-    wxMenu *makeRecordingMenu();
 
 
 	/**
@@ -318,7 +283,6 @@ private:
 	bool actionOnMenuDsp(int id);
 	bool actionOnMenuPacing(int id);
 	bool actionOnMenuLatency(int id);
-	void refreshLatencyLabels();
 	bool actionOnMenuTips(int id);
 	bool actionOnMenuIQSwap(int id);
 	bool actionOnMenuFreqOffset(int id);
@@ -332,7 +296,6 @@ private:
 	 * UI Activity Handlers
 	 */
 	void handleUpdateDeviceParams();
-	void handleTXAntennaChange();
     void handleCurrentModem();
     void handleModeSelector();
     void handleGainMeter();
@@ -351,29 +314,18 @@ private:
      * Hamlib/Rig specific
      */
 #ifdef USE_HAMLIB
-	wxMenu *rigMenu;
-    wxMenuItem *rigEnableMenuItem;
-    wxMenuItem *rigPortMenuItem;
-    wxMenuItem *rigControlMenuItem;
-    wxMenuItem *rigFollowMenuItem;
-    wxMenuItem *rigCenterLockMenuItem;
-    wxMenuItem *rigFollowModemMenuItem;
-
-    std::map<int, wxMenuItem *> rigSerialMenuItems;
-    std::map<int, wxMenuItem *> rigModelMenuItems;
-    wxMenu *rigModelMenu;
     rig_model_t rigModel;
     int rigSerialRate;
     long long rigSDRIF;
-    std::vector<int> rigSerialRates;
+    std::vector<int> rigSerialRates{1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200, 128000,
+        256000};
     std::string rigPort;
-    int numRigs;
+    bool rigEnableWanted = false;
     PortSelectorDialog *rigPortDialog;
 
     void enableRig();
     void disableRig();
 
-    wxMenu *makeRigMenu();
     void handleRigMenu();
 #endif
 
