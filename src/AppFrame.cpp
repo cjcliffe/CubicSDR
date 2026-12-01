@@ -33,7 +33,7 @@
 #include "DataTree.h"
 #include "ColorTheme.h"
 #include "DemodulatorMgr.h"
-#include "ActionDialog.h"
+#include "ui/imgui/DialogState.h"
 #include "TuneRange.h"
 #include "SpectrumDsp.h"
 #include "WaterfallLps.h"
@@ -69,18 +69,14 @@ wxEND_EVENT_TABLE()
 
 
 
-class ActionDialogBookmarkReset : public ActionDialog {
-public:
-    ActionDialogBookmarkReset() : ActionDialog(wxGetApp().getAppFrame(), wxID_ANY, wxT("Reset Bookmarks?")) {
-        m_questionText->SetLabelText(wxT("Resetting bookmarks will erase all current bookmarks; are you sure?"));
-    }
-    
-    void doClickOK() override {
-        wxGetApp().getBookmarkMgr().resetBookmarks();
-        wxGetApp().getBookmarkMgr().updateBookmarks();
-        wxGetApp().getBookmarkMgr().updateActiveList();
-    }
-};
+static void showBookmarkReset() {
+    openConfirm("Reset Bookmarks?", "Resetting bookmarks will erase all current bookmarks; are you sure?",
+        []() {
+            wxGetApp().getBookmarkMgr().resetBookmarks();
+            wxGetApp().getBookmarkMgr().updateBookmarks();
+            wxGetApp().getBookmarkMgr().updateActiveList();
+        });
+}
 
 
 // Latency submenu levels, in frames; the index doubles as the wxID_LATENCY_BASE offset.
@@ -1929,7 +1925,7 @@ bool AppFrame::actionOnMenuLoadSave(int id) {
 	}
     else if (id == wxID_RESET_BOOKMARKS) {
 
-        ActionDialog::showDialog(new ActionDialogBookmarkReset());
+        showBookmarkReset();
 
 		return true;
 	}

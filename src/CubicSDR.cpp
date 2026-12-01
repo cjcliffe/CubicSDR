@@ -40,7 +40,7 @@ IMPLEMENT_APP(CubicSDR)
 #include <fstream>
 #include <clocale>
 
-#include "ActionDialog.h"
+#include "ui/imgui/DialogState.h"
 
 #include <memory>
 
@@ -80,72 +80,48 @@ IMPLEMENT_APP(CubicSDR)
 #endif
 
 
-class ActionDialogBookmarkCatastophe : public ActionDialog {
-public:
-    ActionDialogBookmarkCatastophe() : ActionDialog(wxGetApp().getAppFrame(), wxID_ANY, wxT("Bookmark Last-Loaded Backup Failure :( :( :(")) {
-        m_questionText->SetLabelText(wxT("All attempts to recover bookmarks have failed. \nWould you like to exit without touching any more save files?\nClick OK to exit without saving; or Cancel to continue anyways."));
-    }
-    
-    void doClickOK() override {
-        wxGetApp().getAppFrame()->disableSave(true);
-        wxGetApp().getAppFrame()->Close(false);
-    }
-};
+static void showBookmarkCatastophe() {
+    openConfirm("Bookmark Last-Loaded Backup Failure :( :( :(",
+        "All attempts to recover bookmarks have failed. \nWould you like to exit without touching any more save files?\nClick OK to exit without saving; or Cancel to continue anyways.",
+        []() {
+            wxGetApp().getAppFrame()->disableSave(true);
+            wxGetApp().getAppFrame()->Close(false);
+        });
+}
 
+static void showBookmarkBackupLoadFailed() {
+    openConfirm("Bookmark Backup Load Failure :( :(",
+        "Sorry; unable to load your bookmarks backup file. \nWould you like to attempt to load the last succssfully loaded bookmarks file?",
+        []() {
+            if (wxGetApp().getBookmarkMgr().hasLastLoad("bookmarks.xml")) {
+                if (wxGetApp().getBookmarkMgr().loadFromFile("bookmarks.xml.lastloaded", false)) {
+                    wxGetApp().getBookmarkMgr().updateBookmarks();
+                    wxGetApp().getBookmarkMgr().updateActiveList();
+                } else {
+                    showBookmarkCatastophe();
+                }
+            }
+        });
+}
 
-
-class ActionDialogBookmarkBackupLoadFailed : public ActionDialog {
-public:
-    ActionDialogBookmarkBackupLoadFailed() : ActionDialog(wxGetApp().getAppFrame(), wxID_ANY, wxT("Bookmark Backup Load Failure :( :(")) {
-        m_questionText->SetLabelText(wxT("Sorry; unable to load your bookmarks backup file. \nWould you like to attempt to load the last succssfully loaded bookmarks file?"));
-    }
-    
-    void doClickOK() override {
-        if (wxGetApp().getBookmarkMgr().hasLastLoad("bookmarks.xml")) {
-            if (wxGetApp().getBookmarkMgr().loadFromFile("bookmarks.xml.lastloaded",false)) {
+static void showBookmarkLoadFailed() {
+    openConfirm("Bookmark Load Failure :(",
+        "Sorry; unable to load your bookmarks file. \nWould you like to attempt to load the backup file?",
+        []() {
+            bool loadOk = false;
+            if (wxGetApp().getBookmarkMgr().hasBackup("bookmarks.xml")) {
+                loadOk = wxGetApp().getBookmarkMgr().loadFromFile("bookmarks.xml.backup", false);
+            }
+            if (loadOk) {
                 wxGetApp().getBookmarkMgr().updateBookmarks();
                 wxGetApp().getBookmarkMgr().updateActiveList();
+            } else if (wxGetApp().getBookmarkMgr().hasLastLoad("bookmarks.xml")) {
+                showBookmarkBackupLoadFailed();
             } else {
-                ActionDialog::showDialog(new ActionDialogBookmarkCatastophe());
+                showBookmarkCatastophe();
             }
-        }
-    }
-};
-
-
-class ActionDialogBookmarkLoadFailed : public ActionDialog {
-public:
-    ActionDialogBookmarkLoadFailed() : ActionDialog(wxGetApp().getAppFrame(), wxID_ANY, wxT("Bookmark Load Failure :(")) {
-        m_questionText->SetLabelText(wxT("Sorry; unable to load your bookmarks file. \nWould you like to attempt to load the backup file?"));
-    }
-    
-    void doClickOK() override {
-        bool loadOk = false;
-        if (wxGetApp().getBookmarkMgr().hasBackup("bookmarks.xml")) {
-            loadOk = wxGetApp().getBookmarkMgr().loadFromFile("bookmarks.xml.backup",false);
-        }
-        if (loadOk) {
-            wxGetApp().getBookmarkMgr().updateBookmarks();
-            wxGetApp().getBookmarkMgr().updateActiveList();
-        } else if (wxGetApp().getBookmarkMgr().hasLastLoad("bookmarks.xml")) {
-            ActionDialog::showDialog(new ActionDialogBookmarkBackupLoadFailed());
-        } else {
-            ActionDialog::showDialog(new ActionDialogBookmarkCatastophe());
-        }
-    }
-};
-
-
-
-class ActionDialogRigError : public ActionDialog {
-public:
-    explicit ActionDialogRigError(const std::string& message) : ActionDialog(wxGetApp().getAppFrame(), wxID_ANY, wxT("Rig Control Error")) {
-        m_questionText->SetLabelText(message);
-    }
-
-    void doClickOK() override {
-    }
-};
+        });
+}
 
 
 CubicSDR::CubicSDR() : coreState(DEFAULT_SAMPLE_RATE), agcMode(false)
@@ -365,11 +341,11 @@ bool CubicSDR::OnInit() {
 
     if (!wxGetApp().getBookmarkMgr().loadFromFile("bookmarks.xml")) {
         if (wxGetApp().getBookmarkMgr().hasBackup("bookmarks.xml")) {
-            ActionDialog::showDialog(new ActionDialogBookmarkLoadFailed());
+            showBookmarkLoadFailed();
         } else if (wxGetApp().getBookmarkMgr().hasLastLoad("bookmarks.xml")) {
-            ActionDialog::showDialog(new ActionDialogBookmarkBackupLoadFailed());
+            showBookmarkBackupLoadFailed();
         } else {
-            ActionDialog::showDialog(new ActionDialogBookmarkCatastophe());
+            showBookmarkCatastophe();
         }
     } else {
         getBookmarkMgr().updateActiveList();
@@ -1308,7 +1284,11 @@ void CubicSDR::stopRig() {
         rigThread->isTerminated(1000);
 
         if (rigThread->getErrorState()) {
-            ActionDialog::showDialog(new ActionDialogRigError(rigThread->getErrorMessage()));
+            if (shuttingDown.load()) {
+                std::cerr << "Rig Control Error: " << rigThread->getErrorMessage() << std::endl;
+            } else {
+                openConfirm("Rig Control Error", rigThread->getErrorMessage(), nullptr);
+            }
         }
     }
 

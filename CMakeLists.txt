@@ -438,8 +438,6 @@ SET (cubicsdr_sources
     src/forms/SDRDevices/SDRDeviceAdd.cpp
     src/forms/SDRDevices/SDRDeviceAddForm.cpp
     src/visual/BookmarkCanvas.cpp
-    src/forms/Dialog/ActionDialogBase.cpp
-    src/forms/Dialog/ActionDialog.cpp
     src/forms/Dialog/AboutDialogBase.cpp
     src/forms/Dialog/AboutDialog.cpp
     external/lodepng/lodepng.cpp
@@ -538,8 +536,6 @@ SET (cubicsdr_headers
     src/forms/SDRDevices/SDRDeviceAdd.h
     src/forms/SDRDevices/SDRDeviceAddForm.h
     src/visual/BookmarkCanvas.h
-    src/forms/Dialog/ActionDialogBase.h
-    src/forms/Dialog/ActionDialog.h
     src/forms/Dialog/AboutDialogBase.h
     src/forms/Dialog/AboutDialog.h
     external/lodepng/lodepng.h

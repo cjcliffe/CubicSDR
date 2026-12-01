@@ -232,18 +232,18 @@ File: `bookmarks.xml` in the config directory.
 
 On startup, `CubicSDR.cpp` implements a cascading recovery chain when bookmark loading fails. The initial check selects which dialog to show based on which backup files exist:
 
-1. **Initial load fails, backup exists** → `ActionDialogBookmarkLoadFailed` offers to load the `.backup` file
-2. **Initial load fails, no backup** → checks for last-loaded file: `ActionDialogBookmarkBackupLoadFailed` offers to load the `.lastloaded` file, or `ActionDialogBookmarkCatastophe` if neither exists
-3. **`ActionDialogBookmarkLoadFailed` OK click, backup load succeeds** → recovery complete
-4. **`ActionDialogBookmarkLoadFailed` OK click, backup load fails** → cascades to `ActionDialogBookmarkBackupLoadFailed` (if `.lastloaded` exists) or `ActionDialogBookmarkCatastophe`
-5. **`ActionDialogBookmarkBackupLoadFailed` OK click, last-loaded load succeeds** → recovery complete
-6. **`ActionDialogBookmarkBackupLoadFailed` OK click, last-loaded load fails** → `ActionDialogBookmarkCatastophe`
+1. **Initial load fails, backup exists** → `showBookmarkLoadFailed` offers to load the `.backup` file
+2. **Initial load fails, no backup** → checks for last-loaded file: `showBookmarkBackupLoadFailed` offers to load the `.lastloaded` file, or `showBookmarkCatastophe` if neither exists
+3. **`showBookmarkLoadFailed` OK click, backup load succeeds** → recovery complete
+4. **`showBookmarkLoadFailed` OK click, backup load fails** → cascades to `showBookmarkBackupLoadFailed` (if `.lastloaded` exists) or `showBookmarkCatastophe`
+5. **`showBookmarkBackupLoadFailed` OK click, last-loaded load succeeds** → recovery complete
+6. **`showBookmarkBackupLoadFailed` OK click, last-loaded load fails** → `showBookmarkCatastophe`
 
 Recovery dialogs call `loadFromFile` with `backup=false`, so no `.lastloaded` or `.failedload` files are created during recovery attempts.
 
-None of the three bookmark dialog subclasses override `doClickCancel()`. The base `ActionDialog` class defines `doClickCancel()` as a no-op, so clicking Cancel simply closes the dialog. Clicking Cancel in `ActionDialogBookmarkLoadFailed` or `ActionDialogBookmarkBackupLoadFailed` causes the app to continue without loading the offered backup; bookmarks may already be partially populated if the failed load aborted mid-parse. Clicking Cancel in `ActionDialogBookmarkCatastophe` causes the app to continue without exiting. `ActionDialogBookmarkCatastophe`'s OK action calls `disableSave(true)`, which prevents **all** saves on close — not just bookmarks, but also `AppConfig`.
+The recovery prompts are shell confirm overlays opened from `OnInit`; the request is stored as overlay state and paints on the first frame, so startup completes and the app opens behind the modal instead of blocking inside a nested loop. Cancel simply closes the overlay. Clicking Cancel in `showBookmarkLoadFailed` or `showBookmarkBackupLoadFailed` causes the app to continue without loading the offered backup; bookmarks may already be partially populated if the failed load aborted mid-parse. Clicking Cancel in `showBookmarkCatastophe` causes the app to continue without exiting. `showBookmarkCatastophe`'s OK action calls `disableSave(true)`, which prevents **all** saves on close — not just bookmarks, but also `AppConfig`.
 
-> **Note:** `ActionDialogBookmarkBackupLoadFailed` loads the `.lastloaded` file. `ActionDialogBookmarkCatastophe` offers to exit without saving to preserve files for manual recovery.
+> **Note:** `showBookmarkBackupLoadFailed` loads the `.lastloaded` file. `showBookmarkCatastophe` offers to exit without saving to preserve files for manual recovery.
 
 ## UI Integration
 
