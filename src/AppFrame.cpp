@@ -33,6 +33,7 @@
 #include "DataTree.h"
 #include "ColorTheme.h"
 #include "DemodulatorMgr.h"
+#include "ui/imgui/DeviceDialogState.h"
 #include "ui/imgui/DialogState.h"
 #include "TuneRange.h"
 #include "SpectrumDsp.h"
@@ -482,6 +483,7 @@ void AppFrame::initConfigurationSettings() {
     FontScale::setScale((FontScale::Scale)fontScale);
 
     // Init window position from configuration
+    SetMinClientSize(wxSize(512, 384));
     int winX = 0, winY = 0, winW = 0, winH = 0;
     if (wxGetApp().getConfig()->getWindowRect(winX, winY, winW, winH)) {
         SetPosition(wxPoint(winX, winY));
@@ -3308,7 +3310,7 @@ int AppFrame::OnGlobalKeyDown(wxKeyEvent &event) {
     if (shell != nullptr) {
         shell->feedDialogKey(event, true);
     }
-    if (anyDialogOpen()) {
+    if (anyOverlayOpen()) {
         if (!event.ControlDown() && !event.AltDown()) {
             int code = event.GetKeyCode();
             bool controlKey = (code >= WXK_F1 && code <= WXK_F24);
@@ -3496,7 +3498,7 @@ int AppFrame::OnGlobalKeyUp(wxKeyEvent &event) {
     if (shell != nullptr) {
         shell->feedDialogKey(event, false);
     }
-    if (anyDialogOpen()) {
+    if (anyOverlayOpen()) {
         return 1;
     }
     
@@ -3689,7 +3691,7 @@ int AppFrame::OnGlobalChar(wxKeyEvent &event) {
         return -1;
     }
 
-    if (anyDialogOpen()) {
+    if (anyOverlayOpen()) {
         if (dialogState().suppressCharOnce) {
             dialogState().suppressCharOnce = false;
         } else if (shell != nullptr && !event.ControlDown() && !event.AltDown()) {

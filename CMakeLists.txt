@@ -429,14 +429,11 @@ SET (cubicsdr_sources
     src/ui/imgui/imgui_bgfx.cpp
     src/ui/imgui/ShellCanvas.cpp
     src/ui/imgui/DialogState.cpp
+    src/ui/imgui/DeviceDialogState.cpp
     ${imgui_SOURCE_DIR}/imgui.cpp
     ${imgui_SOURCE_DIR}/imgui_draw.cpp
     ${imgui_SOURCE_DIR}/imgui_tables.cpp
     ${imgui_SOURCE_DIR}/imgui_widgets.cpp
-    src/forms/SDRDevices/SDRDevices.cpp
-    src/forms/SDRDevices/SDRDevicesForm.cpp
-    src/forms/SDRDevices/SDRDeviceAdd.cpp
-    src/forms/SDRDevices/SDRDeviceAddForm.cpp
     src/visual/BookmarkCanvas.cpp
     src/forms/Dialog/AboutDialogBase.cpp
     src/forms/Dialog/AboutDialog.cpp
@@ -475,6 +472,7 @@ SET (cubicsdr_headers
     src/AppFrame.h
     src/AppConfig.h
     src/ui/imgui/DialogState.h
+    src/ui/imgui/DeviceDialogState.h
     src/IOThread.h
     src/visual/ModemPropsCanvas.h
     src/BookmarkMgr.h
@@ -531,10 +529,6 @@ SET (cubicsdr_headers
     src/process/FFTVisualDataThread.h
     src/process/FFTDataDistributor.h
     src/process/SpectrumVisualDataThread.h
-    src/forms/SDRDevices/SDRDevices.h
-    src/forms/SDRDevices/SDRDevicesForm.h
-    src/forms/SDRDevices/SDRDeviceAdd.h
-    src/forms/SDRDevices/SDRDeviceAddForm.h
     src/visual/BookmarkCanvas.h
     src/forms/Dialog/AboutDialogBase.h
     src/forms/Dialog/AboutDialog.h
@@ -639,7 +633,6 @@ SOURCE_GROUP("_ext-TinyXML" REGULAR_EXPRESSION "external/tinyxml/.*${REG_EXT}")
 SOURCE_GROUP("_ext-CubicVR2" REGULAR_EXPRESSION "external/cubicvr2/.*${REG_EXT}")
 
 list(APPEND CUBICSDR_INCLUDE_DIRS
-    ${PROJECT_SOURCE_DIR}/src/forms/SDRDevices
     ${PROJECT_SOURCE_DIR}/src/forms/DigitalConsole
     ${PROJECT_SOURCE_DIR}/src/forms/Dialog
     ${PROJECT_SOURCE_DIR}/src/sdr

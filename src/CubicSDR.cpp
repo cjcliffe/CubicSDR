@@ -514,24 +514,16 @@ bool CubicSDR::OnCmdLineParsed(wxCmdLineParser& parser) {
 
 void CubicSDR::closeDeviceSelector() {
     if (deviceSelectorOpen) {
-        deviceSelectorDialog->Close();
+        closeDeviceDialog();
     }
 }
 
 void CubicSDR::deviceSelector(bool dismissOnStart) {
     if (deviceSelectorOpen) {
-        deviceSelectorDialog->Raise();
-        deviceSelectorDialog->SetFocus();
         return;
     }
     deviceSelectorOpen.store(true);
-    int winX = 0, winY = 0, winW = 0, winH = 0;
-    wxPoint pos(wxDefaultPosition);
-    if (getConfig()->getWindowRect(winX, winY, winW, winH)) {
-        pos = wxPoint(winX, winY);
-    }
-    deviceSelectorDialog = new SDRDevicesDialog(appframe, pos, dismissOnStart);
-    deviceSelectorDialog->Show();
+    openDeviceDialog(dismissOnStart);
 }
 
 void CubicSDR::addRemote(const std::string& remoteAddr) {

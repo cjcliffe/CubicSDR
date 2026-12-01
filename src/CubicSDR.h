@@ -26,7 +26,7 @@
 #include "ScopeVisualProcessor.h"
 #include "SpectrumVisualProcessor.h"
 #include "SpectrumVisualDataThread.h"
-#include "SDRDevices.h"
+#include "ui/imgui/DeviceDialogState.h"
 #include "Modem.h"
 
 #include "ModemFM.h"
@@ -229,8 +229,6 @@ private:
     DemodulatorThreadInputQueuePtr pipeActiveDemodIQVisualData;
 
     ScopeVisualProcessor scopeProcessor;
-    
-    SDRDevicesDialog *deviceSelectorDialog = nullptr;
 
     SoapySDR::Kwargs streamArgs;
     SoapySDR::Kwargs settingArgs;

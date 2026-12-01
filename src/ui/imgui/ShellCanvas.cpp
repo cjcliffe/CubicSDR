@@ -3,6 +3,7 @@
 
 #include "ui/imgui/ShellCanvas.h"
 #include "ui/imgui/BgfxBackend.h"
+#include "ui/imgui/DeviceDialogState.h"
 #include "ui/imgui/DialogState.h"
 #include "ui/imgui/imgui_bgfx.h"
 #include "ui/imgui/imgui_draw_util.h"
@@ -290,6 +291,7 @@ void ShellCanvas::tick() {
         }
     }
     drainActions();
+    serviceDeviceDialog();
     Refresh();
 }
 
@@ -359,7 +361,10 @@ void ShellCanvas::OnPaint(wxPaintEvent &WXUNUSED(event)) {
         kv.second->renderView();
     }
     ImDrawList *fg = ImGui::GetForegroundDrawList();
-    bool dialogOpen = anyDialogOpen();
+    bool dialogOpen = anyOverlayOpen();
+    if (dialogOpen) {
+        applyCursor(-1);
+    }
     std::vector<int> allSplits = dialogOpen ? std::vector<int>() : tree.splitIds();
     for (size_t i = 0; i < allSplits.size(); i++) {
         int id = allSplits[i];
@@ -392,6 +397,10 @@ void ShellCanvas::OnPaint(wxPaintEvent &WXUNUSED(event)) {
             float dpos = roundf(sr.y + firstPx) + thick * 0.5f;
             fg->AddLine(ImVec2(sr.x, dpos), ImVec2(sr.x + sr.w, dpos), col, thick);
         }
+    }
+    if (deviceDialogState().open) {
+        drawDeviceOverlay(deviceDialogState(), (float)size.x, (float)size.y,
+            [this](std::function<void()> action) { deferred.push_back(action); });
     }
     if (dialogState().open) {
         DialogAction action = drawDialogOverlay(dialogState(), (float)size.x, (float)size.y);
@@ -452,7 +461,7 @@ void ShellCanvas::OnMotion(wxMouseEvent &event) {
     lastMouseX = (float)event.GetX();
     lastMouseY = (float)event.GetY();
     mouseIn = true;
-    if (anyDialogOpen()) {
+    if (anyOverlayOpen()) {
         Refresh();
         return;
     }
@@ -485,7 +494,7 @@ void ShellCanvas::OnButton(wxMouseEvent &event) {
     lastMouseX = (float)event.GetX();
     lastMouseY = (float)event.GetY();
     wxEventType type = event.GetEventType();
-    if (anyDialogOpen()) {
+    if (anyOverlayOpen()) {
         if (type == wxEVT_LEFT_DOWN || type == wxEVT_LEFT_DCLICK) {
             leftDown = true;
         } else if (type == wxEVT_LEFT_UP) {
@@ -589,7 +598,7 @@ void ShellCanvas::OnButton(wxMouseEvent &event) {
 void ShellCanvas::OnWheel(wxMouseEvent &event) {
     shiftDown = event.ShiftDown();
     altDown = event.AltDown();
-    if (anyDialogOpen()) {
+    if (anyOverlayOpen()) {
         int delta = event.GetWheelDelta();
         if (delta == 0) {
             delta = 120;

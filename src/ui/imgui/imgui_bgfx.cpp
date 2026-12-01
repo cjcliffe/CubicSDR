@@ -152,8 +152,11 @@ bool imguiInitBackend() {
     io.BackendRendererName = "cubic_bgfx";
     io.IniFilename = nullptr;
     io.Fonts->AddFontDefault();
+    static const ImWchar kMonoRanges[] = {
+        0x0020, 0x00FF, 0x2500, 0x257F, 0x25A0, 0x25FF, 0xFE30, 0xFE4F, 0xFF00, 0xFFEF, 0};
     ImFontConfig monoConfig;
     monoConfig.FontDataOwnedByAtlas = false;
+    monoConfig.GlyphRanges = kMonoRanges;
     g_monoFont = io.Fonts->AddFontFromMemoryTTF(
         (void *)s_veraMonoRegularTtf, (int)sizeof(s_veraMonoRegularTtf), 32.0f, &monoConfig);
     return true;
