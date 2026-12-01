@@ -91,6 +91,10 @@ public:
     void setStatusText(wxWindow* window, const std::string& statusText);
     void setStatusText(const std::string& statusText, int value);
     bool dispatchMenuAction(int id);
+    wxString getSettingsLabel(const std::string& settingsName,
+                              const std::string& settingsValue,
+                              const std::string& settingsSuffix = "");
+    bool isBookmarksPanelVisible();
 
 
 #ifdef USE_HAMLIB
@@ -286,11 +290,6 @@ private:
     wxMenu *makeAudioSampleRateMenu();
     wxMenu *makeDisplayMenu();
     wxMenu *makeRecordingMenu();
-    void updateRecordingMenu();
-
-	wxString getSettingsLabel(const std::string& settingsName,
-							  const std::string& settingsValue,
-							  const std::string& settingsSuffix = "");
 
 
 	/**

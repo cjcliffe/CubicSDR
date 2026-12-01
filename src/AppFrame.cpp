@@ -230,7 +230,6 @@ void AppFrame::initMenuBar() {// File Menu
     //Add a Recording menu
     recordingMenu = makeRecordingMenu();
     menuBar->Append(recordingMenu, wxT("Recordin&g"));
-    updateRecordingMenu();
 
 #ifdef USE_HAMLIB
     rigPortDialog = nullptr;
@@ -995,53 +994,6 @@ wxMenu *AppFrame::makeRecordingMenu() {
 	return menu;
 }
 
-void AppFrame::updateRecordingMenu() {
-
-	// Recording path:
-	std::string recPath = wxGetApp().getConfig()->getRecordingPath();
-	if (recPath.length() > 32) {
-		recPath = "..." + recPath.substr(recPath.length() - 32, 32);
-	}
-
-	recordingMenuItems[wxID_RECORDING_PATH]->SetItemLabel(getSettingsLabel("Set Recording Path", recPath.empty() ? "<Not Set>" : recPath));
-
-	//Squelch options:
-	int squelchEnumValue = wxGetApp().getConfig()->getRecordingSquelchOption();
-
-	if (squelchEnumValue == AudioSinkFileThread::SQUELCH_RECORD_SILENCE) {
-
-		recordingMenuItems[wxID_RECORDING_SQUELCH_SILENCE]->Check(true);
-		recordingMenuItems[wxID_RECORDING_SQUELCH_BASE]->SetItemLabel(getSettingsLabel("Squelch", "Record Silence"));
-
-	} else if (squelchEnumValue == AudioSinkFileThread::SQUELCH_SKIP_SILENCE) {
-
-		recordingMenuItems[wxID_RECORDING_SQUELCH_SKIP]->Check(true);
-		recordingMenuItems[wxID_RECORDING_SQUELCH_BASE]->SetItemLabel(getSettingsLabel("Squelch", "Skip Silence"));
-
-	} else if (squelchEnumValue == AudioSinkFileThread::SQUELCH_RECORD_ALWAYS) {
-
-		recordingMenuItems[wxID_RECORDING_SQUELCH_ALWAYS]->Check(true);
-		recordingMenuItems[wxID_RECORDING_SQUELCH_BASE]->SetItemLabel(getSettingsLabel("Squelch", "Record Always"));
-	}
-	else {
-		recordingMenuItems[wxID_RECORDING_SQUELCH_SILENCE]->Check(true);
-		recordingMenuItems[wxID_RECORDING_SQUELCH_BASE]->SetItemLabel(getSettingsLabel("Squelch", "Record Silence"));
-
-	}
-
-	//File time limit:
-	int fileTimeLimitSeconds = wxGetApp().getConfig()->getRecordingFileTimeLimit();
-
-	if (fileTimeLimitSeconds <= 0) {
-		
-		recordingMenuItems[wxID_RECORDING_FILE_TIME_LIMIT]->SetItemLabel(getSettingsLabel("File time limit","<Not Set>"));
-	}
-	else {
-		recordingMenuItems[wxID_RECORDING_FILE_TIME_LIMIT]->SetItemLabel(getSettingsLabel("File time limit",
-			std::to_string(fileTimeLimitSeconds), "s"));
-	}
-}
-
 void AppFrame::initDeviceParams(SDRDeviceInfo *devInfo_in) {
     devInfo = devInfo_in;
     deviceChanged.store(true);
@@ -1475,14 +1427,12 @@ bool AppFrame::dispatchMenuAction(int id) {
 }
 
 
+bool AppFrame::isBookmarksPanelVisible() {
+    return shell->layout().panelVisible(SP_BOOKMARKS);
+}
+
 void AppFrame::toggleBookmarks() {
-    // Act on the layout, not the menu check: activating a check item
-    // flips its native state before the event arrives on macOS (clicks
-    // and shortcut alike), which would undo a manual flip here. The
-    // item stays a pure indicator synced from the panel below.
-    bool willHide = shell->layout().panelVisible(SP_BOOKMARKS);
-    hideBookmarksItem->Check(willHide);
-    shell->layout().setPanelVisible(SP_BOOKMARKS, !willHide);
+    shell->layout().setPanelVisible(SP_BOOKMARKS, !isBookmarksPanelVisible());
     shell->Refresh();
 }
 
@@ -1946,7 +1896,6 @@ bool AppFrame::actionOnMenuRecording(int id) {
 		wxGetApp().getConfig()->setRecordingPath(recPathDialog.GetPath().ToStdString());
 
 		updateRecordButtonState(demodRecordButton);
-		updateRecordingMenu();
 		return true;
 
 	}
@@ -1954,45 +1903,30 @@ bool AppFrame::actionOnMenuRecording(int id) {
 
 		wxGetApp().getConfig()->setRecordingSquelchOption(AudioSinkFileThread::SQUELCH_RECORD_SILENCE);
 
-		updateRecordingMenu();
 		return true;
 	}
 	else if (id == wxID_RECORDING_SQUELCH_SKIP) {
 
 		wxGetApp().getConfig()->setRecordingSquelchOption(AudioSinkFileThread::SQUELCH_SKIP_SILENCE);
 
-		updateRecordingMenu();
 		return true;
 	}
 	else if (id == wxID_RECORDING_SQUELCH_ALWAYS) {
 		
 		wxGetApp().getConfig()->setRecordingSquelchOption(AudioSinkFileThread::SQUELCH_RECORD_ALWAYS);
 
-		updateRecordingMenu();
 		return true;
 	}
 	else if (id == wxID_RECORDING_FILE_TIME_LIMIT) {
 
 		int currentFileLimitSeconds = wxGetApp().getConfig()->getRecordingFileTimeLimit();
 
-		long newFileLimit = wxGetNumberFromUser(wxString("\nFile time limit:\n") + 
-			"\nCreates a new file automatically, each time the recording lasts longer than the limit, named according to the current time.\n\n  " + 
-			+ "min: 0 s (no limit)"
-			+ ", max: 36000 s (10 hours)\n",
-			"Time in seconds",
-			"File Time Limit",
-			//If a manual sample rate has already been input, recall this one.
-			currentFileLimitSeconds > 0 ? currentFileLimitSeconds : 0,
-			0,
-			36000,
-			this);
-
-		if (newFileLimit != -1) {
-
-			wxGetApp().getConfig()->setRecordingFileTimeLimit((int)newFileLimit);
-
-			updateRecordingMenu();
-		}
+		openPrompt("File Time Limit",
+			"\nFile time limit:\n\nCreates a new file automatically, each time the recording lasts longer than the limit, named according to the current time.\n\n  min: 0 s (no limit), max: 36000 s (10 hours)\n",
+			std::to_string(currentFileLimitSeconds > 0 ? currentFileLimitSeconds : 0), true, 0,
+			36000, [](const std::string &value) {
+				wxGetApp().getConfig()->setRecordingFileTimeLimit(std::stoi(value));
+			});
 
 		return true;
 	}
@@ -2425,7 +2359,7 @@ void AppFrame::OnClose(wxCloseEvent& event) {
     wxGetApp().getConfig()->setWaterfallLinesPerSec(waterfallDataThread->getLinesPerSecond());
     wxGetApp().getConfig()->setManualDevices(SDREnumerator::getManuals());
     wxGetApp().getConfig()->setModemPropsCollapsed(modemProps->isCollapsed());
-    wxGetApp().getConfig()->setBookmarksVisible(!hideBookmarksItem->IsChecked());
+    wxGetApp().getConfig()->setBookmarksVisible(isBookmarksPanelVisible());
 #ifdef USE_HAMLIB
     wxGetApp().getConfig()->setRigEnabled(rigEnableMenuItem->IsChecked());
     wxGetApp().getConfig()->setRigModel(rigModel);
