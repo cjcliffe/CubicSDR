@@ -9,15 +9,40 @@
 #include <sstream>
 
 #include "AppFrame.h"
+#include "AudioMixer.h"
 #include "AudioSinkFileThread.h"
 #include "ColorTheme.h"
 #include "CubicSDR.h"
 #include "CubicSDRDefs.h"
 #include "FontScale.h"
+#include "Frequency.h"
 
 MenuState &menuState() {
     static MenuState state;
     return state;
+}
+
+const unsigned int kLatencyFrameLevels[] = {512, 1024, 2048, 4096};
+const int kLatencyFrameCount = 4;
+
+int latencyIndexForFrames(int frames) {
+    for (int i = 0; i < kLatencyFrameCount; i++) {
+        if ((int)kLatencyFrameLevels[i] == frames) {
+            return i;
+        }
+    }
+    return 1;
+}
+
+int latencyLabelRate() {
+    auto active = wxGetApp().getDemodMgr().getCurrentModem();
+    if (active) {
+        auto found = AudioThread::deviceSampleRate.find(active->getOutputDevice());
+        if (found != AudioThread::deviceSampleRate.end() && found->second > 0) {
+            return found->second;
+        }
+    }
+    return 48000;
 }
 
 namespace {
@@ -41,9 +66,24 @@ void menuItemCheck(const char *label, const char *shortcut, int id, bool checked
 }
 
 void menuHelp(const char *help) {
-    if (help != nullptr && ImGui::IsItemHovered()) {
+    if (help != nullptr && *help != '\0' && ImGui::IsItemHovered()) {
         menuState().statusText = help;
     }
+}
+
+void takeSettingsSnapshot(AppFrame *frame, SDRDeviceInfo *dev) {
+    MenuState &ms = menuState();
+    ms.settingsSnap = DeviceMenuSnapshot();
+    SoapySDR::Device *soapyDev = dev->getSoapyDevice();
+    for (const SoapySDR::ArgInfo &arg : frame->getMenuSettingArgs()) {
+        ms.settingsSnap.settingValues[arg.key] = soapyDev->readSetting(arg.key);
+    }
+    if (dev->getAntennaNames(SOAPY_SDR_TX, 0).size() > 1) {
+        ms.settingsSnap.txVisible = true;
+        ms.settingsSnap.txCurrent = dev->getAntennaName(SOAPY_SDR_TX, 0);
+    }
+    ms.settingsSnap.hasCorr = dev->hasCORR(SOAPY_SDR_RX, 0);
+    ms.settingsSnap.hasGains = !soapyDev->listGains(SOAPY_SDR_RX, 0).empty();
 }
 
 void initAudioDefaults() {
@@ -217,6 +257,226 @@ void drawMenuStrip(float x, float y, float w, float h,
                     }
                     ImGui::EndMenu();
                 }
+            }
+            ImGui::EndMenu();
+        }
+        if (ImGui::BeginMenu("Settings")) {
+            anyOpen = true;
+            AppFrame *frame = wxGetApp().getAppFrame();
+            SDRDeviceInfo *menuDev = frame->getMenuDeviceInfo();
+            if (!menuState().settingsWasOpen) {
+                if (menuDev != nullptr) {
+                    takeSettingsSnapshot(frame, menuDev);
+                }
+                menuState().settingsWasOpen = true;
+            }
+            DeviceMenuSnapshot &snap = menuState().settingsSnap;
+            menuItemCheck("Show Hover Tips", nullptr, wxID_SET_TIPS,
+                wxGetApp().getConfig()->getShowTips(), defer);
+            AppConfig::FrameRateEnum frameRate = wxGetApp().getConfig()->getFrameRate();
+            std::string frameWord = frameRate == AppConfig::FRAME_HIGH
+                ? "High (60 fps)"
+                : (frameRate == AppConfig::FRAME_LOW ? "Low (15 fps)" : "Normal (30 fps)");
+            std::string frameLabel =
+                frame->getSettingsLabel("Frame Rate", frameWord).ToStdString();
+            if (ImGui::BeginMenu(frameLabel.c_str())) {
+                menuItemCheck("High (60 fps)", nullptr, wxID_FRAME_BASE + (int)AppConfig::FRAME_HIGH,
+                    frameRate == AppConfig::FRAME_HIGH, defer);
+                menuItemCheck("Normal (30 fps)", nullptr,
+                    wxID_FRAME_BASE + (int)AppConfig::FRAME_NORMAL,
+                    frameRate == AppConfig::FRAME_NORMAL, defer);
+                menuItemCheck("Low (15 fps)", nullptr, wxID_FRAME_BASE + (int)AppConfig::FRAME_LOW,
+                    frameRate == AppConfig::FRAME_LOW, defer);
+                ImGui::EndMenu();
+            }
+            int fftSize = wxGetApp().getConfig()->getSpectrumFFTSize();
+            int fftChecked = fftSize == 8192 ? 3 : (fftSize == 4096 ? 2 : (fftSize == 1024 ? 0 : 1));
+            const char *fftWords[] = {"1024", "2048", "4096", "8192"};
+            std::string fftLabel =
+                frame->getSettingsLabel("Spectrum FFT Size", fftWords[fftChecked]).ToStdString();
+            if (ImGui::BeginMenu(fftLabel.c_str())) {
+                for (int i = 0; i < 4; i++) {
+                    menuItemCheck(fftWords[i], nullptr, wxID_FFT_BASE + i, i == fftChecked, defer);
+                }
+                ImGui::EndMenu();
+            }
+            AppConfig::DspModeEnum dspMode = wxGetApp().getConfig()->getDspMode();
+            std::string dspWord = dspMode == AppConfig::DSP_ENHANCED ? "Enhanced" : "Normal";
+            std::string dspLabel = frame->getSettingsLabel("DSP", dspWord).ToStdString();
+            if (ImGui::BeginMenu(dspLabel.c_str())) {
+                menuItemCheck("Enhanced", nullptr, wxID_DSP_BASE + (int)AppConfig::DSP_ENHANCED,
+                    dspMode == AppConfig::DSP_ENHANCED, defer);
+                menuItemCheck("Normal", nullptr, wxID_DSP_BASE + (int)AppConfig::DSP_NORMAL,
+                    dspMode == AppConfig::DSP_NORMAL, defer);
+                ImGui::EndMenu();
+            }
+            bool pacing = wxGetApp().getConfig()->getStreamPacing();
+            std::string pacingLabel =
+                frame->getSettingsLabel("Pacing", pacing ? "On" : "Off").ToStdString();
+            if (ImGui::BeginMenu(pacingLabel.c_str())) {
+                menuItemCheck("On", nullptr, wxID_PACING_BASE + 1, pacing, defer);
+                menuItemCheck("Off", nullptr, wxID_PACING_BASE + 0, !pacing, defer);
+                ImGui::EndMenu();
+            }
+            int latencyRate = latencyLabelRate();
+            int latencyIdx = latencyIndexForFrames(wxGetApp().getConfig()->getAudioBufferFrames());
+            std::string latencyLabel = frame
+                                           ->getSettingsLabel("Latency",
+                                               AudioMixer::formatLatencyLabel(
+                                                   kLatencyFrameLevels[latencyIdx], latencyRate))
+                                           .ToStdString();
+            if (ImGui::BeginMenu(latencyLabel.c_str())) {
+                for (int i = 0; i < kLatencyFrameCount; i++) {
+                    std::string opt =
+                        AudioMixer::formatLatencyLabel(kLatencyFrameLevels[i], latencyRate);
+                    menuItemCheck(
+                        opt.c_str(), nullptr, wxID_LATENCY_BASE + i, i == latencyIdx, defer);
+                }
+                ImGui::EndMenu();
+            }
+            if (menuDev != nullptr) {
+                ImGui::Separator();
+                std::string dbLabel = frame
+                                          ->getSettingsLabel("Power Level Offset",
+                                              std::to_string(wxGetApp().getConfig()->getDBOffset()),
+                                              "dB")
+                                          .ToStdString();
+                menuItem(dbLabel.c_str(), nullptr, wxID_SET_DB_OFFSET, defer);
+                std::string freqLabel = frame
+                                            ->getSettingsLabel("Frequency Offset",
+                                                std::to_string(wxGetApp().getOffset() / 1000), "kHz")
+                                            .ToStdString();
+                menuItem(freqLabel.c_str(), nullptr, wxID_SET_FREQ_OFFSET, defer);
+                if (snap.hasCorr) {
+                    std::string ppmLabel = frame
+                                               ->getSettingsLabel(
+                                                   "Device PPM", std::to_string(wxGetApp().getPPM()),
+                                                   "ppm")
+                                               .ToStdString();
+                    menuItem(ppmLabel.c_str(), nullptr, wxID_SET_PPM, defer);
+                }
+                if (menuDev->getDriver() != "rtlsdr") {
+                    menuItemCheck("I/Q Swap", nullptr, wxID_SET_IQSWAP,
+                        wxGetApp().getSDRThread()->getIQSwap(), defer);
+                }
+                if (snap.hasGains) {
+                    bool agcChecked =
+                        wxGetApp().getDevice() == nullptr ? true : wxGetApp().getAGCMode();
+                    menuItemCheck("Automatic Gain", nullptr, wxID_AGC_CONTROL, agcChecked, defer);
+                }
+                const std::vector<std::string> &antennaNames = frame->getMenuAntennaNames();
+                if (antennaNames.size() > 1) {
+                    ImGui::Separator();
+                    std::string currentAntenna = wxGetApp().getAntennaName();
+                    bool matched = false;
+                    for (const std::string &name : antennaNames) {
+                        if (name == currentAntenna) {
+                            matched = true;
+                            break;
+                        }
+                    }
+                    std::string antennaLabel = matched
+                        ? frame->getSettingsLabel("Antenna", currentAntenna).ToStdString()
+                        : "Antenna";
+                    if (ImGui::BeginMenu(antennaLabel.c_str())) {
+                        for (size_t i = 0; i < antennaNames.size(); i++) {
+                            menuItemCheck(antennaNames[i].c_str(), nullptr,
+                                wxID_ANTENNAS_BASE + (int)i, antennaNames[i] == currentAntenna,
+                                defer);
+                        }
+                        ImGui::EndMenu();
+                    }
+                }
+                if (snap.txVisible) {
+                    ImGui::Separator();
+                    std::string txLabel =
+                        frame->getSettingsLabel("TX Antenna", snap.txCurrent).ToStdString();
+                    ImGui::MenuItem(txLabel.c_str(), nullptr, false, false);
+                }
+                const SoapySDR::ArgInfoList &settingArgs = frame->getMenuSettingArgs();
+                if (!settingArgs.empty()) {
+                    ImGui::Separator();
+                }
+                int menuIdx = 0;
+                for (const SoapySDR::ArgInfo &arg : settingArgs) {
+                    std::string currentVal;
+                    auto found = snap.settingValues.find(arg.key);
+                    if (found != snap.settingValues.end()) {
+                        currentVal = found->second;
+                    }
+                    if (arg.type == SoapySDR::ArgInfo::BOOL) {
+                        menuItemCheck(arg.name.c_str(), nullptr, wxID_SETTINGS_BASE + menuIdx,
+                            currentVal == "true", defer);
+                        menuHelp(arg.description.c_str());
+                        menuIdx++;
+                    } else if (arg.type == SoapySDR::ArgInfo::INT
+                        || arg.type == SoapySDR::ArgInfo::FLOAT) {
+                        std::string itemLabel =
+                            frame->getSettingsLabel(arg.name, currentVal, arg.units).ToStdString();
+                        menuItem(itemLabel.c_str(), nullptr, wxID_SETTINGS_BASE + menuIdx, defer);
+                        menuHelp(arg.description.c_str());
+                        menuIdx++;
+                    } else if (arg.type == SoapySDR::ArgInfo::STRING) {
+                        if (!arg.options.empty()) {
+                            std::string subLabel = frame
+                                                       ->getSettingsLabel(
+                                                           arg.name, currentVal, arg.units)
+                                                       .ToStdString();
+                            if (ImGui::BeginMenu(subLabel.c_str())) {
+                                for (size_t j = 0; j < arg.options.size(); j++) {
+                                    std::string displayName = arg.options[j];
+                                    if (!arg.optionNames.empty()) {
+                                        displayName = arg.optionNames[j];
+                                    }
+                                    menuItemCheck(displayName.c_str(), nullptr,
+                                        wxID_SETTINGS_BASE + menuIdx + (int)j,
+                                        currentVal == arg.options[j], defer);
+                                }
+                                ImGui::EndMenu();
+                            }
+                            menuHelp(arg.description.c_str());
+                            menuIdx += (int)arg.options.size();
+                        } else {
+                            std::string itemLabel = frame
+                                                        ->getSettingsLabel(
+                                                            arg.name, currentVal, arg.units)
+                                                        .ToStdString();
+                            menuItem(
+                                itemLabel.c_str(), nullptr, wxID_SETTINGS_BASE + menuIdx, defer);
+                            menuHelp(arg.description.c_str());
+                            menuIdx++;
+                        }
+                    }
+                }
+            }
+            ImGui::EndMenu();
+        } else {
+            menuState().settingsWasOpen = false;
+        }
+        if (ImGui::BeginMenu("Sample Rate")) {
+            anyOpen = true;
+            AppFrame *frame = wxGetApp().getAppFrame();
+            const std::vector<long> &rates = frame->getMenuSampleRates();
+            if (rates.empty()) {
+                ImGui::MenuItem("(No Device)", nullptr, false, false);
+            } else {
+                long current = wxGetApp().getSampleRate();
+                bool anyMatch = false;
+                for (size_t i = 0; i < rates.size(); i++) {
+                    bool match = (current == rates[i]);
+                    anyMatch = anyMatch || match;
+                    menuItemCheck(frequencyToStr(rates[i]).c_str(), nullptr,
+                        wxID_BANDWIDTH_BASE + (int)i, match, defer);
+                }
+                long manual = frame->getMenuManualSampleRate();
+                std::string manualLabel =
+                    manual <= 0 ? "Manual :  N/A" : "Manual :  " + frequencyToStr(manual);
+                ImGui::BeginDisabled(manual <= 0);
+                menuItemCheck(
+                    manualLabel.c_str(), nullptr, wxID_BANDWIDTH_MANUAL, !anyMatch, defer);
+                ImGui::EndDisabled();
+                ImGui::Separator();
+                menuItem("Manual Entry...", nullptr, wxID_BANDWIDTH_MANUAL_DIALOG, defer);
             }
             ImGui::EndMenu();
         }

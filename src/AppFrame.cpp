@@ -1008,7 +1008,9 @@ void AppFrame::handleUpdateDeviceParams() {
     if (!deviceChanged.load() || devInfo == nullptr) {
         return;
     }
-    
+
+    menuState().settingsWasOpen = false;
+
     int i = 0;
     SoapySDR::Device *soapyDev = devInfo->getSoapyDevice();
     
@@ -1431,6 +1433,26 @@ bool AppFrame::isBookmarksPanelVisible() {
     return shell->layout().panelVisible(SP_BOOKMARKS);
 }
 
+SDRDeviceInfo *AppFrame::getMenuDeviceInfo() {
+    return devInfo;
+}
+
+const SoapySDR::ArgInfoList &AppFrame::getMenuSettingArgs() {
+    return settingArgs;
+}
+
+const std::vector<long> &AppFrame::getMenuSampleRates() {
+    return sampleRates;
+}
+
+long AppFrame::getMenuManualSampleRate() {
+    return manualSampleRate;
+}
+
+const std::vector<std::string> &AppFrame::getMenuAntennaNames() {
+    return antennaNames;
+}
+
 void AppFrame::toggleBookmarks() {
     shell->layout().setPanelVisible(SP_BOOKMARKS, !isBookmarksPanelVisible());
     shell->Refresh();
@@ -1565,8 +1587,7 @@ bool AppFrame::actionOnMenuSettings(int id) {
     if (id >= wxID_ANTENNAS_BASE && id < antennaIdMax) {
 
         wxGetApp().setAntennaName(antennaNames[id - wxID_ANTENNAS_BASE]);
-      
-        antennaMenuItems[wxID_ANTENNA_CURRENT]->SetItemLabel(getSettingsLabel("Antenna", wxGetApp().getAntennaName()));
+
         return true;
     } 
     else if (id >= wxID_SETTINGS_BASE && id < settingsIdMax) {
@@ -1578,9 +1599,6 @@ bool AppFrame::actionOnMenuSettings(int id) {
             if (arg.type == SoapySDR::ArgInfo::STRING && !arg.options.empty() && setIdx >= menuIdx && setIdx < menuIdx + (int)arg.options.size()) {
                 int optIdx = setIdx - menuIdx;
                 wxGetApp().getSDRThread()->writeSetting(arg.key, arg.options[optIdx]);
-                
-                //update parent menu item label to display the current value
-                settingsMenuItems[menuIdx + wxID_SETTINGS_BASE]->SetItemLabel(getSettingsLabel(arg.name, arg.options[optIdx], arg.units));             
                 break;
             }
             else if (arg.type == SoapySDR::ArgInfo::STRING && !arg.options.empty()) {
@@ -1592,13 +1610,14 @@ bool AppFrame::actionOnMenuSettings(int id) {
                     break;
                 }
                 else if (arg.type == SoapySDR::ArgInfo::STRING) {
-                    wxString stringVal = wxGetTextFromUser(arg.description, arg.name, wxGetApp().getSDRThread()->readSetting(arg.key));
-
-                    settingsMenuItems[menuIdx + wxID_SETTINGS_BASE]->SetItemLabel(getSettingsLabel(arg.name, stringVal.ToStdString(), arg.units));
-
-                    if (!stringVal.ToStdString().empty()) {
-                        wxGetApp().getSDRThread()->writeSetting(arg.key, stringVal.ToStdString());
-                    }
+                    std::string key = arg.key;
+                    openPrompt(arg.name, arg.description,
+                        wxGetApp().getSDRThread()->readSetting(arg.key), false, 0, 0,
+                        [key](const std::string &value) {
+                            if (!value.empty()) {
+                                wxGetApp().getSDRThread()->writeSetting(key, value);
+                            }
+                        });
                     break;
                 }
                 else if (arg.type == SoapySDR::ArgInfo::INT) {
@@ -1609,24 +1628,26 @@ bool AppFrame::actionOnMenuSettings(int id) {
                     catch (const std::invalid_argument &) {
                         currentVal = 0;
                     }
-                    int intVal = wxGetNumberFromUser(arg.description, arg.units, arg.name, currentVal, arg.range.minimum(), arg.range.maximum(), this);
-
-                    settingsMenuItems[menuIdx + wxID_SETTINGS_BASE]->SetItemLabel(getSettingsLabel(arg.name, std::to_string(intVal), arg.units));
-
-                    if (intVal != -1) {
-                        wxGetApp().getSDRThread()->writeSetting(arg.key, std::to_string(intVal));
-                    }
+                    std::string key = arg.key;
+                    openPrompt(arg.name, arg.description, std::to_string(currentVal), true,
+                        (long long)arg.range.minimum(), (long long)arg.range.maximum(),
+                        [key](const std::string &value) {
+                            wxGetApp().getSDRThread()->writeSetting(key, value);
+                        });
                     break;
                 }
                 else if (arg.type == SoapySDR::ArgInfo::FLOAT) {
-                    wxString floatVal = wxGetTextFromUser(arg.description, arg.name, wxGetApp().getSDRThread()->readSetting(arg.key));
-                    try {
-                        wxGetApp().getSDRThread()->writeSetting(arg.key, floatVal.ToStdString());
-                    }
-                    catch (const std::invalid_argument &) {
-                        // ...
-                    }
-                    settingsMenuItems[menuIdx + wxID_SETTINGS_BASE]->SetItemLabel(getSettingsLabel(arg.name, floatVal.ToStdString(), arg.units));
+                    std::string key = arg.key;
+                    openPrompt(arg.name, arg.description,
+                        wxGetApp().getSDRThread()->readSetting(arg.key), false, 0, 0,
+                        [key](const std::string &value) {
+                            try {
+                                wxGetApp().getSDRThread()->writeSetting(key, value);
+                            }
+                            catch (const std::invalid_argument &) {
+                                // ...
+                            }
+                        });
                     break;
                 }
                 else {
@@ -1649,7 +1670,6 @@ bool AppFrame::actionOnMenuAGC(int id) {
     if (id == wxID_AGC_CONTROL) {
 
         if (wxGetApp().getDevice() == nullptr) {
-            agcMenuItem->Check(true);
             return true;
         }
         if (!wxGetApp().getAGCMode()) {
@@ -1700,26 +1720,14 @@ bool AppFrame::actionOnMenuSampleRate(int id) {
                 rateHigh = sampleRateList.back();
             }
 
-            long bw = wxGetNumberFromUser("\n" + dev->getName() + "\n\n  "
-                + "min: " + std::to_string(rateLow) + " Hz"
-                + ", max: " + std::to_string(rateHigh) + " Hz\n",
-                "Sample Rate in Hz",
-                "Manual Sample Rate Entry",
-                //If a manual sample rate has already been input, recall this one.
-                manualSampleRate > 0 ? manualSampleRate : wxGetApp().getSampleRate(),
-                rateLow,
-                rateHigh,
-                this);
-
-            if (bw != -1) {
-
-                manualSampleRate = bw;
-                sampleRateMenuItems[wxID_BANDWIDTH_MANUAL]->Enable(true);
-
-                sampleRateMenuItems[wxID_BANDWIDTH_MANUAL]->SetItemLabel(wxString("Manual :  ") + wxString(frequencyToStr(manualSampleRate)));
-                sampleRateMenuItems[wxID_BANDWIDTH_MANUAL]->Check(true);
-                wxGetApp().setSampleRate(manualSampleRate);
-            }
+            openPrompt("Manual Sample Rate Entry",
+                "\n" + dev->getName() + "\n\n  min: " + std::to_string(rateLow) + " Hz" + ", max: "
+                    + std::to_string(rateHigh) + " Hz\n",
+                std::to_string(manualSampleRate > 0 ? manualSampleRate : wxGetApp().getSampleRate()),
+                true, rateLow, rateHigh, [this](const std::string &value) {
+                    manualSampleRate = std::stol(value);
+                    wxGetApp().setSampleRate(manualSampleRate);
+                });
         }
 
         return true;
@@ -2090,14 +2098,10 @@ bool AppFrame::actionOnMenuClose(int id) {
 
 bool AppFrame::actionOnMenuSetPPM(int id) {
     if (id == wxID_SET_PPM) {
-        long ofs = wxGetNumberFromUser(
-                "Frequency correction for device in PPM.\ni.e. -51 for -51 PPM\n\nNote: you can adjust PPM interactively\nby holding ALT over the frequency tuning bar.\n",
-                "Parts per million (PPM)",
-                "Frequency Correction", wxGetApp().getPPM(), -1000, 1000, this);
-        wxGetApp().setPPM(ofs);
-
-        settingsMenuItems[wxID_SET_PPM]->SetItemLabel(
-                getSettingsLabel("Device PPM", to_string(wxGetApp().getPPM()), "ppm"));
+        openPrompt("Frequency Correction",
+            "Frequency correction for device in PPM.\ni.e. -51 for -51 PPM\n\nNote: you can adjust PPM interactively\nby holding ALT over the frequency tuning bar.\n",
+            std::to_string(wxGetApp().getPPM()), true, -1000, 1000,
+            [](const std::string &value) { wxGetApp().setPPM(std::stoll(value)); });
 
         return true;
     }
@@ -2114,14 +2118,12 @@ bool AppFrame::actionOnMenuSDRDevices(int id) {
 
 bool AppFrame::actionOnMenuDBOffset(int id) {
     if (id == wxID_SET_DB_OFFSET) {
-        long ofs = wxGetNumberFromUser("Shift the displayed RF power level by this amount.\ni.e. -30 for -30 dB",
-                                       "Decibels (dB)",
-                                       "Power Level Offset", wxGetApp().getConfig()->getDBOffset(), -1000, 1000, this);
-        if (ofs != -1) {
-            wxGetApp().getConfig()->setDBOffset(ofs);
-            settingsMenuItems[wxID_SET_DB_OFFSET]->SetItemLabel(
-                    getSettingsLabel("Power Level Offset", to_string(wxGetApp().getConfig()->getDBOffset()), "dB"));
-        }
+        openPrompt("Power Level Offset",
+            "Shift the displayed RF power level by this amount.\ni.e. -30 for -30 dB",
+            std::to_string(wxGetApp().getConfig()->getDBOffset()), true, -1000, 1000,
+            [](const std::string &value) {
+                wxGetApp().getConfig()->setDBOffset((int)std::stoll(value));
+            });
         return true;
     }
     return false;
@@ -2130,15 +2132,12 @@ bool AppFrame::actionOnMenuDBOffset(int id) {
 bool AppFrame::actionOnMenuFreqOffset(int id) {
     if (id == wxID_SET_FREQ_OFFSET) {
         //enter in kHz to accommodate > 2GHz shifts for down/upconverters on 32 bit platforms.
-        long ofs = wxGetNumberFromUser(
-                "Shift the displayed frequency by this amount of kHz.\ni.e. -125000 for -125 MHz", "Frequency (kHz)",
-                "Frequency Offset", (long long) (wxGetApp().getOffset() / 1000.0), -2000000000, 2000000000, this);
-        if (ofs != -1) {
-            wxGetApp().setOffset((long long) ofs * 1000);
-
-            settingsMenuItems[wxID_SET_FREQ_OFFSET]->SetItemLabel(
-                    getSettingsLabel("Frequency Offset", to_string(wxGetApp().getOffset() / 1000), "kHz"));
-        }
+        openPrompt("Frequency Offset",
+            "Shift the displayed frequency by this amount of kHz.\ni.e. -125000 for -125 MHz",
+            std::to_string((long long)(wxGetApp().getOffset() / 1000.0)), true, -2000000000,
+            2000000000, [](const std::string &value) {
+                wxGetApp().setOffset(std::stoll(value) * 1000);
+            });
         return true;
     }
     return false;
@@ -2180,11 +2179,6 @@ bool AppFrame::actionOnMenuFrameRate(int id) {
         frameTimer.Start(getFrameIntervalMs());
 #endif
 
-        //update UI
-        wxMenuItem *selectedFrameRateItem = frameMenuItems[id];
-        frameMenuItems[wxID_FRAME_CURRENT]->SetItemLabel(
-                getSettingsLabel("Frame Rate", selectedFrameRateItem->GetItemLabel().ToStdString()));
-
         return true;
     }
     return false;
@@ -2197,11 +2191,6 @@ bool AppFrame::actionOnMenuFftSize(int id) {
 
         wxGetApp().getConfig()->setSpectrumFFTSize(fftSize);
         setMainWaterfallFFTSize(effectiveSpectrumFFT(fftSize, wxGetApp().getSampleRate()));
-
-        //update UI
-        wxMenuItem *selectedFftItem = fftMenuItems[id];
-        fftMenuItems[wxID_FFT_CURRENT]->SetItemLabel(
-                getSettingsLabel("Spectrum FFT Size", selectedFftItem->GetItemLabel().ToStdString()));
 
         return true;
     }
@@ -2226,11 +2215,6 @@ bool AppFrame::actionOnMenuDsp(int id) {
             wxGetApp().setChannelizerType(SDRPostPFBCH);
         }
 
-        //update UI
-        wxMenuItem *selectedDspItem = dspMenuItems[id];
-        dspMenuItems[wxID_DSP_CURRENT]->SetItemLabel(
-                getSettingsLabel("DSP", selectedDspItem->GetItemLabel().ToStdString()));
-
         return true;
     }
     return false;
@@ -2244,11 +2228,6 @@ bool AppFrame::actionOnMenuPacing(int id) {
         wxGetApp().getConfig()->setStreamPacing(pacingSet);
         wxGetApp().setStreamPacing(pacingSet);
 
-        //update UI
-        wxMenuItem *selectedPacingItem = pacingMenuItems[id];
-        pacingMenuItems[wxID_PACING_CURRENT]->SetItemLabel(
-                getSettingsLabel("Pacing", selectedPacingItem->GetItemLabel().ToStdString()));
-
         return true;
     }
     return false;
@@ -2260,11 +2239,6 @@ bool AppFrame::actionOnMenuLatency(int id) {
 
         wxGetApp().getConfig()->setAudioBufferFrames(frames);
         AudioThread::setBufferFrames(frames);
-
-        //update UI
-        wxMenuItem *selectedLatencyItem = latencyMenuItems[id];
-        latencyMenuItems[wxID_LATENCY_CURRENT]->SetItemLabel(
-                getSettingsLabel("Latency", selectedLatencyItem->GetItemLabel().ToStdString()));
 
         return true;
     }

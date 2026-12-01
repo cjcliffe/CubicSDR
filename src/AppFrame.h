@@ -95,6 +95,11 @@ public:
                               const std::string& settingsValue,
                               const std::string& settingsSuffix = "");
     bool isBookmarksPanelVisible();
+    SDRDeviceInfo *getMenuDeviceInfo();
+    const SoapySDR::ArgInfoList &getMenuSettingArgs();
+    const std::vector<long> &getMenuSampleRates();
+    long getMenuManualSampleRate();
+    const std::vector<std::string> &getMenuAntennaNames();
 
 
 #ifdef USE_HAMLIB
