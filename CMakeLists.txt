@@ -431,6 +431,7 @@ SET (cubicsdr_sources
     src/ui/imgui/DialogState.cpp
     src/ui/imgui/DeviceDialogState.cpp
     src/ui/imgui/AboutDialogState.cpp
+    src/ui/imgui/PortDialogState.cpp
     src/ui/imgui/MenuState.cpp
     ${imgui_SOURCE_DIR}/imgui.cpp
     ${imgui_SOURCE_DIR}/imgui_draw.cpp
@@ -475,6 +476,7 @@ SET (cubicsdr_headers
     src/ui/imgui/DialogState.h
     src/ui/imgui/DeviceDialogState.h
     src/ui/imgui/AboutDialogState.h
+    src/ui/imgui/PortDialogState.h
     src/ui/imgui/MenuState.h
     src/IOThread.h
     src/visual/ModemPropsCanvas.h
@@ -577,15 +579,11 @@ ENDIF()
 IF (USE_HAMLIB)
     SET (cubicsdr_headers
         ${cubicsdr_headers}
-        src/forms/Dialog/PortSelectorDialogBase.h
-        src/forms/Dialog/PortSelectorDialog.h
         src/rig/RigThread.h
         external/rs232/rs232.h
-    )    
+    )
     SET (cubicsdr_sources
         ${cubicsdr_sources}
-	src/forms/Dialog/PortSelectorDialogBase.cpp
-        src/forms/Dialog/PortSelectorDialog.cpp
         src/rig/RigThread.cpp
     )
     

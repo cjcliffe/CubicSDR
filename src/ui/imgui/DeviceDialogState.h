@@ -6,6 +6,10 @@
 #include "ui/imgui/AboutDialogState.h"
 #include "ui/imgui/DialogState.h"
 
+#ifdef USE_HAMLIB
+#include "ui/imgui/PortDialogState.h"
+#endif
+
 #include "SDRDeviceInfo.h"
 
 #include <functional>
@@ -73,8 +77,12 @@ inline bool deviceDialogOpen() {
 }
 
 inline bool anyOverlayOpen() {
-    return anyDialogOpen() || deviceDialogState().open || deviceDialogState().addOpen
+    bool open = anyDialogOpen() || deviceDialogState().open || deviceDialogState().addOpen
         || aboutState().open;
+#ifdef USE_HAMLIB
+    open = open || portDialogOpen();
+#endif
+    return open;
 }
 
 void openDeviceDialog(bool dismissOnStart);

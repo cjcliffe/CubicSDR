@@ -105,7 +105,6 @@ public:
 
 #ifdef USE_HAMLIB
 	void setRigControlPort(const std::string& portName);
-	void dismissRigControlPortDialog();
     int getMenuRigModel();
     int getMenuRigSerialRate();
     const std::vector<int> &getMenuRigSerialRates();
@@ -321,7 +320,7 @@ private:
         256000};
     std::string rigPort;
     bool rigEnableWanted = false;
-    PortSelectorDialog *rigPortDialog;
+
 
     void enableRig();
     void disableRig();

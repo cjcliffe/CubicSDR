@@ -63,8 +63,8 @@ wxEND_EVENT_TABLE()
 
 #ifdef USE_HAMLIB
 #include "RigThread.h"
-#include "PortSelectorDialog.h"
 #include "rs232.h"
+#include "ui/imgui/PortDialogState.h"
 #endif
 
 
@@ -184,10 +184,6 @@ void AppFrame::initIcon() {
 }
 
 void AppFrame::initAccelerators() {
-#ifdef USE_HAMLIB
-    rigPortDialog = nullptr;
-#endif
-
     wxAcceleratorEntry entries[3];
     entries[0].Set(wxACCEL_CTRL, (int) 'O', wxID_OPEN);
     entries[1].Set(wxACCEL_CTRL, (int) 'S', wxID_SAVE);
@@ -804,28 +800,16 @@ bool AppFrame::getMenuRigEnableWanted() {
 #endif
 
 void AppFrame::setRigControlPort(const std::string& portName) {
-    if (rigPortDialog == nullptr) {
-        return;
-    }
     if (!portName.empty()) {
         rigPort = portName;
 
         wxGetApp().stopRig();
         wxGetApp().initRig(rigModel, rigPort, rigSerialRate);
-        
+
         Refresh();
     }
-    rigPortDialog->EndModal(0);
-    delete rigPortDialog;
-    rigPortDialog = nullptr;
 }
 
-
-void AppFrame::dismissRigControlPortDialog() {
-    rigPortDialog->EndModal(0);
-    delete rigPortDialog;
-    rigPortDialog = nullptr;
-}
 
 #endif
 
@@ -1401,9 +1385,8 @@ bool AppFrame::actionOnMenuRig(int id) {
     }
 
     if (id == wxID_RIG_PORT) {
-        if (rigPortDialog == nullptr) {
-            rigPortDialog = new PortSelectorDialog(this, wxID_ANY, rigPort);
-            rigPortDialog->ShowModal();
+        if (!portDialogOpen()) {
+            openPortDialog(rigPort);
         }
     }
 
@@ -2616,11 +2599,6 @@ int AppFrame::OnGlobalKeyDown(wxKeyEvent &event) {
         return 1;
     }
 
-#ifdef USE_HAMLIB
-    if (rigPortDialog != nullptr) {
-        return -1;
-    }
-#endif
     
     if (modemProps && (modemProps->hasFocus() || modemProps->isMouseInView() || modemProps->capturesKeys())) {
         bool ctrlChord = event.ControlDown() && !event.AltDown();
@@ -2765,11 +2743,6 @@ int AppFrame::OnGlobalKeyUp(wxKeyEvent &event) {
         return 1;
     }
     
-#ifdef USE_HAMLIB
-    if (rigPortDialog != nullptr) {
-        return -1;
-    }
-#endif
     
     if (modemProps && (modemProps->hasFocus() || modemProps->isMouseInView() || modemProps->capturesKeys())) {
         return 1;
@@ -2970,11 +2943,6 @@ int AppFrame::OnGlobalChar(wxKeyEvent &event) {
         return 1;
     }
 
-#ifdef USE_HAMLIB
-    if (rigPortDialog != nullptr) {
-        return -1;
-    }
-#endif
 
     if (modemProps && (modemProps->hasFocus() || modemProps->isMouseInView() || modemProps->capturesKeys())) {
         if (!event.ControlDown() && !event.AltDown()) {

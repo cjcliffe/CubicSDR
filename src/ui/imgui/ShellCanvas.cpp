@@ -7,6 +7,10 @@
 #include "ui/imgui/DeviceDialogState.h"
 #include "ui/imgui/DialogState.h"
 #include "ui/imgui/MenuState.h"
+
+#ifdef USE_HAMLIB
+#include "ui/imgui/PortDialogState.h"
+#endif
 #include "ui/imgui/imgui_bgfx.h"
 #include "ui/imgui/imgui_draw_util.h"
 
@@ -447,6 +451,15 @@ void ShellCanvas::OnPaint(wxPaintEvent &WXUNUSED(event)) {
     if (aboutState().open) {
         drawAboutOverlay(aboutState(), (float)size.x, (float)size.y);
     }
+#ifdef USE_HAMLIB
+    if (portState().open) {
+        DialogAction action = drawPortOverlay(portState(), (float)size.x, (float)size.y);
+        if (action == DialogAction::Submitted) {
+            std::string value(portState().fieldBuf);
+            deferred.push_back([value]() { wxGetApp().getAppFrame()->setRigControlPort(value); });
+        }
+    }
+#endif
     imguiEndFrame(viewId);
     bgfx::frame();
 }

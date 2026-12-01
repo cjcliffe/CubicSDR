@@ -18,7 +18,7 @@ Split into 5 compilation units (same class, multiple `.cpp` files — no header 
 | `AppFrame_Menus.cpp` | `OnMenu`, `dispatchMenuAction`, all `actionOnMenu*` methods, `getSettingsLabel` | ~900 |
 | `AppFrame_Handlers.cpp` | `tickFrame`, `OnFrameTimer`, all `handle*` methods, `handleUpdateDeviceParams` | ~700 |
 | `AppFrame_Keyboard.cpp` | `OnGlobalKeyDown`, `OnGlobalKeyUp`, `gkNudge`, `toggleDemodRecording`, `toggleAllActiveDemodRecording` | ~330 |
-| `AppFrame_Hamlib.cpp` | All `#ifdef USE_HAMLIB` methods: `enableRig`, `disableRig`, `setRigControlPort`, `dismissRigControlPortDialog`, `actionOnMenuRig`, `handleRigMenu` | ~300 |
+| `AppFrame_Hamlib.cpp` | All `#ifdef USE_HAMLIB` methods: `enableRig`, `disableRig`, `setRigControlPort`, `actionOnMenuRig`, `handleRigMenu` | ~300 |
 
 ### Steps
 
