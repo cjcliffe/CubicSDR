@@ -249,7 +249,7 @@ The recovery prompts are shell confirm overlays opened from `OnInit`; the reques
 
 ### BookmarkView
 
-The bookmark panel (`src/forms/Bookmark/BookmarkView.h`) displays bookmarks in a tree structure:
+The bookmark panel (`src/visual/BookmarkCanvas.h`) displays bookmarks in a tree structure:
 
 - **Active** — currently running demodulators
 - **View Ranges** — frequency band definitions
@@ -287,6 +287,6 @@ During search, expand states are overridden: ranges are forced collapsed, while 
 - **Search/Filter:** Keyword search filters bookmark tree in real-time
 - **Range management:** Add, remove, and update frequency band ranges; ranges are renamed by editing the label field in the properties panel
 - **Recording controls:** Start/stop audio recording from active demodulators
-- **Status bar hint:** A static hint ("Drag & Drop to create / move bookmarks, Group and arrange bookmarks, quick Search by keywords.") is shown in the status bar when the mouse enters the bookmark panel
-- **Frequency/bandwidth editing:** Double-click the frequency or bandwidth fields in the properties panel to open a FrequencyDialog (active demodulators only)
+- **Status strip hint:** A static hint ("Drag & Drop to create / move bookmarks, Group and arrange bookmarks, quick Search by keywords.") is shown in the status strip when the mouse enters the bookmark panel
+- **Frequency/bandwidth editing:** Double-click the frequency or bandwidth fields in the properties panel to open the frequency dialog overlay (active demodulators only)
 - **Show/hide panel:** the Display menu Hide Bookmarks item and Ctrl+B share one toggle path, keeping the check state, saved visibility, and shell layout in agreement

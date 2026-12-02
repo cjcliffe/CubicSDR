@@ -77,19 +77,9 @@ This is a large, risky change. Recommend doing it incrementally:
    - `src/BookmarkMgr.cpp` — save/load bookmarks
    - `src/demod/DemodulatorMgr.cpp` — serialize demodulator instances
 
-6. **wglext** (`external/wglext/`): Replace with regenerated header or inline definitions.
+6. **wglext** (`external/wglext/`): Delete the vendored tree.
 
-   **Current usage** (narrowly scoped):
-   - `src/util/GLExt.h` includes `wglext.h` (near top of file)
-   - `src/util/GLExt.cpp` defines three function pointers:
-     - `wglGetExtensionsStringEXT` (declared but unused — `GLExtSupported()` uses `glGetString()` instead)
-     - `wglSwapIntervalEXT` (loaded via `wglGetProcAddress`, used for VSync)
-     - `wglGetSwapIntervalEXT` (loaded via `wglGetProcAddress`, used for VSync query)
-   - Only used on Windows; MinGW uses system `<gl/wglext.h>`
-
-   **Options:**
-   - Replace with a minimal header defining only the needed typedefs
-   - Or regenerate from Khronos XML registry if more WGL extensions are needed later
+   Its only consumer was the GL vsync helper, which the GPU port removed along with every other direct GL call. Nothing includes the headers anymore.
 
 ### Phase 3: Convert to git submodules (optional)
 
@@ -102,42 +92,9 @@ This is a large, risky change. Recommend doing it incrementally:
 
 ### Phase 4: Evaluate removing unmaintained deps
 
-10. **CubicVR2 Math** (`external/cubicvr2/math/`): Replace with `glm` (widely used, actively maintained, header-only).
+10. **CubicVR2 Math** (`external/cubicvr2/math/`): Delete the vendored tree.
 
-    **Current CubicVR2 usage** (types and functions used by application code):
-
-    | Type | Methods Used | Used In |
-    |------|-------------|---------|
-    | `vec2` | Constructor, `+`, `-`, `*` operators, `.x`, `.y` | `GLPanel.h/.cpp`, `MouseTracker.h`, `GainCanvas.cpp`, `MeterPanel.h/.cpp` |
-    | `vec3` | Constructor, `[]` operator | `GLFont.cpp` |
-    | `vec4` | Constructor, `.x`, `.y`, `.z`, `[]` operator | `GLPanel.cpp`, `MeterPanel.cpp` |
-    | `mat4` | `identity()`, `translate()`, `scale()`, `rotate()`, `perspective()`, `lookat()`, `inverse()`, `multiply()`, `vec4_multiply()`, `to_ptr()` | `GLPanel.cpp`, `GLFont.cpp`, `ScopeCanvas.cpp`, `SpectrumPanel.cpp` |
-
-    **Files to modify:**
-    - `src/ui/GLPanel.h` — change `CubicVR::mat4` → `glm::mat4`, `CubicVR::vec2` → `glm::vec2`
-    - `src/ui/GLPanel.cpp` — update method calls (`mat4::identity()` → `glm::mat4(1.0f)`, etc.)
-    - `src/util/MouseTracker.h` — change `CubicVR::vec2` → `glm::vec2`
-    - `src/util/GLFont.cpp` — update transform calls
-    - `src/visual/ScopeCanvas.cpp` — update `perspective()`/`lookat()` calls
-    - `src/visual/SpectrumCanvas.cpp`, `WaterfallCanvas.cpp` — update `identity()` calls
-    - `src/visual/GainCanvas.cpp` — update `vec2` usage
-    - `src/panel/MeterPanel.h/.cpp` — update `vec2`/`vec4`/`mat4` usage
-    - `src/panel/SpectrumPanel.cpp` — update transform calls
-    - `CMakeLists.txt` — add glm include path, remove cubicvr2
-
-    **glm API mapping:**
-
-    | CubicVR2 | glm |
-    |----------|-----|
-    | `mat4::identity()` | `glm::mat4(1.0f)` |
-    | `mat4::translate(x,y,z)` | `glm::translate(glm::mat4(1.0f), glm::vec3(x,y,z))` |
-    | `mat4::scale(x,y,z)` | `glm::scale(glm::mat4(1.0f), glm::vec3(x,y,z))` |
-    | `mat4::rotate(angle, x,y,z)` | `glm::rotate(glm::mat4(1.0f), angle, glm::vec3(x,y,z))` |
-    | `mat4::perspective(fov, aspect, near, far)` | `glm::perspective(fov, aspect, near, far)` |
-    | `mat4::lookat(eye, center, up)` | `glm::lookAt(eye, center, up)` |
-    | `mat4::inverse(m)` | `glm::inverse(m)` |
-    | `mat4::multiply(m, v)` | `m * v` |
-    | `mat4::to_ptr()` | `glm::value_ptr(m)` (from `<glm/gtc/type_ptr.hpp>`) |
+    The GPU port eliminated every user: the GL canvases, `GLPanel`, `GLFont`, and `MouseTracker` are all gone, and the remaining `src/visual` sources use bgfx matrices instead. `CMakeLists.txt` no longer builds or includes the library. The only work left is removing the directory itself.
 
 11. **RS-232** (`external/rs232/`): Evaluate alternatives.
 
@@ -157,14 +114,7 @@ This is a large, risky change. Recommend doing it incrementally:
 | `external/` directory | Update/replace libraries |
 | `src/util/DataTree.h` | Update tinyxml include |
 | `src/util/DataTree.cpp` | Migrate TinyXML → TinyXML-2 API calls |
-| `src/util/GLExt.h` | Replace wglext.h with minimal header |
-| `src/util/GLExt.cpp` | No changes needed (function pointer types stay the same) |
-| `src/ui/GLPanel.h` | Replace CubicVR types with glm |
-| `src/ui/GLPanel.cpp` | Update matrix/vector operations |
-| `src/util/MouseTracker.h` | Replace CubicVR::vec2 with glm::vec2 |
-| `src/util/GLFont.cpp` | Update transform calls |
-| `src/visual/*.cpp` | Update matrix operations |
-| `src/panel/*.cpp` | Update vector/matrix usage |
+| `external/cubicvr2/` | Delete the unreferenced vendored tree |
 | `CMakeLists.txt` | Update include paths, link targets |
 | `.gitmodules` | Create if using submodules |
 

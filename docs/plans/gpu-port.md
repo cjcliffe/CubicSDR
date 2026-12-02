@@ -162,34 +162,30 @@ Slices in dependency order; the wx app keeps working throughout:
 ## Panel migration
 
 Decision: incremental replacement inside the wx frame, not a parallel
-shell. Each canvas becomes a bgfx view hosted in its window, reusing
-the spike-proven view code; the wx frame, dialogs, and menus go last.
-Rationale: every step ships a working app, and the hardest part
-(dialogs, layout) gets maximum design time.
+shell. Panels migrated one by one reusing the spike-proven view code;
+sizers, dialogs, and menus went last. Rationale: every step ships a
+working app, and the hardest part (dialogs, layout) gets maximum
+design time.
 
-Hosting design:
+Hosting design, as built:
 
-- New wxWindow-based host: bgfx renders to the native handle, so
-  migrating canvases rebase off wxGLCanvas (two GL contexts cannot
-  share one window). bgfx inits headless; each host owns a framebuffer
-  recreated on resize.
-- One imgui context for all hosted views; one fixed borderless imgui
-  window per view. Spike view bodies move over verbatim; wx events
-  translate to the spike edge structs.
-- Each host pumps `bgfx::frame()` from its own paint handler.
-- Hosted views run without vsync: a vsync wait inside every paint
-  stalls the UI thread and pauses the other canvases.
+- Single native window hosting one bgfx view and one ImGui context;
+  one frame per paint renders every panel, then chrome, then overlays.
+- Each panel owns one fixed borderless ImGui window; wx events
+  translate to the spike edge structs at the shell boundary.
+- Paints throttle to the configured frame interval so input cannot
+  drive extra frames; resizes always paint.
 - View state flows through `CoreState` and `DemodulatorMgr`; zoom
   stays canvas-local.
-- Where bgfx cannot start, the host paints a flat theme-background
+- Where bgfx cannot start, the shell paints a flat theme-background
   fill. macOS needs Metal shaders, which are blocked on the pinned
   shaderc until the bgfx update.
 
 Order: tuner, gain/meter, spectrum, waterfall, scope, mode selector (all
-done, with demod views). Spectrum, waterfall, and scope share the common
+done, with demod views), then modem properties, bookmarks, sizers, all
+dialogs, and menus. Spectrum, waterfall, and scope share the common
 draw helpers.
 
 ## Open questions
 
-- The frame, dialogs, menus, and layout are still wx; what order do they go in?
-- Which platforms must the new shell cover on day one?
+- Which platforms must the SDL shell cover on day one?

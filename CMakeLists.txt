@@ -158,7 +158,6 @@ SET( CMAKE_RUNTIME_OUTPUT_DIRECTORY_DEBUG ${PROJECT_BINARY_DIR}/${EX_PLATFORM_NA
 SET( CMAKE_RUNTIME_OUTPUT_DIRECTORY_RELEASE ${PROJECT_BINARY_DIR}/${EX_PLATFORM_NAME})
 
 IF (MSVC)
-    list(APPEND CUBICSDR_INCLUDE_DIRS "${PROJECT_SOURCE_DIR}/external/wglext")
     SET(HAMLIB_DLLS "${PROJECT_SOURCE_DIR}/external/hamlib/${EX_PLATFORM}/libhamlib-4.dll" CACHE STRING "HAMLIB DLLS")
 ENDIF(MSVC)
 
@@ -403,7 +402,6 @@ SET (cubicsdr_sources
     src/audio/AudioFileWAV.cpp
     src/util/Gradient.cpp
     src/util/Timer.cpp
-    src/util/MouseTracker.cpp
     src/util/FontScale.cpp
     src/util/DataTree.cpp
     src/util/Frequency.cpp
@@ -444,7 +442,6 @@ SET (cubicsdr_sources
     external/tinyxml/tinystr.cpp
     external/tinyxml/tinyxmlparser.cpp
     external/tinyxml/tinyxmlerror.cpp
-    external/cubicvr2/math/cubic_math.cpp
 )
 
 IF(ENABLE_DIGITAL_LAB)
@@ -511,7 +508,6 @@ SET (cubicsdr_headers
     src/util/Gradient.h
     src/util/Timer.h
 	src/util/ThreadBlockingQueue.h
-    src/util/MouseTracker.h
     src/util/FontScale.h
     src/util/DataTree.h
     src/util/Frequency.h
@@ -538,20 +534,6 @@ SET (cubicsdr_headers
     external/lodepng/lodepng.h
     external/tinyxml/tinyxml.h
     external/tinyxml/tinystr.h
-    external/cubicvr2/math/aabb.h
-    external/cubicvr2/math/cubic_math.h
-    external/cubicvr2/math/cubic_types.h
-    external/cubicvr2/math/frustum.h
-    external/cubicvr2/math/mat3.h
-    external/cubicvr2/math/mat4.h
-    external/cubicvr2/math/plane.h
-    external/cubicvr2/math/quaternion.h
-    external/cubicvr2/math/sphere.h
-    external/cubicvr2/math/transform.h
-    external/cubicvr2/math/triangle.h
-    external/cubicvr2/math/vec2.h
-    external/cubicvr2/math/vec3.h
-    external/cubicvr2/math/vec4.h
 )
 
 IF(ENABLE_DIGITAL_LAB)
@@ -606,8 +588,6 @@ ENDIF()
 set(REG_EXT "[^/]*([.]cpp|[.]c|[.]h|[.]hpp)$")
 
 SOURCE_GROUP("Base" REGULAR_EXPRESSION "src/${REG_EXT}")
-SOURCE_GROUP("Forms\\SDRDevices" REGULAR_EXPRESSION "src/forms/SDRDevices/${REG_EXT}")
-SOURCE_GROUP("Forms\\Dialog" REGULAR_EXPRESSION "src/forms/Dialog/${REG_EXT}")
 SOURCE_GROUP("SDR" REGULAR_EXPRESSION "src/sdr/${REG_EXT}")
 IF(USE_HAMLIB)
     SOURCE_GROUP("Rig" REGULAR_EXPRESSION "src/rig/${REG_EXT}")    
@@ -618,21 +598,16 @@ SOURCE_GROUP("Modem" REGULAR_EXPRESSION "src/modules/modem/${REG_EXT}")
 SOURCE_GROUP("Modem\\Analog" REGULAR_EXPRESSION "src/modules/modem/analog/${REG_EXT}")
 IF(ENABLE_DIGITAL_LAB)
 SOURCE_GROUP("Modem\\Digital" REGULAR_EXPRESSION "src/modules/modem/digital/${REG_EXT}")
-SOURCE_GROUP("Forms\\DigitalConsole" REGULAR_EXPRESSION "src/forms/DigitalConsole/${REG_EXT}")
 ENDIF()
 SOURCE_GROUP("Audio" REGULAR_EXPRESSION "src/audio/${REG_EXT}")
 SOURCE_GROUP("Utility" REGULAR_EXPRESSION "src/util/${REG_EXT}")
 SOURCE_GROUP("Visual" REGULAR_EXPRESSION "src/visual/${REG_EXT}")
-SOURCE_GROUP("Panel" REGULAR_EXPRESSION "src/panel/${REG_EXT}")
 SOURCE_GROUP("Process" REGULAR_EXPRESSION "src/process/${REG_EXT}")
 SOURCE_GROUP("UI" REGULAR_EXPRESSION "src/ui/${REG_EXT}")
 SOURCE_GROUP("_ext-LodePNG" REGULAR_EXPRESSION "external/lodepng/.*${REG_EXT}")
 SOURCE_GROUP("_ext-TinyXML" REGULAR_EXPRESSION "external/tinyxml/.*${REG_EXT}")
-SOURCE_GROUP("_ext-CubicVR2" REGULAR_EXPRESSION "external/cubicvr2/.*${REG_EXT}")
 
 list(APPEND CUBICSDR_INCLUDE_DIRS
-    ${PROJECT_SOURCE_DIR}/src/forms/DigitalConsole
-    ${PROJECT_SOURCE_DIR}/src/forms/Dialog
     ${PROJECT_SOURCE_DIR}/src/sdr
     ${PROJECT_SOURCE_DIR}/src/demod
     ${PROJECT_SOURCE_DIR}/src/modules
@@ -642,7 +617,6 @@ list(APPEND CUBICSDR_INCLUDE_DIRS
     ${PROJECT_SOURCE_DIR}/src/audio
     ${PROJECT_SOURCE_DIR}/src/util
     ${PROJECT_SOURCE_DIR}/src/viewmodel
-    ${PROJECT_SOURCE_DIR}/src/panel
     ${PROJECT_SOURCE_DIR}/src/visual
     ${PROJECT_SOURCE_DIR}/src/process
     ${PROJECT_SOURCE_DIR}/src/ui
@@ -650,7 +624,6 @@ list(APPEND CUBICSDR_INCLUDE_DIRS
     ${PROJECT_SOURCE_DIR}/src
     ${PROJECT_SOURCE_DIR}/external/lodepng
     ${PROJECT_SOURCE_DIR}/external/tinyxml
-    ${PROJECT_SOURCE_DIR}/external/cubicvr2/math
 )
 
 set(RES_FILES "")
@@ -713,7 +686,6 @@ IF (MSVC)
     external/tinyxml/tinystr.cpp
     external/tinyxml/tinyxmlparser.cpp
     external/tinyxml/tinyxmlerror.cpp
-    external/cubicvr2/math/cubic_math.cpp
     external/rtaudio/RtAudio.cpp
     PROPERTIES COMPILE_OPTIONS /wd4996)
   IF(USE_HAMLIB)

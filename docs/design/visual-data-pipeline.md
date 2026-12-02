@@ -1,6 +1,6 @@
 # Visual Data Pipeline
 
-This document describes CubicSDR's visual data processing pipeline: the VisualProcessor template, distribution modes, FFT/scope processing, and the thread safety model for visual data. For the rendering/UI layer (canvases, GLPanel, fonts, themes), see [visual-rendering.md](visual-rendering.md).
+This document describes CubicSDR's visual data processing pipeline: the VisualProcessor template, distribution modes, FFT/scope processing, and the thread safety model for visual data. For the rendering/UI layer (panels, shell, fonts, themes), see [visual-rendering.md](visual-rendering.md).
 
 ## Pipeline Topology
 
