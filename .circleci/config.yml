@@ -13,7 +13,7 @@ jobs:
           name: Install Dependencies
           command: |
             sudo apt-get update
-            sudo apt-get install -y build-essential cmake git autoconf automake libtool pkg-config libpulse-dev freeglut3-dev libhamlib-dev libsoapysdr-dev soapysdr-tools libxcursor-dev libxinerama-dev libxss-dev libxxf86vm-dev libxkbcommon-dev libwayland-dev
+            sudo apt-get install -y build-essential cmake git autoconf automake libtool pkg-config libpulse-dev freeglut3-dev libhamlib-dev libsoapysdr-dev soapysdr-tools libx11-dev libxext-dev libxrandr-dev libxi-dev libxcursor-dev libxinerama-dev libxss-dev libxxf86vm-dev libxkbcommon-dev libwayland-dev
       - run:
           name: Build CubicSDR
           command: python3 build.py --modules none
@@ -40,7 +40,7 @@ jobs:
           name: Install Dependencies
           command: |
             sudo apt-get update
-            sudo apt-get install -y build-essential cmake git autoconf automake libtool pkg-config libpulse-dev freeglut3-dev libhamlib-dev zlib1g-dev libudev-dev libsqlite3-dev libncurses-dev libasound2-dev libjack-jackd2-dev libxcursor-dev libxinerama-dev libxss-dev libxxf86vm-dev libxkbcommon-dev libwayland-dev
+            sudo apt-get install -y build-essential cmake git autoconf automake libtool pkg-config libpulse-dev freeglut3-dev libhamlib-dev zlib1g-dev libudev-dev libsqlite3-dev libncurses-dev libasound2-dev libjack-jackd2-dev libx11-dev libxext-dev libxrandr-dev libxi-dev libxcursor-dev libxinerama-dev libxss-dev libxxf86vm-dev libxkbcommon-dev libwayland-dev
       - run:
           name: Build AppImage
           command: python3 build.py --build-deps --package appimage
@@ -82,7 +82,7 @@ jobs:
           name: Install Dependencies
           command: |
             sudo apt-get update
-            sudo apt-get install -y build-essential cmake git autoconf automake libtool pkg-config libpulse-dev freeglut3-dev libhamlib-dev libsoapysdr-dev soapysdr-tools libxcursor-dev libxinerama-dev libxss-dev libxxf86vm-dev libxkbcommon-dev libwayland-dev
+            sudo apt-get install -y build-essential cmake git autoconf automake libtool pkg-config libpulse-dev freeglut3-dev libhamlib-dev libsoapysdr-dev soapysdr-tools libx11-dev libxext-dev libxrandr-dev libxi-dev libxcursor-dev libxinerama-dev libxss-dev libxxf86vm-dev libxkbcommon-dev libwayland-dev
       - run:
           name: Build DEB
           command: python3 build.py --modules none --package deb
