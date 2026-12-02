@@ -2706,6 +2706,9 @@ void AppFrame::handleModemProperties() {
         }
 #endif
     } else if (!demod && modemPropertiesUpdated.load()) {
+        //Like the branch above, this rebuild is one-shot; without clearing
+        //the flag it reruns every tick and saturates the UI thread.
+        modemPropertiesUpdated.store(false);
         ModemArgInfoList dummyInfo;
         modemProps->initProperties(dummyInfo, nullptr);
         modemProps->updateTheme();
