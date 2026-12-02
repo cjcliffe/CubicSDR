@@ -1,6 +1,6 @@
 # AppServices Seam
 
-`AppServices` (`src/AppServices.h`) is the interface between the portable core (SDR, demodulation, DSP, audio, bookmarks, config, sessions) and the UI shell. Core code reaches shell services only through `GetAppServices()`; the wx application object implements the interface today, and the SDL shell will reimplement it.
+`AppServices` (`src/AppServices.h`) is the interface between the portable core (SDR, demodulation, DSP, audio, bookmarks, config, sessions) and the UI shell. Core code reaches shell services only through `GetAppServices()`; the SDL application object implements the interface.
 
 ## Service Groups
 
@@ -16,4 +16,4 @@ The application object registers itself with `SetAppServices()` during construct
 
 ## Porting Notes
 
-Reimplementing the interface is the bulk of the UI-shell port: every method has exactly one wx-based implementation in `CubicSDR.cpp` today. The interface itself depends only on core domain types.
+Every method has exactly one SDL-based implementation in `CubicSDR.cpp` today. The interface itself depends only on core domain types.

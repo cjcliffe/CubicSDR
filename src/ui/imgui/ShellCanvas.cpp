@@ -21,13 +21,12 @@
 #include "ColorTheme.h"
 #include "CubicSDR.h"
 #include "AppFrame.h"
-#include "wx/cursor.h"
-#include "wx/dcclient.h"
-#include "wx/image.h"
+#include "lodepng.h"
 
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
 #include <functional>
 #include <cstdlib>
 #include <cstring>
@@ -110,32 +109,22 @@ ImGuiKey mapDialogKey(int code) {
 
 } // namespace
 
-ShellCanvas::ShellCanvas(wxWindow *parent)
-    : wxWindow(parent, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxWANTS_CHARS | wxBORDER_NONE),
-      viewId(bgfxBackendNextView()), fb(BGFX_INVALID_HANDLE), isMainWindow(false), backendHeld(false),
-      wheelX(0.0f), wheelY(0.0f), lastPaintS(0.0), lastSize(-1, -1), lastPaintSize(-1, -1),
-      lastMouseX(-1.0f),
+ShellCanvas::ShellCanvas(SDL_Window *windowIn)
+    : window(windowIn), viewId(bgfxBackendNextView()), fb(BGFX_INVALID_HANDLE), isMainWindow(false),
+      backendHeld(false), wheelX(0.0f), wheelY(0.0f), lastPaintS(0.0), lastMouseX(-1.0f),
       lastMouseY(-1.0f), mouseIn(false), leftDown(false), rightDown(false), middleDown(false),
       shiftDown(false), altDown(false), hoverPanel(nullptr), dragSplit(-1), dragGrab(0.0f),
-      appliedCursor(wxCURSOR_ARROW), numDialogKeys(0), dialogCtrl(false), dialogShift(false),
+      appliedCursor(SHELL_CURSOR_ARROW), numDialogKeys(0), dialogCtrl(false), dialogShift(false),
       dialogAlt(false) {
     dialogText[0] = '\0';
-    SetBackgroundStyle(wxBG_STYLE_PAINT);
-    Bind(wxEVT_PAINT, &ShellCanvas::OnPaint, this);
-    Bind(wxEVT_SIZE, &ShellCanvas::OnSize, this);
-    Bind(wxEVT_MOTION, &ShellCanvas::OnMotion, this);
-    Bind(wxEVT_LEFT_DOWN, &ShellCanvas::OnButton, this);
-    Bind(wxEVT_LEFT_UP, &ShellCanvas::OnButton, this);
-    Bind(wxEVT_LEFT_DCLICK, &ShellCanvas::OnButton, this);
-    Bind(wxEVT_RIGHT_DOWN, &ShellCanvas::OnButton, this);
-    Bind(wxEVT_RIGHT_UP, &ShellCanvas::OnButton, this);
-    Bind(wxEVT_MIDDLE_DOWN, &ShellCanvas::OnButton, this);
-    Bind(wxEVT_MIDDLE_UP, &ShellCanvas::OnButton, this);
-    Bind(wxEVT_MOUSEWHEEL, &ShellCanvas::OnWheel, this);
-    Bind(wxEVT_ENTER_WINDOW, &ShellCanvas::OnEnter, this);
-    Bind(wxEVT_LEAVE_WINDOW, &ShellCanvas::OnLeave, this);
-    Bind(wxEVT_SET_FOCUS, &ShellCanvas::OnFocusSet, this);
-    Bind(wxEVT_KILL_FOCUS, &ShellCanvas::OnFocusKill, this);
+    cursors[SHELL_CURSOR_ARROW] = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_DEFAULT);
+    cursors[SHELL_CURSOR_CROSS] = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_CROSSHAIR);
+    cursors[SHELL_CURSOR_HAND] = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_POINTER);
+    cursors[SHELL_CURSOR_IBEAM] = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_TEXT);
+    cursors[SHELL_CURSOR_SIZENS] = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_NS_RESIZE);
+    cursors[SHELL_CURSOR_SIZEWE] = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_EW_RESIZE);
+    cursors[SHELL_CURSOR_SIZING] = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_NWSE_RESIZE);
+    SDL_GetWindowSize(window, &clientW, &clientH);
     imguiSetClipboardFns(dialogClipboardGet, dialogClipboardSet, nullptr);
 }
 
@@ -152,6 +141,12 @@ ShellCanvas::~ShellCanvas() {
         bgfxBackendRelease();
         backendHeld = false;
     }
+    for (size_t i = 0; i < 7; i++) {
+        if (cursors[i] != nullptr) {
+            SDL_DestroyCursor(cursors[i]);
+            cursors[i] = nullptr;
+        }
+    }
 }
 
 SizerLayout::Layout &ShellCanvas::layout() {
@@ -165,17 +160,15 @@ void ShellCanvas::attachPanel(int panelId, PanelView *panel) {
     }
     panels[panelId] = panel;
     if (panel != nullptr) {
-        panel->onRefreshRequest = [this]() { Refresh(); };
         panel->onCursorRequest = [this, panel](int cursorId) {
             if (panel == hoverPanel && dragSplit < 0 && dividerAt(lastMouseX, lastMouseY) < 0) {
                 applyCursor(cursorId);
             }
         };
         panel->onFocusRequest = [panel]() { panel->setFocused(true); };
-        panel->onHelpTip = [this](const std::string &tip) { menuState().statusText = tip; };
+        panel->onHelpTip = [](const std::string &tip) { menuState().statusText = tip; };
         panel->onDeferAction = [this](std::function<void()> action) { deferred.push_back(action); };
     }
-    Refresh();
 }
 
 void ShellCanvas::queueDialogKey(ImGuiKey key, bool down) {
@@ -204,7 +197,6 @@ void ShellCanvas::feedDialogKey(const KeyEvent &event, bool down) {
         dialogAlt = alt;
     }
     queueDialogKey(mapDialogKey(event.code), down);
-    Refresh();
 }
 
 void ShellCanvas::feedDialogText(const char *utf8) {
@@ -219,7 +211,6 @@ void ShellCanvas::feedDialogText(const char *utf8) {
             dialogText[have + add] = '\0';
         }
     }
-    Refresh();
 }
 
 bool ShellCanvas::inputCaptured(float x, float y) {
@@ -254,12 +245,17 @@ void ShellCanvas::drainActions() {
 }
 
 void ShellCanvas::applyCursor(int cursorId) {
-    int id = cursorId < 0 ? (int)wxCURSOR_ARROW : cursorId;
+    int id = cursorId < 0 ? (int)SHELL_CURSOR_ARROW : cursorId;
+    if (id < 0 || id > SHELL_CURSOR_SIZING) {
+        id = SHELL_CURSOR_ARROW;
+    }
     if (id == appliedCursor) {
         return;
     }
     appliedCursor = id;
-    SetCursor(wxCursor(static_cast<wxStockCursor>(id)));
+    if (cursors[id] != nullptr) {
+        SDL_SetCursor(cursors[id]);
+    }
 }
 
 void ShellCanvas::trackSplit(int id) {
@@ -281,16 +277,27 @@ PanelView *ShellCanvas::panelAt(float x, float y) {
     return nullptr;
 }
 
-bool ShellCanvas::panelContainsScreen(int panelId, const wxPoint &screenPt) {
+bool ShellCanvas::panelContainsScreen(int panelId, float screenX, float screenY) {
     refreshLayout();
     auto it = rects.find(panelId);
     if (it == rects.end()) {
         return false;
     }
     const SizerLayout::Rect &r = it->second;
-    wxPoint origin = ClientToScreen(wxPoint(0, 0));
-    wxRect rect(origin.x + (int)r.x, origin.y + (int)r.y, (int)r.w, (int)r.h);
-    return rect.Contains(screenPt);
+    int ox = 0;
+    int oy = 0;
+    SDL_GetWindowPosition(window, &ox, &oy);
+    int top = 0;
+    int left = 0;
+    int bottom = 0;
+    int right = 0;
+    if (SDL_GetWindowBordersSize(window, &top, &left, &bottom, &right)) {
+        ox += left;
+        oy += top;
+    }
+    float lx = screenX - (float)ox;
+    float ly = screenY - (float)oy;
+    return lx >= r.x && lx < r.x + r.w && ly >= r.y && ly < r.y + r.h;
 }
 
 void ShellCanvas::tick() {
@@ -301,37 +308,34 @@ void ShellCanvas::tick() {
     }
     drainActions();
     serviceDeviceDialog();
-    Refresh();
 }
 
-void ShellCanvas::OnPaint(wxPaintEvent &WXUNUSED(event)) {
-    wxPaintDC dc(this);
+void ShellCanvas::render() {
     if (!ensureBackend()) {
-        const RGBA4f &bg = ThemeMgr::mgr.currentTheme->generalBackground;
-        dc.SetBackground(wxBrush(wxColour(clampByte(bg.r), clampByte(bg.g), clampByte(bg.b))));
-        dc.Clear();
+        static bool logged = false;
+        if (!logged) {
+            logged = true;
+            std::fprintf(stderr, "bgfx backend unavailable; rendering disabled\n");
+        }
         return;
     }
-    wxSize size = GetClientSize();
-    if (size.x <= 0 || size.y <= 0) {
+    if (clientW <= 0 || clientH <= 0) {
         return;
     }
     double nowS = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
-    double minInterval =
-        (double)wxGetApp().getAppFrame()->getFrameIntervalMs() / 1000.0;
-    if (size == lastPaintSize && nowS - lastPaintS < minInterval) {
-        return;
+    float contentScale = SDL_GetWindowDisplayScale(window);
+    if (contentScale <= 0.0f) {
+        contentScale = 1.0f;
     }
-    lastPaintSize = size;
     if (!isMainWindow) {
         if (!bgfx::isValid(fb)) {
             void *nwh = nullptr;
             void *ndt = nullptr;
-            if (!bgfxNativeHandles(this, nwh, ndt)) {
+            if (!bgfxNativeHandles(window, nwh, ndt)) {
                 return;
             }
-            double scale = GetContentScaleFactor();
-            fb = bgfxBackendSwapchain(nwh, ndt, (int)(size.x * scale), (int)(size.y * scale));
+            fb = bgfxBackendSwapchain(
+                nwh, ndt, (int)(clientW * contentScale), (int)(clientH * contentScale));
             if (!bgfx::isValid(fb)) {
                 return;
             }
@@ -363,7 +367,7 @@ void ShellCanvas::OnPaint(wxPaintEvent &WXUNUSED(event)) {
     if (dt > 0.1f) {
         dt = 0.1f;
     }
-    imguiBeginFrame(in, size.x, size.y, dt, (float)GetContentScaleFactor());
+    imguiBeginFrame(in, clientW, clientH, dt, contentScale);
     for (auto &kv : panels) {
         if (kv.second == nullptr) {
             continue;
@@ -373,7 +377,7 @@ void ShellCanvas::OnPaint(wxPaintEvent &WXUNUSED(event)) {
             continue;
         }
         const SizerLayout::Rect &r = it->second;
-        kv.second->setViewRect(r.x, r.y, r.w, r.h, (float)GetContentScaleFactor());
+        kv.second->setViewRect(r.x, r.y, r.w, r.h, contentScale);
         kv.second->renderView();
     }
     ImDrawList *fg = ImGui::GetForegroundDrawList();
@@ -413,25 +417,25 @@ void ShellCanvas::OnPaint(wxPaintEvent &WXUNUSED(event)) {
             fg->AddLine(ImVec2(sr.x, dpos), ImVec2(sr.x + sr.w, dpos), col, thick);
         }
     }
-    drawMenuStrip(0.0f, 0.0f, (float)size.x, kMenuStripH,
+    drawMenuStrip(0.0f, 0.0f, (float)clientW, kMenuStripH,
         [this](std::function<void()> action) { deferred.push_back(action); });
-    drawStatusStrip(0.0f, (float)size.y - kStatusStripH, (float)size.x, kStatusStripH);
+    drawStatusStrip(0.0f, (float)clientH - kStatusStripH, (float)clientW, kStatusStripH);
 #if ENABLE_DIGITAL_LAB
-    drawDigitalConsoles((float)size.x, (float)size.y);
+    drawDigitalConsoles((float)clientW, (float)clientH);
 #endif
     if (deviceDialogState().open) {
-        drawDeviceOverlay(deviceDialogState(), (float)size.x, (float)size.y,
+        drawDeviceOverlay(deviceDialogState(), (float)clientW, (float)clientH,
             [this](std::function<void()> action) { deferred.push_back(action); });
     }
     if (dialogState().open) {
-        DialogAction action = drawDialogOverlay(dialogState(), (float)size.x, (float)size.y);
+        DialogAction action = drawDialogOverlay(dialogState(), (float)clientW, (float)clientH);
         if (action == DialogAction::Submitted) {
             DialogState submitted = dialogState();
             deferred.push_back([submitted]() { applyDialogSubmit(submitted); });
         }
     }
     if (confirmState().open) {
-        DialogAction action = drawConfirmOverlay(confirmState(), (float)size.x, (float)size.y);
+        DialogAction action = drawConfirmOverlay(confirmState(), (float)clientW, (float)clientH);
         if (action == DialogAction::Submitted) {
             std::function<void()> onOK = confirmState().onOK;
             deferred.push_back([onOK]() {
@@ -442,7 +446,7 @@ void ShellCanvas::OnPaint(wxPaintEvent &WXUNUSED(event)) {
         }
     }
     if (promptState().open) {
-        DialogAction action = drawPromptOverlay(promptState(), (float)size.x, (float)size.y);
+        DialogAction action = drawPromptOverlay(promptState(), (float)clientW, (float)clientH);
         if (action == DialogAction::Submitted) {
             std::string value(promptState().buf);
             std::function<void(const std::string &)> onSubmit = promptState().onSubmit;
@@ -454,14 +458,14 @@ void ShellCanvas::OnPaint(wxPaintEvent &WXUNUSED(event)) {
         }
     }
     if (aboutState().open) {
-        drawAboutOverlay(aboutState(), (float)size.x, (float)size.y);
+        drawAboutOverlay(aboutState(), (float)clientW, (float)clientH);
     }
 #ifdef USE_HAMLIB
     if (portState().open) {
-        DialogAction action = drawPortOverlay(portState(), (float)size.x, (float)size.y);
+        DialogAction action = drawPortOverlay(portState(), (float)clientW, (float)clientH);
         if (action == DialogAction::Submitted) {
             std::string value(portState().fieldBuf);
-            deferred.push_back([value]() { wxGetApp().getAppFrame()->setRigControlPort(value); });
+            deferred.push_back([value]() { GetCubicSDR().getAppFrame()->setRigControlPort(value); });
         }
     }
 #endif
@@ -469,12 +473,18 @@ void ShellCanvas::OnPaint(wxPaintEvent &WXUNUSED(event)) {
     bgfx::frame();
 }
 
-void ShellCanvas::OnSize(wxSizeEvent &event) {
-    event.Skip();
-    wxSize size = GetClientSize() * GetContentScaleFactor();
-    if (size.x <= 0 || size.y <= 0) {
+void ShellCanvas::onResize(int w, int h) {
+    clientW = w;
+    clientH = h;
+    int pxW = 0;
+    int pxH = 0;
+    SDL_GetWindowSizeInPixels(window, &pxW, &pxH);
+    if (pxW <= 0 || pxH <= 0) {
         return;
     }
+    Size size;
+    size.x = pxW;
+    size.y = pxH;
     if (size == lastSize) {
         return;
     }
@@ -485,7 +495,7 @@ void ShellCanvas::OnSize(wxSizeEvent &event) {
     if (isMainWindow) {
         void *nwh = nullptr;
         void *ndt = nullptr;
-        if (bgfxNativeHandles(this, nwh, ndt)) {
+        if (bgfxNativeHandles(window, nwh, ndt)) {
             bgfx::SwapChain desc{};
             desc.width = (uint32_t)size.x;
             desc.height = (uint32_t)size.y;
@@ -497,17 +507,15 @@ void ShellCanvas::OnSize(wxSizeEvent &event) {
         bgfx::destroy(fb);
         fb = BGFX_INVALID_HANDLE;
     }
-    Refresh();
 }
 
-void ShellCanvas::OnMotion(wxMouseEvent &event) {
-    shiftDown = event.ShiftDown();
-    altDown = event.AltDown();
-    lastMouseX = (float)event.GetX();
-    lastMouseY = (float)event.GetY();
+void ShellCanvas::feedMotion(float x, float y, bool shift, bool alt) {
+    shiftDown = shift;
+    altDown = alt;
+    lastMouseX = x;
+    lastMouseY = y;
     mouseIn = true;
     if (inputCaptured(lastMouseX, lastMouseY)) {
-        Refresh();
         return;
     }
     refreshLayout();
@@ -515,53 +523,44 @@ void ShellCanvas::OnMotion(wxMouseEvent &event) {
         float pos = tree.isVertical(dragSplit) ? lastMouseX : lastMouseY;
         tree.drag(dragSplit, pos - dragGrab);
         refreshLayout();
-        applyCursor(tree.isVertical(dragSplit) ? (int)wxCURSOR_SIZEWE : (int)wxCURSOR_SIZENS);
-        Refresh();
+        applyCursor(tree.isVertical(dragSplit) ? (int)SHELL_CURSOR_SIZEWE : (int)SHELL_CURSOR_SIZENS);
         return;
     }
     int div = dividerAt(lastMouseX, lastMouseY);
     PanelView *hovered = div >= 0 ? nullptr : panelAt(lastMouseX, lastMouseY);
     updateHover(hovered, shiftDown, altDown);
     if (div >= 0) {
-        applyCursor(tree.isVertical(div) ? (int)wxCURSOR_SIZEWE : (int)wxCURSOR_SIZENS);
+        applyCursor(tree.isVertical(div) ? (int)SHELL_CURSOR_SIZEWE : (int)SHELL_CURSOR_SIZENS);
     } else if (hovered != nullptr) {
         applyCursor(hovered->currentCursor());
         hovered->feedMotion(lastMouseX, lastMouseY, shiftDown, altDown);
     } else {
         applyCursor(-1);
     }
-    Refresh();
 }
 
-void ShellCanvas::OnButton(wxMouseEvent &event) {
-    shiftDown = event.ShiftDown();
-    altDown = event.AltDown();
-    lastMouseX = (float)event.GetX();
-    lastMouseY = (float)event.GetY();
-    wxEventType type = event.GetEventType();
+void ShellCanvas::feedButton(
+    int button, int clicks, bool down, float x, float y, bool shift, bool alt) {
+    shiftDown = shift;
+    altDown = alt;
+    lastMouseX = x;
+    lastMouseY = y;
     if (inputCaptured(lastMouseX, lastMouseY)) {
-        if (type == wxEVT_LEFT_DOWN || type == wxEVT_LEFT_DCLICK) {
-            leftDown = true;
-        } else if (type == wxEVT_LEFT_UP) {
-            leftDown = false;
-        } else if (type == wxEVT_RIGHT_DOWN) {
-            rightDown = true;
-        } else if (type == wxEVT_RIGHT_UP) {
-            rightDown = false;
-        } else if (type == wxEVT_MIDDLE_DOWN) {
-            middleDown = true;
-        } else if (type == wxEVT_MIDDLE_UP) {
-            middleDown = false;
+        if (button == 0) {
+            leftDown = down;
+        } else if (button == 1) {
+            rightDown = down;
+        } else if (button == 2) {
+            middleDown = down;
         }
-        Refresh();
         return;
     }
     refreshLayout();
-    if (type == wxEVT_LEFT_DOWN || type == wxEVT_LEFT_DCLICK) {
+    if (button == 0 && down) {
         int div = dividerAt(lastMouseX, lastMouseY);
         if (div >= 0) {
             transferFocus(nullptr);
-            if (type == wxEVT_LEFT_DCLICK) {
+            if (clicks >= 2) {
                 if (onSplitDoubleClick) {
                     onSplitDoubleClick(div);
                 }
@@ -573,11 +572,10 @@ void ShellCanvas::OnButton(wxMouseEvent &event) {
                 float pos = tree.isVertical(div) ? lastMouseX : lastMouseY;
                 dragGrab = pos - start;
             }
-            Refresh();
             return;
         }
     }
-    if (type == wxEVT_LEFT_UP) {
+    if (button == 0 && !down) {
         bool wasDragging = dragSplit >= 0;
         if (wasDragging && onSplitChanged) {
             onSplitChanged(dragSplit, tree.getFrac(dragSplit));
@@ -588,7 +586,7 @@ void ShellCanvas::OnButton(wxMouseEvent &event) {
             PanelView *hovered = div >= 0 ? nullptr : panelAt(lastMouseX, lastMouseY);
             updateHover(hovered, shiftDown, altDown);
             if (div >= 0) {
-                applyCursor(tree.isVertical(div) ? (int)wxCURSOR_SIZEWE : (int)wxCURSOR_SIZENS);
+                applyCursor(tree.isVertical(div) ? (int)SHELL_CURSOR_SIZEWE : (int)SHELL_CURSOR_SIZENS);
             } else if (hovered != nullptr) {
                 applyCursor(hovered->currentCursor());
             } else {
@@ -597,96 +595,77 @@ void ShellCanvas::OnButton(wxMouseEvent &event) {
         }
     }
     PanelView *target = panelAt(lastMouseX, lastMouseY);
-    if (type == wxEVT_LEFT_DOWN) {
+    if (button == 0 && down) {
         leftDown = true;
         transferFocus(target);
         if (target != nullptr) {
-            target->feedButtonDown(0, 1, lastMouseX, lastMouseY, shiftDown, altDown);
+            target->feedButtonDown(0, clicks >= 2 ? 2 : 1, lastMouseX, lastMouseY, shiftDown, altDown);
         }
-    } else if (type == wxEVT_LEFT_DCLICK) {
-        leftDown = true;
-        transferFocus(target);
-        if (target != nullptr) {
-            target->feedButtonDown(0, 2, lastMouseX, lastMouseY, shiftDown, altDown);
-        }
-    } else if (type == wxEVT_LEFT_UP) {
+    } else if (button == 0) {
         leftDown = false;
         if (target != nullptr) {
             target->feedButtonUp(0, lastMouseX, lastMouseY, shiftDown, altDown);
         }
-    } else if (type == wxEVT_RIGHT_DOWN) {
+    } else if (button == 1 && down) {
         rightDown = true;
         transferFocus(target);
         if (target != nullptr) {
             target->feedButtonDown(1, 1, lastMouseX, lastMouseY, shiftDown, altDown);
         }
-    } else if (type == wxEVT_RIGHT_UP) {
+    } else if (button == 1) {
         rightDown = false;
         if (target != nullptr) {
             target->feedButtonUp(1, lastMouseX, lastMouseY, shiftDown, altDown);
         }
-    } else if (type == wxEVT_MIDDLE_DOWN) {
+    } else if (button == 2 && down) {
         middleDown = true;
         transferFocus(target);
         if (target != nullptr) {
             target->feedButtonDown(2, 1, lastMouseX, lastMouseY, shiftDown, altDown);
         }
-    } else if (type == wxEVT_MIDDLE_UP) {
+    } else if (button == 2) {
         middleDown = false;
         if (target != nullptr) {
             target->feedButtonUp(2, lastMouseX, lastMouseY, shiftDown, altDown);
         }
     }
-    Refresh();
 }
 
-void ShellCanvas::OnWheel(wxMouseEvent &event) {
-    shiftDown = event.ShiftDown();
-    altDown = event.AltDown();
-    lastMouseX = (float)event.GetX();
-    lastMouseY = (float)event.GetY();
+void ShellCanvas::feedWheel(float x, float y, float rotX, float rotY, bool shift, bool alt) {
+    shiftDown = shift;
+    altDown = alt;
+    lastMouseX = x;
+    lastMouseY = y;
     if (inputCaptured(lastMouseX, lastMouseY)) {
-        int delta = event.GetWheelDelta();
-        if (delta == 0) {
-            delta = 120;
-        }
-        int rot = event.GetWheelRotation() * 120 / delta;
-        if (event.GetWheelAxis() == wxMOUSE_WHEEL_HORIZONTAL) {
-            wheelX += (float)rot / 120.0f;
-        } else {
-            wheelY += (float)rot / 120.0f;
-        }
-        Refresh();
+        wheelX += rotX;
+        wheelY += rotY;
         return;
     }
-    int delta = event.GetWheelDelta();
-    if (delta == 0) {
-        delta = 120;
-    }
-    int rot = event.GetWheelRotation() * 120 / delta;
+    int rotH = (int)std::round(rotX * 120.0f);
+    int rotV = (int)std::round(rotY * 120.0f);
     PanelView *target = panelAt(lastMouseX, lastMouseY);
-    if (event.GetWheelAxis() == wxMOUSE_WHEEL_HORIZONTAL) {
+    if (rotH != 0) {
         if (target != nullptr) {
-            target->feedWheel(0, rot, shiftDown, altDown);
+            target->feedWheel(0, rotH, shiftDown, altDown);
         }
-        wheelX += (float)rot / 120.0f;
-    } else {
-        if (target != nullptr) {
-            target->feedWheel(rot, 0, shiftDown, altDown);
-        }
-        wheelY += (float)rot / 120.0f;
+        wheelX += rotX;
     }
-    Refresh();
+    if (rotV != 0) {
+        if (target != nullptr) {
+            target->feedWheel(rotV, 0, shiftDown, altDown);
+        }
+        wheelY += rotY;
+    }
 }
 
-void ShellCanvas::OnEnter(wxMouseEvent &event) {
-    shiftDown = event.ShiftDown();
-    altDown = event.AltDown();
+void ShellCanvas::feedEnter() {
+    SDL_Keymod mod = SDL_GetModState();
+    shiftDown = (mod & (SDL_KMOD_LSHIFT | SDL_KMOD_RSHIFT)) != 0;
+    altDown = (mod & (SDL_KMOD_LALT | SDL_KMOD_RALT)) != 0;
     mouseIn = true;
-    Refresh();
 }
 
-void ShellCanvas::OnLeave(wxMouseEvent &WXUNUSED(event)) {
+void ShellCanvas::feedLeave() {
     if (hoverPanel != nullptr) {
         hoverPanel->feedLeave();
         hoverPanel = nullptr;
@@ -699,18 +678,14 @@ void ShellCanvas::OnLeave(wxMouseEvent &WXUNUSED(event)) {
     lastMouseX = -1.0f;
     lastMouseY = -1.0f;
     applyCursor(-1);
-    Refresh();
 }
 
-void ShellCanvas::OnFocusSet(wxFocusEvent &event) {
-    event.Skip();
-}
-
-void ShellCanvas::OnFocusKill(wxFocusEvent &event) {
-    event.Skip();
-    for (auto &kv : panels) {
-        if (kv.second != nullptr) {
-            kv.second->feedFocus(false);
+void ShellCanvas::feedFocus(bool focused) {
+    if (!focused) {
+        for (auto &kv : panels) {
+            if (kv.second != nullptr) {
+                kv.second->feedFocus(false);
+            }
         }
     }
 }
@@ -721,13 +696,12 @@ bool ShellCanvas::ensureBackend() {
     }
     void *nwh = nullptr;
     void *ndt = nullptr;
-    if (!bgfxNativeHandles(this, nwh, ndt)) {
+    if (!bgfxNativeHandles(window, nwh, ndt)) {
         return false;
     }
-    wxSize size = GetClientSize();
-    double scale = GetContentScaleFactor();
-    int pw = (int)(size.x * scale);
-    int ph = (int)(size.y * scale);
+    int pw = 0;
+    int ph = 0;
+    SDL_GetWindowSizeInPixels(window, &pw, &ph);
     if (pw <= 0 || ph <= 0) {
         return false;
     }
@@ -739,9 +713,7 @@ bool ShellCanvas::ensureBackend() {
 }
 
 void ShellCanvas::refreshLayout() {
-    wxSize size = GetClientSize();
-    SizerLayout::Rect container{
-        0.0f, kMenuStripH, (float)size.x, (float)size.y - kMenuStripH - kStatusStripH};
+    SizerLayout::Rect container{0.0f, kMenuStripH, (float)clientW, (float)clientH - kMenuStripH - kStatusStripH};
     rects = tree.layout(container);
     for (auto &kv : rects) {
         SizerLayout::Rect &r = kv.second;
@@ -828,17 +800,12 @@ void LogoPanel::drawView(const BgfxEdges & /*edges*/, float /*mx*/, float /*my*/
     dl->AddRectFilled(origin, ImVec2(origin.x + wsize.x, origin.y + wsize.y), bgColor);
     if (!attempted && bgfxBackendIsReady() && !imagePath.empty()) {
         attempted = true;
-        wxImage image;
-        if (image.LoadFile(imagePath, wxBITMAP_TYPE_ANY) && image.IsOk()) {
-            imgW = image.GetWidth();
-            imgH = image.GetHeight();
-            std::vector<uint8_t> rgba((size_t)imgW * (size_t)imgH * 4u, 255);
-            const uint8_t *rgb = image.GetData();
-            for (int i = 0; i < imgW * imgH; i++) {
-                rgba[(size_t)i * 4u + 0u] = rgb[(size_t)i * 3u + 0u];
-                rgba[(size_t)i * 4u + 1u] = rgb[(size_t)i * 3u + 1u];
-                rgba[(size_t)i * 4u + 2u] = rgb[(size_t)i * 3u + 2u];
-            }
+        std::vector<uint8_t> rgba;
+        unsigned w = 0;
+        unsigned h = 0;
+        if (lodepng::decode(rgba, w, h, imagePath) == 0 && w > 0 && h > 0) {
+            imgW = (int)w;
+            imgH = (int)h;
             tex = bgfx::createTexture2D(
                 (uint16_t)imgW, (uint16_t)imgH, false, 1, bgfx::TextureFormat::RGBA8, 0,
                 bgfx::copy(rgba.data(), (uint32_t)rgba.size()));

@@ -19,7 +19,6 @@
 #include "Frequency.h"
 #include "WaterfallCanvas.h"
 
-#include <wx/cursor.h>
 
 #include <algorithm>
 #include <cfloat>
@@ -65,7 +64,7 @@ SpectrumCanvas::SpectrumCanvas(const std::string &windowName)
       lastGainY01(0.0f), rightOriginY01(0.0f), mouseX01(0.0f), lastStatusX(-FLT_MAX),
       lastStatusY(-FLT_MAX), lastCursor(-1) {
     visualDataQueue->set_max_num_items(1);
-    requestCursor(wxCURSOR_CROSS);
+    requestCursor(SHELL_CURSOR_CROSS);
 }
 
 SpectrumCanvas::~SpectrumCanvas() = default;
@@ -105,8 +104,8 @@ void SpectrumCanvas::setView(long long center_freq_in, long long bandwidth_in) {
 
 void SpectrumCanvas::disableView() {
     isView = false;
-    centerFreq = wxGetApp().getFrequency();
-    bandwidth = wxGetApp().getSampleRate();
+    centerFreq = GetCubicSDR().getFrequency();
+    bandwidth = GetCubicSDR().getSampleRate();
     lastBandwidth = 0;
 }
 
@@ -122,7 +121,7 @@ long long SpectrumCanvas::getCenterFrequency() const {
     if (isView) {
         return centerFreq;
     }
-    return wxGetApp().getFrequency();
+    return GetCubicSDR().getFrequency();
 }
 
 void SpectrumCanvas::setBandwidth(long long bandwidth_in) {
@@ -133,11 +132,11 @@ long long SpectrumCanvas::getBandwidth() const {
     if (isView) {
         return bandwidth;
     }
-    return wxGetApp().getSampleRate();
+    return GetCubicSDR().getSampleRate();
 }
 
 void SpectrumCanvas::moveCenterFrequency(long long freqChange) {
-    long long freq = wxGetApp().getFrequency();
+    long long freq = GetCubicSDR().getFrequency();
 
     if (isView) {
         centerFreq -= freqChange;
@@ -149,9 +148,9 @@ void SpectrumCanvas::moveCenterFrequency(long long freqChange) {
         long long bwOfs = (centerFreq > freq) ? ((long long)bandwidth / 2) : (-(long long)bandwidth / 2);
         long long freqEdge = centerFreq + bwOfs;
 
-        if (abs(freq - freqEdge) > (wxGetApp().getSampleRate() / 2)) {
-            freqChange = -((centerFreq > freq) ? (freqEdge - freq - (wxGetApp().getSampleRate() / 2))
-                                              : (freqEdge - freq + (wxGetApp().getSampleRate() / 2)));
+        if (abs(freq - freqEdge) > (GetCubicSDR().getSampleRate() / 2)) {
+            freqChange = -((centerFreq > freq) ? (freqEdge - freq - (GetCubicSDR().getSampleRate() / 2))
+                                              : (freqEdge - freq + (GetCubicSDR().getSampleRate() / 2)));
         } else {
             freqChange = 0;
         }
@@ -159,12 +158,12 @@ void SpectrumCanvas::moveCenterFrequency(long long freqChange) {
 
     if (freqChange) {
         freq -= freqChange;
-        wxGetApp().setFrequency(freq);
+        GetCubicSDR().setFrequency(freq);
     }
 
     if (isView) {
         long long pinned =
-            pinViewCenter(centerFreq, bandwidth, wxGetApp().getFrequency(), wxGetApp().getSampleRate());
+            pinViewCenter(centerFreq, bandwidth, GetCubicSDR().getFrequency(), GetCubicSDR().getSampleRate());
         if (pinned != centerFreq) {
             centerFreq = pinned;
             if (waterfallCanvas) {
@@ -199,15 +198,15 @@ void SpectrumCanvas::setFFTSize(int fftSize_in) {
 }
 
 void SpectrumCanvas::updateScaleFactor(float factor) {
-    SpectrumVisualProcessor *sp = wxGetApp().getSpectrumProcessor();
-    FFTVisualDataThread *wdt = wxGetApp().getAppFrame()->getWaterfallDataThread();
+    SpectrumVisualProcessor *sp = GetCubicSDR().getSpectrumProcessor();
+    FFTVisualDataThread *wdt = GetCubicSDR().getAppFrame()->getWaterfallDataThread();
     SpectrumVisualProcessor *wp = wdt->getProcessor();
 
     scaleFactor = factor;
     sp->setScaleFactor(factor);
     wp->setScaleFactor(factor);
-    if (wxGetApp().getDemodSpectrumProcessor()) {
-        wxGetApp().getDemodSpectrumProcessor()->setScaleFactor(factor);
+    if (GetCubicSDR().getDemodSpectrumProcessor()) {
+        GetCubicSDR().getDemodSpectrumProcessor()->setScaleFactor(factor);
     }
 }
 
@@ -226,33 +225,33 @@ void SpectrumCanvas::updateScaleFactorFromYMove(float yDeltaMouseMove) {
 }
 
 void SpectrumCanvas::resetScaleFactorFromClick() {
-    scaleFactor = wxGetApp().getSpectrumProcessor()->getScaleFactor();
+    scaleFactor = GetCubicSDR().getSpectrumProcessor()->getScaleFactor();
     resetScaleFactor = true;
 
-    wxGetApp().getSpectrumProcessor()->setPeakHold(wxGetApp().getSpectrumProcessor()->getPeakHold());
+    GetCubicSDR().getSpectrumProcessor()->setPeakHold(GetCubicSDR().getSpectrumProcessor()->getPeakHold());
 
-    if (wxGetApp().getDemodSpectrumProcessor()) {
-        wxGetApp().getDemodSpectrumProcessor()->setPeakHold(wxGetApp().getSpectrumProcessor()->getPeakHold());
+    if (GetCubicSDR().getDemodSpectrumProcessor()) {
+        GetCubicSDR().getDemodSpectrumProcessor()->setPeakHold(GetCubicSDR().getSpectrumProcessor()->getPeakHold());
     }
 }
 
 void SpectrumCanvas::updateCursor(bool left, bool right) {
-    wxStockCursor code = left ? wxCURSOR_SIZEWE : (right ? wxCURSOR_SIZENS : wxCURSOR_CROSS);
-    if ((int)code != lastCursor) {
-        lastCursor = (int)code;
+    int code = left ? SHELL_CURSOR_SIZEWE : (right ? SHELL_CURSOR_SIZENS : SHELL_CURSOR_CROSS);
+    if (code != lastCursor) {
+        lastCursor = code;
         requestCursor(code);
     }
 }
 
 void SpectrumCanvas::onEnterView() {
-    requestCursor(wxCURSOR_CROSS);
-    lastCursor = (int)wxCURSOR_CROSS;
+    requestCursor(SHELL_CURSOR_CROSS);
+    lastCursor = (int)SHELL_CURSOR_CROSS;
     requestFocus();
 }
 
 void SpectrumCanvas::onLeaveView() {
-    requestCursor(wxCURSOR_CROSS);
-    lastCursor = (int)wxCURSOR_CROSS;
+    requestCursor(SHELL_CURSOR_CROSS);
+    lastCursor = (int)SHELL_CURSOR_CROSS;
     leftDown = false;
     rightDown = false;
 }
@@ -342,7 +341,7 @@ void SpectrumCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
         rightDown = true;
         lastGainY01 = my01;
         rightOriginY01 = my01;
-        scaleFactor = wxGetApp().getSpectrumProcessor()->getScaleFactor();
+        scaleFactor = GetCubicSDR().getSpectrumProcessor()->getScaleFactor();
     }
     if (scaleFactorEnabled && rightDown && hovered && !leftDown) {
         updateScaleFactorFromYMove(my01 - lastGainY01);
@@ -365,7 +364,7 @@ void SpectrumCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
                 "Right-drag or SHIFT+UP/DOWN to adjust visual gain, right-click to reset it. 'B' to toggle decibels "
                 "display.");
         } else {
-            auto demodTip = wxGetApp().getDemodMgr().getCurrentModem();
+            auto demodTip = GetCubicSDR().getDemodMgr().getCurrentModem();
             if (demodTip) {
                 showHelpTip("Spectrum of " + demodTip->getDemodulatorType() + ": "
                         + frequencyToStr(demodTip->getFrequency()));
@@ -477,8 +476,8 @@ void SpectrumCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
     int viewW = (int)wsize.x;
     int viewH = (int)wsize.y;
     float labelFontPx = 16.0f * (float)fontScale;
-    auto demods = wxGetApp().getDemodMgr().getDemodulators();
-    auto selectedDemodulator = wxGetApp().getDemodMgr().getCurrentModem();
+    auto demods = GetCubicSDR().getDemodMgr().getDemodulators();
+    auto selectedDemodulator = GetCubicSDR().getDemodMgr().getCurrentModem();
     for (auto &demod : demods) {
         if (!demod->isActive()) {
             continue;
@@ -487,9 +486,9 @@ void SpectrumCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
         const ThemeColor &color = isSelected ? hover : highlight;
         long long demodFreq = demod->getFrequency();
         if (demod->isDeltaLock()) {
-            demodFreq = wxGetApp().getFrequency() + demod->getDeltaLockOfs();
+            demodFreq = GetCubicSDR().getFrequency() + demod->getDeltaLockOfs();
         }
-        bool soloMode = wxGetApp().getSoloMode();
+        bool soloMode = GetCubicSDR().getSoloMode();
         long long timeMs = 0;
         if (demod->isRecording()) {
             timeMs = std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -533,7 +532,7 @@ void SpectrumCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
 
     if (waterfallCanvas && !waterfallCanvas->getHoverDemod()) {
         if (waterfallCanvas->isMouseInView()) {
-            int snap = wxGetApp().getFrequencySnap();
+            int snap = GetCubicSDR().getFrequencySnap();
             long long freq = getFrequencyAt(waterfallCanvas->hoverX01());
             if (snap > 1) {
                 freq = (long long)(roundf((float)freq / (float)snap) * (float)snap);
@@ -545,9 +544,9 @@ void SpectrumCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
             const ThemeColor &color = ghostNew ? isNew : hover;
             DemodMarkers::MarkerInput in;
             in.freqHz = freq;
-            in.bandwidthHz = wxGetApp().getDemodMgr().getLastBandwidth();
+            in.bandwidthHz = GetCubicSDR().getDemodMgr().getLastBandwidth();
             in.sideband =
-                DemodMarkers::sidebandForType(wxGetApp().getDemodMgr().getLastDemodulatorType());
+                DemodMarkers::sidebandForType(GetCubicSDR().getDemodMgr().getLastDemodulatorType());
             in.viewCenterHz = getCenterFrequency();
             in.viewSpanHz = getBandwidth();
             in.viewWidthPx = viewW;
@@ -580,7 +579,7 @@ void SpectrumCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
     }
 
     if (showDb) {
-        float dbOfs = useDbOfs ? (float)wxGetApp().getConfig()->getDBOffset() : 0.0f;
+        float dbOfs = useDbOfs ? (float)GetCubicSDR().getConfig()->getDBOffset() : 0.0f;
         SpectrumTicks::DbLabels db =
             SpectrumTicks::dbLabels((double)ceilValue, (double)floorValue, fftSize, (double)dbOfs);
         ImU32 chipL = IM_COL32(51, 51, 51, 255);

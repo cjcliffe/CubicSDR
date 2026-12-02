@@ -16,7 +16,6 @@
 #include "DemodulatorMgr.h"
 #include "ui/imgui/DialogState.h"
 
-#include <wx/cursor.h>
 
 #include <cmath>
 #include <string>
@@ -190,13 +189,13 @@ void TuningCanvas::OnKeyDown(KeyEvent &event) {
     view.altDown = event.alt;
     if (event.code == SHELL_KEY_SPACE) {
         if (view.hoverState == TUNING_HOVER_CENTER) {
-            wxGetApp().showFrequencyInput(FDIALOG_TARGET_CENTERFREQ);
+            GetCubicSDR().showFrequencyInput(FDIALOG_TARGET_CENTERFREQ);
         } else if (view.hoverState == TUNING_HOVER_FREQ) {
-            wxGetApp().showFrequencyInput(FDIALOG_TARGET_FREQ);
+            GetCubicSDR().showFrequencyInput(FDIALOG_TARGET_FREQ);
         } else if (view.hoverState == TUNING_HOVER_BW) {
-            wxGetApp().showFrequencyInput(FDIALOG_TARGET_BANDWIDTH);
+            GetCubicSDR().showFrequencyInput(FDIALOG_TARGET_BANDWIDTH);
         } else {
-            wxGetApp().showFrequencyInput(FDIALOG_TARGET_CENTERFREQ);
+            GetCubicSDR().showFrequencyInput(FDIALOG_TARGET_CENTERFREQ);
         }
     }
 }
@@ -212,10 +211,10 @@ TuningCanvas::ActiveState TuningCanvas::getHoverState() {
 
 void TuningCanvas::StepTuner(
     ActiveState state, TuningDirection tuningDir, int digit, bool preventCarry, bool zeroOut) {
-    auto activeDemod = wxGetApp().getDemodMgr().getCurrentModem();
+    auto activeDemod = GetCubicSDR().getDemodMgr().getCurrentModem();
     if (state == TUNING_HOVER_FREQ && activeDemod) {
         long long demod_freq = activeDemod->getFrequency();
-        long long diff = abs(wxGetApp().getFrequency() - demod_freq);
+        long long diff = abs(GetCubicSDR().getFrequency() - demod_freq);
         TunerStep::StepInput step;
         step.value = demod_freq;
         step.digit = digit;
@@ -226,22 +225,22 @@ void TuningCanvas::StepTuner(
         demod_freq = TunerStep::stepDigit(step);
         long long viewCenter = 0;
         long long viewBandwidth = 0;
-        if (wxGetApp().getMainViewWindow(viewCenter, viewBandwidth)) {
+        if (GetCubicSDR().getMainViewWindow(viewCenter, viewBandwidth)) {
             demod_freq = pinDemodCenter(demod_freq, viewCenter, viewBandwidth);
         }
-        if (wxGetApp().getSampleRate() / 2 < diff) {
-            wxGetApp().setFrequency(demod_freq);
+        if (GetCubicSDR().getSampleRate() / 2 < diff) {
+            GetCubicSDR().setFrequency(demod_freq);
         }
         activeDemod->setTracking(true);
         activeDemod->setFollow(true);
         activeDemod->setFrequency(demod_freq);
         if (activeDemod->isDeltaLock()) {
-            activeDemod->setDeltaLockOfs(deltaLockOffset(activeDemod->getFrequency(), wxGetApp().getFrequency()));
+            activeDemod->setDeltaLockOfs(deltaLockOffset(activeDemod->getFrequency(), GetCubicSDR().getFrequency()));
         }
         activeDemod->updateLabel(demod_freq);
     }
     if (state == TUNING_HOVER_BW) {
-        long nbw = wxGetApp().getDemodMgr().getLastBandwidth();
+        long nbw = GetCubicSDR().getDemodMgr().getLastBandwidth();
         TunerStep::StepInput step;
         step.value = nbw;
         step.digit = digit;
@@ -254,13 +253,13 @@ void TuningCanvas::StepTuner(
         if (nbw > CHANNELIZER_RATE_MAX) {
             nbw = CHANNELIZER_RATE_MAX;
         }
-        wxGetApp().getDemodMgr().setLastBandwidth(nbw);
+        GetCubicSDR().getDemodMgr().setLastBandwidth(nbw);
         if (activeDemod) {
-            activeDemod->setBandwidth(wxGetApp().getDemodMgr().getLastBandwidth());
+            activeDemod->setBandwidth(GetCubicSDR().getDemodMgr().getLastBandwidth());
         }
     }
     if (state == TUNING_HOVER_CENTER) {
-        long long ctr = wxGetApp().getFrequency();
+        long long ctr = GetCubicSDR().getFrequency();
         TunerStep::StepInput step;
         step.value = ctr;
         step.digit = digit;
@@ -269,7 +268,7 @@ void TuningCanvas::StepTuner(
         step.zeroOut = zeroOut;
         step.bottom = view.bottom;
         ctr = TunerStep::stepDigit(step);
-        wxGetApp().setFrequency(ctr);
+        GetCubicSDR().setFrequency(ctr);
     }
     if (state == TUNING_HOVER_PPM) {
         TunerStep::StepInput step;
@@ -285,8 +284,8 @@ void TuningCanvas::StepTuner(
         if (view.currentPPM < -2000) {
             view.currentPPM = -2000;
         }
-        wxGetApp().setPPM(view.currentPPM);
-        wxGetApp().notifyMainUIOfDeviceChange();
+        GetCubicSDR().setPPM(view.currentPPM);
+        GetCubicSDR().notifyMainUIOfDeviceChange();
     }
 }
 
@@ -342,12 +341,12 @@ void TuningCanvas::frameUpdate() {
         }
     }
     long long liveFreq = 0;
-    auto liveDemod = wxGetApp().getDemodMgr().getCurrentModem();
+    auto liveDemod = GetCubicSDR().getDemodMgr().getCurrentModem();
     if (liveDemod != nullptr) {
         liveFreq = liveDemod->getFrequency();
     }
-    long long liveBw = wxGetApp().getDemodMgr().getLastBandwidth();
-    long long liveCenter = wxGetApp().getFrequency();
+    long long liveBw = GetCubicSDR().getDemodMgr().getLastBandwidth();
+    long long liveCenter = GetCubicSDR().getFrequency();
     if (view.firstPaintCheck || liveFreq != view.paintedFreq || liveBw != view.paintedBw
         || liveCenter != view.paintedCenter || view.currentPPM != view.paintedPPM || view.altDown != view.paintedAlt
         || view.shiftDown != view.paintedShift) {
@@ -441,15 +440,15 @@ void TuningCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
                     false, true);
             }
         } else if (tunerHovered && view.hoverState == TUNING_HOVER_FREQ) {
-            int snap = wxGetApp().getFrequencySnap();
+            int snap = GetCubicSDR().getFrequencySnap();
             if (view.hoverIndex == 1) {
-                wxGetApp().setFrequencySnap(1);
+                GetCubicSDR().setFrequencySnap(1);
             } else if (view.hoverIndex > 1 && view.hoverIndex < 8) {
                 int exp = 1;
                 for (int i = 1; i < view.hoverIndex; i++) {
                     exp *= 10;
                 }
-                wxGetApp().setFrequencySnap((snap == exp) ? 1 : exp);
+                GetCubicSDR().setFrequencySnap((snap == exp) ? 1 : exp);
             }
         }
         view.mouseRightDown = false;
@@ -465,14 +464,14 @@ void TuningCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
     ImGui::GetWindowDrawList()->AddRectFilled(
         origin, ImVec2(origin.x + wsize.x, origin.y + wsize.y), packColor(bg.r, bg.g, bg.b));
 
-    auto activeDemod = wxGetApp().getDemodMgr().getCurrentModem();
+    auto activeDemod = GetCubicSDR().getDemodMgr().getCurrentModem();
     long long freq = 0;
     if (activeDemod) {
         freq = activeDemod->getFrequency();
     }
-    long long bw = wxGetApp().getDemodMgr().getLastBandwidth();
-    long long center = wxGetApp().getFrequency();
-    int snap = wxGetApp().getFrequencySnap();
+    long long bw = GetCubicSDR().getDemodMgr().getLastBandwidth();
+    long long center = GetCubicSDR().getFrequency();
+    int snap = GetCubicSDR().getFrequencySnap();
 
     TunerFrame f{ImGui::GetWindowDrawList(), origin.x, origin.y, wsize.x, wsize.y};
     ThemeColor clr = view.top ? barUp : barDown;
@@ -548,13 +547,13 @@ void TuningCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
 void TuningCanvas::onEnterView() {
     view.hoverIndex = 0;
     view.hoverState = TUNING_HOVER_NONE;
-    view.currentPPM = wxGetApp().getPPM();
-    requestCursor(wxCURSOR_ARROW);
+    view.currentPPM = GetCubicSDR().getPPM();
+    requestCursor(SHELL_CURSOR_ARROW);
     requestFocus();
 }
 
 void TuningCanvas::onLeaveView() {
-    requestCursor(wxCURSOR_CROSS);
+    requestCursor(SHELL_CURSOR_CROSS);
     view.hoverIndex = 0;
     view.hoverState = TUNING_HOVER_NONE;
 }

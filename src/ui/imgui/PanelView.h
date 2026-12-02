@@ -12,6 +12,16 @@
 
 enum class EditKey { Left, Right, Home, End, Backspace, Delete, Enter, Escape, Tab };
 
+enum ShellCursor : int {
+    SHELL_CURSOR_ARROW = 0,
+    SHELL_CURSOR_CROSS,
+    SHELL_CURSOR_HAND,
+    SHELL_CURSOR_IBEAM,
+    SHELL_CURSOR_SIZENS,
+    SHELL_CURSOR_SIZEWE,
+    SHELL_CURSOR_SIZING
+};
+
 struct BgfxEdges {
     bool leftPressed = false;
     int leftClicks = 0;

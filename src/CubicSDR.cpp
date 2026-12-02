@@ -1,43 +1,75 @@
 // Copyright (c) Charles J. Cliffe
 // SPDX-License-Identifier: GPL-2.0+
 
-#define OPENGL
-
 #include "CubicSDRDefs.h"
 #include "SpectrumDsp.h"
-#include "wx/wxprec.h"
-
-#ifndef WX_PRECOMP
-#include "wx/wx.h"
-#endif
-
-#if !wxUSE_GLCANVAS
-#error "OpenGL required: set wxUSE_GLCANVAS to 1 and rebuild the library"
-#endif
 
 #include "CubicSDR.h"
 #include "ui/imgui/KeyEvent.h"
 #include "Frequency.h"
-#include <wx/stdpaths.h>
-#include <wx/filename.h>
-#include <wx/msgdlg.h>
-#include <wx/clipbrd.h>
+#include "FileUtil.h"
+#include "StringUtil.h"
 #include "TuneRange.h"
 
 #ifdef _WIN32
 #include <windows.h>
 #include <mmsystem.h>
-#endif
-
-#ifdef _OSX_APP_
-#include "CoreFoundation/CoreFoundation.h"
+#include <shellapi.h>
 #endif
 
 #ifdef USE_HAMLIB
 #include "RigThread.h"
 #endif
 
-IMPLEMENT_APP(CubicSDR)
+namespace {
+
+CubicSDR *g_app = nullptr;
+
+} // namespace
+
+CubicSDR &GetCubicSDR() {
+    return *g_app;
+}
+
+int main(int argc, char **argv) {
+    CubicSDR app;
+    g_app = &app;
+    if (!app.init(argc, argv)) {
+        return 1;
+    }
+    int rc = app.run();
+    app.shutdown();
+    return rc;
+}
+
+#ifdef _WIN32
+int WINAPI WinMain(HINSTANCE /*instance*/, HINSTANCE /*prevInstance*/, LPSTR cmdLine, int /*cmdShow*/) {
+    int argc = 0;
+    LPWSTR *argvW = CommandLineToArgvW(GetCommandLineW(), &argc);
+    std::vector<std::string> args;
+    std::vector<char *> argv;
+    if (argvW != nullptr) {
+        for (int i = 0; i < argc; i++) {
+            int bytes = WideCharToMultiByte(CP_UTF8, 0, argvW[i], -1, nullptr, 0, nullptr, nullptr);
+            std::string arg((size_t)(bytes > 1 ? bytes - 1 : 0), '\0');
+            if (bytes > 1) {
+                WideCharToMultiByte(CP_UTF8, 0, argvW[i], -1, &arg[0], bytes, nullptr, nullptr);
+            }
+            args.push_back(arg);
+        }
+        LocalFree(argvW);
+    }
+    if (args.empty()) {
+        args.emplace_back("CubicSDR");
+    }
+    for (size_t i = 0; i < args.size(); i++) {
+        argv.push_back(&args[i][0]);
+    }
+    argv.push_back(nullptr);
+    (void)cmdLine;
+    return main((int)args.size(), argv.data());
+}
+#endif
 
 #include <fstream>
 #include <clocale>
@@ -86,8 +118,8 @@ static void showBookmarkCatastophe() {
     openConfirm("Bookmark Last-Loaded Backup Failure :( :( :(",
         "All attempts to recover bookmarks have failed. \nWould you like to exit without touching any more save files?\nClick OK to exit without saving; or Cancel to continue anyways.",
         []() {
-            wxGetApp().getAppFrame()->disableSave(true);
-            wxGetApp().getAppFrame()->Close(false);
+            GetCubicSDR().getAppFrame()->disableSave(true);
+            GetCubicSDR().getAppFrame()->requestClose();
         });
 }
 
@@ -95,10 +127,10 @@ static void showBookmarkBackupLoadFailed() {
     openConfirm("Bookmark Backup Load Failure :( :(",
         "Sorry; unable to load your bookmarks backup file. \nWould you like to attempt to load the last succssfully loaded bookmarks file?",
         []() {
-            if (wxGetApp().getBookmarkMgr().hasLastLoad("bookmarks.xml")) {
-                if (wxGetApp().getBookmarkMgr().loadFromFile("bookmarks.xml.lastloaded", false)) {
-                    wxGetApp().getBookmarkMgr().updateBookmarks();
-                    wxGetApp().getBookmarkMgr().updateActiveList();
+            if (GetCubicSDR().getBookmarkMgr().hasLastLoad("bookmarks.xml")) {
+                if (GetCubicSDR().getBookmarkMgr().loadFromFile("bookmarks.xml.lastloaded", false)) {
+                    GetCubicSDR().getBookmarkMgr().updateBookmarks();
+                    GetCubicSDR().getBookmarkMgr().updateActiveList();
                 } else {
                     showBookmarkCatastophe();
                 }
@@ -111,13 +143,13 @@ static void showBookmarkLoadFailed() {
         "Sorry; unable to load your bookmarks file. \nWould you like to attempt to load the backup file?",
         []() {
             bool loadOk = false;
-            if (wxGetApp().getBookmarkMgr().hasBackup("bookmarks.xml")) {
-                loadOk = wxGetApp().getBookmarkMgr().loadFromFile("bookmarks.xml.backup", false);
+            if (GetCubicSDR().getBookmarkMgr().hasBackup("bookmarks.xml")) {
+                loadOk = GetCubicSDR().getBookmarkMgr().loadFromFile("bookmarks.xml.backup", false);
             }
             if (loadOk) {
-                wxGetApp().getBookmarkMgr().updateBookmarks();
-                wxGetApp().getBookmarkMgr().updateActiveList();
-            } else if (wxGetApp().getBookmarkMgr().hasLastLoad("bookmarks.xml")) {
+                GetCubicSDR().getBookmarkMgr().updateBookmarks();
+                GetCubicSDR().getBookmarkMgr().updateActiveList();
+            } else if (GetCubicSDR().getBookmarkMgr().hasLastLoad("bookmarks.xml")) {
                 showBookmarkBackupLoadFailed();
             } else {
                 showBookmarkCatastophe();
@@ -155,10 +187,13 @@ void CubicSDR::initAudioDevices() const {
         }
     }
 
-    wxGetApp().getDemodMgr().setOutputDevices(outputDevices);
+    GetCubicSDR().getDemodMgr().setOutputDevices(outputDevices);
 }
 
-bool CubicSDR::OnInit() {
+bool CubicSDR::init(int argc, char **argv) {
+    if (!parseArgs(argc, argv)) {
+        return false;
+    }
 
     //use the current locale most appropriate to this system,
     //so that character-related functions are likely to handle Unicode
@@ -167,7 +202,7 @@ bool CubicSDR::OnInit() {
 
 #ifdef _WIN32
     // The default Windows timer quantum (~15.6ms) beats against the frame
-    // timer and waterfall line pacing; request 1ms granularity instead.
+    // pacing and waterfall line pacing; request 1ms granularity instead.
     timeBeginPeriod(1);
     // Sample-critical workloads (multi-channel SDR feeding decoders while the
     // user works in other apps) keep their CPU share against normal-priority
@@ -176,42 +211,11 @@ bool CubicSDR::OnInit() {
     SetPriorityClass(GetCurrentProcess(), ABOVE_NORMAL_PRIORITY_CLASS);
 #endif
 
-//#ifdef _OSX_APP_
-//    CFBundleRef mainBundle = CFBundleGetMainBundle();
-//    CFURLRef resourcesURL = CFBundleCopyResourcesDirectoryURL(mainBundle);
-//    char path[PATH_MAX];
-//    if (!CFURLGetFileSystemRepresentation(resourcesURL, TRUE, (UInt8 *)path, PATH_MAX))
-//    {
-//        // error!
-//    }
-//    CFRelease(resourcesURL);
-//    chdir(path);
-//#endif
-
-    if (!wxApp::OnInit()) {
+    SDL_SetAppMetadata(CUBICSDR_TITLE, CUBICSDR_VERSION, nullptr);
+    if (!SDL_Init(SDL_INIT_VIDEO)) {
+        std::cerr << "SDL init failed: " << SDL_GetError() << std::endl;
         return false;
     }
-
-    //Deactivated code to allocate an explicit Console on Windows.
-    //This tends to hang the application on heavy demod (re)creation.
-    //To continue to debug with std::cout traces, simply run CubicSDR in a MINSYS2 compatble shell on Windows:
-    //ex: Cygwin shell, Git For Windows Bash shell....
-#if (0)
-    	if (AllocConsole()) {
-    		freopen("CONOUT$", "w", stdout);
-    		SetConsoleTextAttribute(GetStdHandle(STD_OUTPUT_HANDLE), FOREGROUND_GREEN | FOREGROUND_BLUE | FOREGROUND_RED);
-            SetConsoleTitle(L"CubicSDR: stdout");
-          
-    	}
-
-        //refresh
-        ofstream ob;
-        std::streambuf *sb = std::cout.rdbuf();
-        std::cout.rdbuf(sb);
-#endif
-        
-    
-    wxApp::SetAppName(CUBICSDR_INSTALL_NAME);
 
 #ifdef USE_HAMLIB
     t_Rig = nullptr;
@@ -245,7 +249,7 @@ bool CubicSDR::OnInit() {
     Modem::addModemFactory(ModemST::factory, "ST", 200000);
 #endif
     
-    coreState.setFrequency(wxGetApp().getConfig()->getCenterFreq());
+    coreState.setFrequency(GetCubicSDR().getConfig()->getCenterFreq());
     coreState.setOffset(0);
     coreState.setPPM(0);
     devicesReady.store(false);
@@ -329,7 +333,10 @@ bool CubicSDR::OnInit() {
     SDREnumerator::setManuals(config.getManualDevices());
 
     appframe = new AppFrame();
-	t_SDREnum = new std::thread(&SDREnumerator::threadMain, sdrEnum);
+    if (appframe->getWindow() == nullptr) {
+        return false;
+    }
+    t_SDREnum = new std::thread(&SDREnumerator::threadMain, sdrEnum);
 
 //#ifdef __APPLE__
 //    int main_policy;
@@ -341,10 +348,10 @@ bool CubicSDR::OnInit() {
 //    pthread_setschedparam(pthread_self(), main_policy, &main_param);
 //#endif
 
-    if (!wxGetApp().getBookmarkMgr().loadFromFile("bookmarks.xml")) {
-        if (wxGetApp().getBookmarkMgr().hasBackup("bookmarks.xml")) {
+    if (!GetCubicSDR().getBookmarkMgr().loadFromFile("bookmarks.xml")) {
+        if (GetCubicSDR().getBookmarkMgr().hasBackup("bookmarks.xml")) {
             showBookmarkLoadFailed();
-        } else if (wxGetApp().getBookmarkMgr().hasLastLoad("bookmarks.xml")) {
+        } else if (GetCubicSDR().getBookmarkMgr().hasLastLoad("bookmarks.xml")) {
             showBookmarkBackupLoadFailed();
         } else {
             showBookmarkCatastophe();
@@ -357,7 +364,7 @@ bool CubicSDR::OnInit() {
     return true;
 }
 
-int CubicSDR::OnExit() {
+void CubicSDR::shutdown() {
     shuttingDown.store(true);
 
 #if USE_HAMLIB
@@ -475,42 +482,37 @@ int CubicSDR::OnExit() {
     timeEndPeriod(1);
 #endif
 
-    return wxApp::OnExit();
+    delete appframe;
+    appframe = nullptr;
+
+    SDL_Quit();
 }
 
-void CubicSDR::OnInitCmdLine(wxCmdLineParser& parser) {
-    parser.SetDesc (commandLineInfo);
-    parser.SetSwitchChars (wxT("-"));
-}
-
-bool CubicSDR::OnCmdLineParsed(wxCmdLineParser& parser) {
-    auto *confName = new wxString;
-    if (parser.Found("c",confName)) {
-        if (!confName->empty()) {
-            config.setConfigName(confName->ToStdString());
-        }
-    }
-
-#ifdef BUNDLE_SOAPY_MODS
-    if (parser.Found("b")) {
-        useLocalMod.store(false);
-    } else {
-        useLocalMod.store(true);
-    }
-#else
+bool CubicSDR::parseArgs(int argc, char **argv) {
     useLocalMod.store(true);
+    for (int i = 1; i < argc; i++) {
+        std::string arg = argv[i] != nullptr ? argv[i] : "";
+        if (arg == "-h" || arg == "--help") {
+            std::cout << "Usage: " << (argv[0] != nullptr ? argv[0] : "CubicSDR") << " [options]\n"
+                      << "  -c, --config <name>   Specify a named configuration to use, i.e. '-c ham'\n"
+                      << "  -m, --modpath <path>  Load modules from supplied path, i.e. '-m ~/SoapyMods/'\n"
+#ifdef BUNDLE_SOAPY_MODS
+                      << "  -b, --bundled         Use bundled SoapySDR modules first instead of local.\n"
 #endif
-
-    auto *modPath = new wxString;
-
-    if (parser.Found("m",modPath)) {
-        if (!modPath->empty()) {
-            modulePath = modPath->ToStdString();
-        } else {
-            modulePath = "";
+                      << std::flush;
+            return false;
         }
+        if ((arg == "-c" || arg == "--config") && i + 1 < argc) {
+            config.setConfigName(argv[++i]);
+        } else if ((arg == "-m" || arg == "--modpath") && i + 1 < argc) {
+            modulePath = argv[++i];
+        }
+#ifdef BUNDLE_SOAPY_MODS
+        else if (arg == "-b" || arg == "--bundled") {
+            useLocalMod.store(false);
+        }
+#endif
     }
-    
     return true;
 }
 
@@ -865,7 +867,7 @@ void CubicSDR::removeDemodulator(const DemodulatorInstancePtr& demod) {
     }
     demod->setActive(false);
     sdrPostThread->notifyDemodulatorsChanged();
-    wxGetApp().getAppFrame()->notifyUpdateModemProperties();
+    GetCubicSDR().getAppFrame()->notifyUpdateModemProperties();
 }
 
 std::vector<SDRDeviceInfo*>* CubicSDR::getDevices() {
@@ -893,14 +895,14 @@ int CubicSDR::getPPM() {
 }
 
 void CubicSDR::showFrequencyInput(FrequencyDialogTarget targetMode, DemodulatorInstancePtr demod) {
-    const wxString demodTitle("Set Demodulator Frequency (MHz default)");
-    const wxString freqTitle("Set Center Frequency (MHz default)");
-    const wxString bwTitle("Modem Bandwidth (150Hz - 500kHz, kHz default)");
-    const wxString lpsTitle("Lines-Per-Second (1-1024)");
-    const wxString avgTitle("Average Rate (0.1 - 0.99)");
-    const wxString gainTitle("Gain Entry: "+wxGetApp().getActiveGainEntry());
+    const std::string demodTitle("Set Demodulator Frequency (MHz default)");
+    const std::string freqTitle("Set Center Frequency (MHz default)");
+    const std::string bwTitle("Modem Bandwidth (150Hz - 500kHz, kHz default)");
+    const std::string lpsTitle("Lines-Per-Second (1-1024)");
+    const std::string avgTitle("Average Rate (0.1 - 0.99)");
+    const std::string gainTitle("Gain Entry: " + GetCubicSDR().getActiveGainEntry());
 
-    wxString title;
+    std::string title;
     auto activeModem = demod ? demod : demodMgr.getCurrentModem();
 
     if (targetMode == FDIALOG_TARGET_CENTERFREQ) {
@@ -926,7 +928,7 @@ void CubicSDR::showFrequencyInput(FrequencyDialogTarget targetMode, DemodulatorI
             break;
         case FDIALOG_TARGET_GAIN:
             title = gainTitle;
-            if (wxGetApp().getActiveGainEntry().empty()) {
+            if (GetCubicSDR().getActiveGainEntry().empty()) {
                 return;
             }
             break;
@@ -940,35 +942,35 @@ void CubicSDR::showFrequencyInput(FrequencyDialogTarget targetMode, DemodulatorI
         if (activeModem) {
             initial = frequencyToStr(activeModem->getFrequency());
         } else {
-            initial = frequencyToStr(wxGetApp().getFrequency());
+            initial = frequencyToStr(GetCubicSDR().getFrequency());
         }
     }
 
     if (targetMode == FDIALOG_TARGET_BANDWIDTH) {
         std::string lastDemodType = activeModem ? activeModem->getDemodulatorType()
-                                               : wxGetApp().getDemodMgr().getLastDemodulatorType();
+                                               : GetCubicSDR().getDemodMgr().getLastDemodulatorType();
         if (lastDemodType == "USB" || lastDemodType == "LSB") {
-            initial = frequencyToStr(wxGetApp().getDemodMgr().getLastBandwidth() / 2);
+            initial = frequencyToStr(GetCubicSDR().getDemodMgr().getLastBandwidth() / 2);
         } else {
-            initial = frequencyToStr(wxGetApp().getDemodMgr().getLastBandwidth());
+            initial = frequencyToStr(GetCubicSDR().getDemodMgr().getLastBandwidth());
         }
     }
 
     if (targetMode == FDIALOG_TARGET_WATERFALL_LPS) {
-        initial = std::to_string(wxGetApp().getAppFrame()->getWaterfallDataThread()->getLinesPerSecond());
+        initial = std::to_string(GetCubicSDR().getAppFrame()->getWaterfallDataThread()->getLinesPerSecond());
     }
 
     if (targetMode == FDIALOG_TARGET_SPECTRUM_AVG) {
-        initial = std::to_string(wxGetApp().getSpectrumProcessor()->getFFTAverageRate());
+        initial = std::to_string(GetCubicSDR().getSpectrumProcessor()->getFFTAverageRate());
     }
 
     if (targetMode == FDIALOG_TARGET_GAIN) {
-        if (!wxGetApp().getActiveGainEntry().empty()) {
-            initial = std::to_string((int)wxGetApp().getGain(wxGetApp().getActiveGainEntry()));
+        if (!GetCubicSDR().getActiveGainEntry().empty()) {
+            initial = std::to_string((int)GetCubicSDR().getGain(GetCubicSDR().getActiveGainEntry()));
         }
     }
 
-    openDialog(targetMode, false, activeModem, title.ToStdString(), initial);
+    openDialog(targetMode, false, activeModem, title, initial);
 }
 
 void CubicSDR::showLabelInput(DemodulatorInstancePtr demod) {
@@ -976,15 +978,14 @@ void CubicSDR::showLabelInput(DemodulatorInstancePtr demod) {
     DemodulatorInstancePtr selectedDemod = demod;
 
     if (selectedDemod != nullptr) {
-        const wxString demodTitle("Edit Demodulator label");
+        const std::string demodTitle("Edit Demodulator label");
 
-        wxString labelStr = selectedDemod->getDemodulatorUserLabel();
+        std::string labelStr = wstringToUtf8(selectedDemod->getDemodulatorUserLabel());
         if (labelStr.empty()) {
             labelStr = selectedDemod->getDemodulatorType();
         }
 
-        openDialog(FDIALOG_TARGET_DEFAULT, true, selectedDemod, demodTitle.ToStdString(),
-            labelStr.ToUTF8().data());
+        openDialog(FDIALOG_TARGET_DEFAULT, true, selectedDemod, demodTitle, labelStr);
     }
 }
 
@@ -1013,8 +1014,16 @@ void CubicSDR::notifyMainUIOfDeviceChange(bool forceRefreshOfGains) {
 }
 
 std::string CubicSDR::getExecutableDir() {
-    wxFileName exePath = wxFileName(wxStandardPaths::Get().GetExecutablePath());
-    return exePath.GetPath().ToStdString();
+    std::string dir;
+    const char *base = SDL_GetBasePath();
+    if (base != nullptr) {
+        dir = base;
+        SDL_free((void *)base);
+        while (dir.size() > 1 && (dir.back() == '/' || dir.back() == '\\')) {
+            dir.pop_back();
+        }
+    }
+    return dir;
 }
 
 bool CubicSDR::getMainViewWindow(long long &centerHz, long long &spanHz) {
@@ -1035,31 +1044,52 @@ void CubicSDR::notifyUpdateModemProperties() {
 }
 
 std::string CubicSDR::getUserDataDir() {
-    return wxStandardPaths::Get().GetUserDataDir().ToStdString();
+#ifdef _WIN32
+    char *appData = nullptr;
+    size_t len = 0;
+    _dupenv_s(&appData, &len, "APPDATA");
+    std::string dir = appData != nullptr ? appData : "";
+    if (appData != nullptr) {
+        free(appData);
+    }
+    dir += filePathSeparator;
+    dir += CUBICSDR_INSTALL_NAME;
+    return dir;
+#else
+    const char *home = getenv("HOME");
+    std::string dir = home != nullptr ? home : "";
+#ifdef __APPLE__
+    dir += "/Library/Application Support/";
+    dir += CUBICSDR_INSTALL_NAME;
+    return dir;
+#else
+    std::string lower = dir + "/.cubicsdr";
+    std::string exact = dir + "/." + CUBICSDR_INSTALL_NAME;
+    if (FileUtil::dirExists(lower) || !FileUtil::dirExists(exact)) {
+        return lower;
+    }
+    return exact;
+#endif
+#endif
 }
 
 void CubicSDR::showMessage(const std::string &title, const std::string &message) {
-    wxMessageBox(message, title, wxICON_INFORMATION);
+    SDL_Window *parent = appframe != nullptr ? appframe->getWindow() : nullptr;
+    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, title.c_str(), message.c_str(), parent);
 }
 
 std::string CubicSDR::getClipboardText() {
     std::string text;
-    if (wxTheClipboard->Open()) {
-        if (wxTheClipboard->IsSupported(wxDF_UNICODETEXT) || wxTheClipboard->IsSupported(wxDF_TEXT)) {
-            wxTextDataObject data;
-            wxTheClipboard->GetData(data);
-            text = data.GetText().ToStdString();
-        }
-        wxTheClipboard->Close();
+    const char *clip = SDL_GetClipboardText();
+    if (clip != nullptr) {
+        text = clip;
+        SDL_free((void *)clip);
     }
     return text;
 }
 
 void CubicSDR::setClipboardText(const std::string &text) {
-    if (wxTheClipboard->Open()) {
-        wxTheClipboard->SetData(new wxTextDataObject(wxString::FromUTF8(text.c_str())));
-        wxTheClipboard->Close();
-    }
+    SDL_SetClipboardText(text.c_str());
 }
 
 bool CubicSDR::getBookmarkBranchExpandState(const std::string &branch) {
@@ -1218,118 +1248,223 @@ bool CubicSDR::isShuttingDown()
 
 namespace {
 
-int translateKeyCode(int code) {
-    if (code >= WXK_NUMPAD0 && code <= WXK_NUMPAD9) {
-        return SHELL_KEY_NUMPAD0 + (code - WXK_NUMPAD0);
+int sdlTranslateKey(SDL_Keycode code) {
+    if (code >= SDLK_0 && code <= SDLK_9) {
+        return (int)code;
     }
-    if (code >= WXK_F1 && code <= WXK_F24) {
-        return SHELL_KEY_F1 + (code - WXK_F1);
+    if (code >= SDLK_A && code <= SDLK_Z) {
+        return (int)code - ('a' - 'A');
+    }
+    // SDL scancode-derived codes are not one F1-F24 run: navigation and
+    // the numpad sit between F12 and F13, and KP_0 sorts after KP_9.
+    if (code >= SDLK_F1 && code <= SDLK_F12) {
+        return SHELL_KEY_F1 + (int)(code - SDLK_F1);
+    }
+    if (code >= SDLK_F13 && code <= SDLK_F24) {
+        return SHELL_KEY_F13 + (int)(code - SDLK_F13);
     }
     switch (code) {
-    case WXK_BACK:
+    case SDLK_BACKSPACE:
         return SHELL_KEY_BACK;
-    case WXK_TAB:
+    case SDLK_TAB:
         return SHELL_KEY_TAB;
-    case WXK_RETURN:
+    case SDLK_RETURN:
         return SHELL_KEY_RETURN;
-    case WXK_ESCAPE:
+    case SDLK_ESCAPE:
         return SHELL_KEY_ESCAPE;
-    case WXK_SPACE:
+    case SDLK_SPACE:
         return SHELL_KEY_SPACE;
-    case WXK_DELETE:
+    case SDLK_DELETE:
         return SHELL_KEY_DELETE;
-    case WXK_INSERT:
+    case SDLK_INSERT:
         return SHELL_KEY_INSERT;
-    case WXK_HOME:
+    case SDLK_HOME:
         return SHELL_KEY_HOME;
-    case WXK_END:
+    case SDLK_END:
         return SHELL_KEY_END;
-    case WXK_PAGEUP:
+    case SDLK_PAGEUP:
         return SHELL_KEY_PAGEUP;
-    case WXK_PAGEDOWN:
+    case SDLK_PAGEDOWN:
         return SHELL_KEY_PAGEDOWN;
-    case WXK_LEFT:
+    case SDLK_LEFT:
         return SHELL_KEY_LEFT;
-    case WXK_UP:
+    case SDLK_UP:
         return SHELL_KEY_UP;
-    case WXK_RIGHT:
+    case SDLK_RIGHT:
         return SHELL_KEY_RIGHT;
-    case WXK_DOWN:
+    case SDLK_DOWN:
         return SHELL_KEY_DOWN;
-    case WXK_SHIFT:
+    case SDLK_LSHIFT:
+    case SDLK_RSHIFT:
         return SHELL_KEY_SHIFT;
-    case WXK_CONTROL:
+    case SDLK_LCTRL:
+    case SDLK_RCTRL:
         return SHELL_KEY_CONTROL;
-    case WXK_MENU:
+    case SDLK_LALT:
+    case SDLK_RALT:
         return SHELL_KEY_MENU;
-    case WXK_WINDOWS_MENU:
-        return SHELL_KEY_WINDOWS_MENU;
-    case WXK_NUMPAD_ENTER:
+    case SDLK_KP_ENTER:
         return SHELL_KEY_NUMPAD_ENTER;
-    case WXK_NUMPAD_LEFT:
-        return SHELL_KEY_NUMPAD_LEFT;
-    case WXK_NUMPAD_UP:
-        return SHELL_KEY_NUMPAD_UP;
-    case WXK_NUMPAD_RIGHT:
-        return SHELL_KEY_NUMPAD_RIGHT;
-    case WXK_NUMPAD_DOWN:
-        return SHELL_KEY_NUMPAD_DOWN;
-    case WXK_NUMPAD_INSERT:
-        return SHELL_KEY_NUMPAD_INSERT;
-    case WXK_NUMPAD_DELETE:
-        return SHELL_KEY_NUMPAD_DELETE;
-    case WXK_NUMPAD_HOME:
-        return SHELL_KEY_NUMPAD_HOME;
-    case WXK_NUMPAD_END:
-        return SHELL_KEY_NUMPAD_END;
-    case WXK_NUMPAD_PAGEUP:
-        return SHELL_KEY_NUMPAD_PAGEUP;
-    case WXK_NUMPAD_PAGEDOWN:
-        return SHELL_KEY_NUMPAD_PAGEDOWN;
+    case SDLK_KP_0:
+        return SHELL_KEY_NUMPAD0;
+    case SDLK_KP_1:
+        return SHELL_KEY_NUMPAD1;
+    case SDLK_KP_2:
+        return SHELL_KEY_NUMPAD2;
+    case SDLK_KP_3:
+        return SHELL_KEY_NUMPAD3;
+    case SDLK_KP_4:
+        return SHELL_KEY_NUMPAD4;
+    case SDLK_KP_5:
+        return SHELL_KEY_NUMPAD5;
+    case SDLK_KP_6:
+        return SHELL_KEY_NUMPAD6;
+    case SDLK_KP_7:
+        return SHELL_KEY_NUMPAD7;
+    case SDLK_KP_8:
+        return SHELL_KEY_NUMPAD8;
+    case SDLK_KP_9:
+        return SHELL_KEY_NUMPAD9;
     default:
-        return code;
+        break;
     }
+    if (code >= 32 && code < 127) {
+        return (int)code;
+    }
+    return SHELL_KEY_NONE;
 }
 
-KeyEvent translateKeyEvent(const wxKeyEvent &event, bool charHook) {
+KeyEvent sdlTranslateKeyEvent(const SDL_KeyboardEvent &event) {
     KeyEvent key;
-    key.code = translateKeyCode(event.GetKeyCode());
-    key.unicode = event.GetUnicodeKey();
-    key.shift = event.ShiftDown();
-    key.ctrl = event.ControlDown();
-    key.alt = event.AltDown();
-    key.charHook = charHook;
+    key.code = sdlTranslateKey(event.key);
+    key.shift = (event.mod & (SDL_KMOD_LSHIFT | SDL_KMOD_RSHIFT)) != 0;
+    key.ctrl = (event.mod & (SDL_KMOD_LCTRL | SDL_KMOD_RCTRL)) != 0;
+    key.alt = (event.mod & (SDL_KMOD_LALT | SDL_KMOD_RALT)) != 0;
     return key;
+}
+
+void sdlMouseMods(bool &shift, bool &alt) {
+    SDL_Keymod mod = SDL_GetModState();
+    shift = (mod & (SDL_KMOD_LSHIFT | SDL_KMOD_RSHIFT)) != 0;
+    alt = (mod & (SDL_KMOD_LALT | SDL_KMOD_RALT)) != 0;
 }
 
 } // namespace
 
-int CubicSDR::FilterEvent(wxEvent& event) {
-    if (!appframe) {
-        return -1;
-    }
-
-    if (event.GetEventType() == wxEVT_KEY_DOWN || event.GetEventType() == wxEVT_CHAR_HOOK) {
-        bool wasOpen = dialogState().open;
-        KeyEvent key = translateKeyEvent((wxKeyEvent&)event, event.GetEventType() == wxEVT_CHAR_HOOK);
-        int result = appframe->OnGlobalKeyDown(key);
-        if (!wasOpen && dialogState().open) {
-            dialogState().suppressCharOnce = true;
+int CubicSDR::run() {
+    bool running = true;
+    while (running) {
+        uint64_t frameStartNs = SDL_GetTicksNS();
+        pumpEvents(running);
+        if (!running) {
+            break;
         }
-        return result;
+        appframe->runFrame();
+        uint64_t elapsedNs = SDL_GetTicksNS() - frameStartNs;
+        uint64_t budgetNs = (uint64_t)appframe->getFrameIntervalMs() * 1000000ULL;
+        if (elapsedNs < budgetNs) {
+            SDL_DelayNS(budgetNs - elapsedNs);
+        }
     }
+    return 0;
+}
 
-    if (event.GetEventType() == wxEVT_KEY_UP || event.GetEventType() == wxEVT_CHAR_HOOK) {
-        KeyEvent key = translateKeyEvent((wxKeyEvent&)event, event.GetEventType() == wxEVT_CHAR_HOOK);
-        return appframe->OnGlobalKeyUp(key);
+void CubicSDR::pumpEvents(bool &running) {
+    SDL_Event ev;
+    while (SDL_PollEvent(&ev)) {
+        switch (ev.type) {
+        case SDL_EVENT_QUIT:
+        case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
+            appframe->requestClose();
+            break;
+        case SDL_EVENT_WINDOW_RESIZED:
+            appframe->onWindowResized(ev.window.data1, ev.window.data2);
+            break;
+        case SDL_EVENT_WINDOW_MOVED:
+            appframe->trackWindowGeometry();
+            break;
+        case SDL_EVENT_WINDOW_FOCUS_GAINED:
+            appframe->setActive(true);
+            break;
+        case SDL_EVENT_WINDOW_FOCUS_LOST:
+            appframe->setActive(false);
+            appframe->getShell()->feedFocus(false);
+            break;
+        case SDL_EVENT_WINDOW_MOUSE_ENTER:
+            appframe->getShell()->feedEnter();
+            break;
+        case SDL_EVENT_WINDOW_MOUSE_LEAVE:
+            appframe->getShell()->feedLeave();
+            break;
+        case SDL_EVENT_MOUSE_MOTION: {
+            bool shift = false;
+            bool alt = false;
+            sdlMouseMods(shift, alt);
+            appframe->getShell()->feedMotion(ev.motion.x, ev.motion.y, shift, alt);
+            break;
+        }
+        case SDL_EVENT_MOUSE_BUTTON_DOWN:
+        case SDL_EVENT_MOUSE_BUTTON_UP: {
+            bool shift = false;
+            bool alt = false;
+            sdlMouseMods(shift, alt);
+            int button = 0;
+            if (ev.button.button == SDL_BUTTON_RIGHT) {
+                button = 1;
+            } else if (ev.button.button == SDL_BUTTON_MIDDLE) {
+                button = 2;
+            }
+            appframe->getShell()->feedButton(
+                button, ev.button.clicks, ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN, ev.button.x,
+                ev.button.y, shift, alt);
+            break;
+        }
+        case SDL_EVENT_MOUSE_WHEEL: {
+            bool shift = false;
+            bool alt = false;
+            sdlMouseMods(shift, alt);
+            float mx = 0.0f;
+            float my = 0.0f;
+            SDL_GetMouseState(&mx, &my);
+            float scrollX = ev.wheel.x;
+            float scrollY = ev.wheel.y;
+            if (ev.wheel.direction == SDL_MOUSEWHEEL_FLIPPED) {
+                scrollX = -scrollX;
+                scrollY = -scrollY;
+            }
+            appframe->getShell()->feedWheel(mx, my, scrollX, scrollY, shift, alt);
+            break;
+        }
+        case SDL_EVENT_KEY_DOWN: {
+            // Repeats flow through like first presses: stepped keys
+            // (tuning, nudges) advance per press, and dialog fields
+            // get held-key repeat; held-state keys just re-latch.
+            KeyEvent key = sdlTranslateKeyEvent(ev.key);
+            bool wasOpen = dialogState().open;
+            appframe->OnGlobalKeyDown(key);
+            if (!wasOpen && dialogState().open) {
+                dialogState().suppressCharOnce = true;
+            }
+            break;
+        }
+        case SDL_EVENT_KEY_UP: {
+            if (!ev.key.repeat) {
+                KeyEvent key = sdlTranslateKeyEvent(ev.key);
+                appframe->OnGlobalKeyUp(key);
+            }
+            break;
+        }
+        case SDL_EVENT_TEXT_INPUT:
+            appframe->OnGlobalTextInput(ev.text.text);
+            break;
+        default:
+            break;
+        }
     }
-
-    if (event.GetEventType() == wxEVT_CHAR) {
-        KeyEvent key = translateKeyEvent((wxKeyEvent&)event, false);
-        return appframe->OnGlobalChar(key);
+    if (appframe->isCloseRequested()) {
+        appframe->close();
+        running = false;
     }
-
-    return -1;  // process normally
 }
 
 #ifdef USE_HAMLIB
@@ -1362,10 +1497,10 @@ void CubicSDR::initRig(int rigModel, std::string rigPort, int rigSerialRate) {
 
     rigThread = new RigThread();
     rigThread->initRig(rigModel, rigPort, rigSerialRate);
-    rigThread->setControlMode(wxGetApp().getConfig()->getRigControlMode());
-    rigThread->setFollowMode(wxGetApp().getConfig()->getRigFollowMode());
-    rigThread->setCenterLock(wxGetApp().getConfig()->getRigCenterLock());
-    rigThread->setFollowModem(wxGetApp().getConfig()->getRigFollowModem());
+    rigThread->setControlMode(GetCubicSDR().getConfig()->getRigControlMode());
+    rigThread->setFollowMode(GetCubicSDR().getConfig()->getRigFollowMode());
+    rigThread->setCenterLock(GetCubicSDR().getConfig()->getRigCenterLock());
+    rigThread->setFollowModem(GetCubicSDR().getConfig()->getRigFollowModem());
 
     t_Rig = new std::thread(&RigThread::threadMain, rigThread);
 }

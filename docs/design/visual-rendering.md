@@ -1,11 +1,12 @@
 # Visual Rendering
 
-The visual system is built on bgfx plus Dear ImGui hosted in a single native window and uses a **pull-based** architecture: worker threads produce FFT/scope data into queues, and UI panels poll those queues in their `frameUpdate()` or `drawView()` handlers. Worker threads never push data to the UI.
+The visual system is built on SDL3 plus bgfx plus Dear ImGui hosted in a single native window and uses a **pull-based** architecture: worker threads produce FFT/scope data into queues, and UI panels poll those queues in their `frameUpdate()` or `drawView()` handlers. Worker threads never push data to the UI.
 
 ```
+SDL3 (window, event pump, clipboard, native dialogs, frame pacing)
 bgfx (GPU backend, one view per frame)
 ImGui (immediate-mode widgets, fonts, popups)
-ShellCanvas (single native window, one frame per paint)
+ShellCanvas (panel hosting, one frame per paint)
 PanelView (per-panel custom draw + input contract)
 SizerLayout (layout model: splits, fractions, visibility)
 ```
@@ -37,7 +38,7 @@ Panels and their draw code:
 
 ## Shell frame (`src/ui/imgui/ShellCanvas.cpp`)
 
-Each paint runs exactly one frame: one ImGui `NewFrame`, panel draws, chrome, overlays, one `Render`, one `bgfx::frame`. Paints are throttled to the configured frame interval in `OnPaint` (resizes always paint); skipped paints lose no input because wheel, keys, text, and click edges batch into the next frame, and the frame delta spans the gap so animation timing stays correct.
+The main loop renders exactly one frame per iteration: one ImGui `NewFrame`, panel draws, chrome, overlays, one `Render`, one `bgfx::frame`. The loop paces itself to the configured frame interval, so input events batch into the next frame and the frame delta spans the gap so animation timing stays correct.
 
 Within a paint, in order:
 
@@ -46,7 +47,7 @@ Within a paint, in order:
 3. The menu strip and status strip draw as borderless fixed-height windows inset from the layout container.
 4. Overlays draw last: digital consoles, device dialog, text dialog, confirm, prompt, about, port selector.
 
-Input flows the other way: the shell hit-tests the pointer against layout rects and divider handles, feeds at most one panel, and tracks hover, focus transfers (clicking outside a panel commits its editors), per-panel cursors, and divider drags. Anything unconsumed — hotkeys, global keys — continues to `AppFrame` (`OnGlobalKeyDown` / `OnGlobalKeyUp` / `OnGlobalChar`).
+Input flows the other way: the SDL pump translates native events to shell feeds, the shell hit-tests the pointer against layout rects and divider handles, feeds at most one panel, and tracks hover, focus transfers (clicking outside a panel commits its editors), per-panel cursors, and divider drags. Anything unconsumed — hotkeys, global keys — continues to `AppFrame` (`OnGlobalKeyDown` / `OnGlobalKeyUp` / `OnGlobalTextInput`).
 
 Mutations requested during a paint never run inline: panels and overlays queue intents into the shell deferred-action list, drained in `tick()` after the paint, so no draw ever mutates the model it reads.
 
@@ -174,11 +175,10 @@ The menu strip and status strip are shell chrome drawn every frame: immediate-mo
 
 ## Frame pacing
 
-Rendering paces off the frame timer plus a paint throttle. `getFrameIntervalMs` maps the High/Normal/Low setting to 16/33/66ms and forces 66ms while idle with no device; Windows ticks through a window message, other platforms through a timer. `OnPaint` skips re-rendering inside the interval (resizes always paint), so mouse motion cannot drive extra frames — input batches into the next timed paint instead.
+Rendering paces off the SDL main loop. `getFrameIntervalMs` maps the High/Normal/Low setting to 16/33/66ms and forces 66ms while idle with no device; each iteration pumps SDL events, runs the frame tick, renders once, then sleeps the remaining budget. Input batches into the next frame instead of driving extra frames.
 
 ```
-frame timer ──> tick ──> drain deferred ──> service dialogs ──> Refresh
-mouse/keys ──> shell feed ──> Refresh ──> paint (throttled to the interval)
+SDL pump ──> tick ──> drain deferred ──> service dialogs ──> render ──> sleep remainder
 ```
 
 ## Constants
@@ -196,4 +196,4 @@ Frequency snap is stored in Hz, clamped to 1,000,000, defaulting to 1 (off); the
 
 Pointer input lands on exactly one consumer per event: modal overlay, open menu dropdown, digital console window, divider handle, or the hit-tested panel, in that order. Clicking outside a panel commits its editors and moves focus; losing hover alone never steals keys.
 
-Global keys route through `OnGlobalKeyDown` / `OnGlobalKeyUp` / `OnGlobalChar`. V/R/M/Delete act on key-up against the hovered demodulator preferred over the current selection (V toggles delta-lock, R toggles recording, M toggles mute, Delete/Backspace removes; Shift+R/M apply to all in-range/active demodulators). Letter keys select demodulator modes, with D cycling DSB sidebands on repeat presses, F toggling FM/FMS, P toggling peak hold, and S toggling solo mode. Tab cycles the selection (Shift for previous, squelch-breaker first in solo mode). The nudge brackets match on the CHAR event so they follow the keyboard layout: `[`/`]` move the current demodulator by the snap step (delta-locked demodulators slide the center instead and nudges clamp into view), `{`/`}` move by half the snap. C and E are waterfall shortcuts: C centers on the hovered demodulator or the snapped cursor frequency, E opens the label dialog for the hovered demodulator or the current one. Unmatched keys re-dispatch to the panel under the cursor for its own shortcuts. The macro Ctrl+D opens the device dialog and Ctrl+B toggles bookmarks; Ctrl+O/S/A drive session open/save/save-as through the accelerator table even with no native menus left.
+Global keys route through `OnGlobalKeyDown` / `OnGlobalKeyUp` / `OnGlobalTextInput`. V/R/M/Delete act on key-up against the hovered demodulator preferred over the current selection (V toggles delta-lock, R toggles recording, M toggles mute, Delete/Backspace removes; Shift+R/M apply to all in-range/active demodulators). Letter keys select demodulator modes, with D cycling DSB sidebands on repeat presses, F toggling FM/FMS, P toggling peak hold, and S toggling solo mode. Tab cycles the selection (Shift for previous, squelch-breaker first in solo mode). The nudge brackets match on text input so they follow the keyboard layout: `[`/`]` move the current demodulator by the snap step (delta-locked demodulators slide the center instead and nudges clamp into view), `{`/`}` move by half the snap. C and E are waterfall shortcuts: C centers on the hovered demodulator or the snapped cursor frequency, E opens the label dialog for the hovered demodulator or the current one. Unmatched keys re-dispatch to the panel under the cursor for its own shortcuts. The macro Ctrl+D opens the device dialog and Ctrl+B toggles bookmarks; Ctrl+O/S/A drive session open/save/save-as.

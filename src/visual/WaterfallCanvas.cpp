@@ -3,8 +3,6 @@
 
 #include "WaterfallCanvas.h"
 
-#include "wx/string.h"
-
 #include <imgui.h>
 
 #include "ui/imgui/imgui_draw_util.h"
@@ -18,8 +16,10 @@
 #include "AppFrame.h"
 #include "SpectrumCanvas.h"
 #include "ui/imgui/BgfxBackend.h"
+#include "ui/imgui/MenuState.h"
+#include "Frequency.h"
+#include "StringUtil.h"
 
-#include <wx/cursor.h>
 
 #include <algorithm>
 #include <cmath>
@@ -33,7 +33,8 @@ namespace {
 
 void drawCenterWText(
     const SpecFrame &f, const std::wstring &text, float cxPx, float cyPx, float fontPx, ImU32 col) {
-    drawCenterText(f.dl, wxString(text).ToUTF8().data(), cxPx, cyPx, fontPx, col);
+    std::string utf8 = wstringToUtf8(text);
+    drawCenterText(f.dl, utf8.c_str(), cxPx, cyPx, fontPx, col);
 }
 
 } // namespace
@@ -49,7 +50,7 @@ WaterfallCanvas::WaterfallCanvas(const std::string &windowName)
     tex[0] = BGFX_INVALID_HANDLE;
     tex[1] = BGFX_INVALID_HANDLE;
     pacer.setLinesPerSecond(DEFAULT_WATERFALL_LPS);
-    requestCursor(wxCURSOR_CROSS);
+    requestCursor(SHELL_CURSOR_CROSS);
 }
 
 WaterfallCanvas::~WaterfallCanvas() {
@@ -122,8 +123,8 @@ void WaterfallCanvas::setView(long long center_freq_in, long long bandwidth_in) 
 
 void WaterfallCanvas::disableView() {
     isView = false;
-    centerFreq = wxGetApp().getFrequency();
-    bandwidth = wxGetApp().getSampleRate();
+    centerFreq = GetCubicSDR().getFrequency();
+    bandwidth = GetCubicSDR().getSampleRate();
     lastBandwidth = 0;
 }
 
@@ -139,7 +140,7 @@ long long WaterfallCanvas::getCenterFrequency() const {
     if (isView) {
         return centerFreq;
     }
-    return wxGetApp().getFrequency();
+    return GetCubicSDR().getFrequency();
 }
 
 void WaterfallCanvas::setBandwidth(long long bandwidth_in) {
@@ -150,7 +151,7 @@ long long WaterfallCanvas::getBandwidth() const {
     if (isView) {
         return bandwidth;
     }
-    return wxGetApp().getSampleRate();
+    return GetCubicSDR().getSampleRate();
 }
 
 long long WaterfallCanvas::getFrequencyAt(float x) const {
@@ -298,18 +299,18 @@ void WaterfallCanvas::updateCenterFrequency(long long freq) {
             spectrumCanvas->setView(freq, getBandwidth());
         }
 
-        long long minFreq = wxGetApp().getFrequency() - (wxGetApp().getSampleRate() / 2);
-        long long maxFreq = wxGetApp().getFrequency() + (wxGetApp().getSampleRate() / 2);
+        long long minFreq = GetCubicSDR().getFrequency() - (GetCubicSDR().getSampleRate() / 2);
+        long long maxFreq = GetCubicSDR().getFrequency() + (GetCubicSDR().getSampleRate() / 2);
 
         if (freq - bandwidth / 2 < minFreq) {
-            wxGetApp().setFrequency(wxGetApp().getFrequency() - (minFreq - (freq - bandwidth / 2)));
+            GetCubicSDR().setFrequency(GetCubicSDR().getFrequency() - (minFreq - (freq - bandwidth / 2)));
         }
         if (freq + bandwidth / 2 > maxFreq) {
-            wxGetApp().setFrequency(wxGetApp().getFrequency() + ((freq + bandwidth / 2) - maxFreq));
+            GetCubicSDR().setFrequency(GetCubicSDR().getFrequency() + ((freq + bandwidth / 2) - maxFreq));
         }
 
         long long pinned =
-            pinViewCenter(freq, getBandwidth(), wxGetApp().getFrequency(), wxGetApp().getSampleRate());
+            pinViewCenter(freq, getBandwidth(), GetCubicSDR().getFrequency(), GetCubicSDR().getSampleRate());
         if (pinned != freq) {
             freq = pinned;
             setView(freq, getBandwidth());
@@ -321,14 +322,14 @@ void WaterfallCanvas::updateCenterFrequency(long long freq) {
         if (spectrumCanvas) {
             spectrumCanvas->setCenterFrequency(freq);
         }
-        wxGetApp().setFrequency(freq);
+        GetCubicSDR().setFrequency(freq);
     }
 }
 
 void WaterfallCanvas::updateHoverState(float mx01) {
     long long freqPos = getFrequencyAt(mx01);
 
-    auto demodsHover = wxGetApp().getDemodMgr().getDemodulatorsAt(freqPos, 15000);
+    auto demodsHover = GetCubicSDR().getDemodMgr().getDemodulatorsAt(freqPos, 15000);
 
     hoverDemod = nullptr;
 
@@ -349,18 +350,18 @@ void WaterfallCanvas::updateHoverState(float mx01) {
             candidates.push_back(cand);
         }
         WaterfallHover::HoverPick pick =
-            WaterfallHover::pickHover(candidates, freqPos, getBandwidth(), wxGetApp().getSampleRate());
+            WaterfallHover::pickHover(candidates, freqPos, getBandwidth(), GetCubicSDR().getSampleRate());
 
         if (pick.zone == WaterfallHover::DragZone::None) {
             nextDragState = WF_DRAG_NONE;
-            requestCursor(wxCURSOR_CROSS);
+            requestCursor(SHELL_CURSOR_CROSS);
             return;
         }
 
         hoverDemod = demodsHover[(size_t)pick.index];
 
         if (pick.zone == WaterfallHover::DragZone::Frequency) {
-            requestCursor(wxCURSOR_SIZING);
+            requestCursor(SHELL_CURSOR_SIZING);
             nextDragState = WF_DRAG_FREQUENCY;
 
             showHelpTip("Drag to change frequency. SPACE/0-9 direct input. [, ] nudge, M mute, V pin, DEL delete, C "
@@ -368,17 +369,17 @@ void WaterfallCanvas::updateHoverState(float mx01) {
         } else {
             if (pick.zone == WaterfallHover::DragZone::BandwidthLeft) {
                 nextDragState = WF_DRAG_BANDWIDTH_LEFT;
-                requestCursor(wxCURSOR_SIZEWE);
+                requestCursor(SHELL_CURSOR_SIZEWE);
             } else if (pick.zone == WaterfallHover::DragZone::BandwidthRight) {
                 nextDragState = WF_DRAG_BANDWIDTH_RIGHT;
-                requestCursor(wxCURSOR_SIZEWE);
+                requestCursor(SHELL_CURSOR_SIZEWE);
             }
 
             showHelpTip("Drag to change bandwidth. SPACE/0-9 direct input. [, ] nudge, M mute, V pin, DEL delete, C "
                 "center, E edit label, R record, TAB cycle selection.");
         }
     } else {
-        requestCursor(wxCURSOR_CROSS);
+        requestCursor(SHELL_CURSOR_CROSS);
         nextDragState = WF_DRAG_NONE;
         if (shiftDown || isShiftDown()) {
             showHelpTip("Click to create a new demodulator or hold ALT to drag new range.");
@@ -391,12 +392,12 @@ void WaterfallCanvas::updateHoverState(float mx01) {
 }
 
 void WaterfallCanvas::onEnterView() {
-    requestCursor(wxCURSOR_CROSS);
+    requestCursor(SHELL_CURSOR_CROSS);
     requestFocus();
 }
 
 void WaterfallCanvas::onLeaveView() {
-    requestCursor(wxCURSOR_CROSS);
+    requestCursor(SHELL_CURSOR_CROSS);
     hoverDemod = nullptr;
     hoverAlpha = 0.0f;
     mouseZoom = 1.0f;
@@ -489,38 +490,38 @@ void WaterfallCanvas::OnKeyDown(KeyEvent& event) {
         break;
     case SHELL_KEY_SPACE:
         if (hoverDemod) {
-            wxGetApp().showFrequencyInput(FDIALOG_TARGET_DEFAULT, hoverDemod);
+            GetCubicSDR().showFrequencyInput(FDIALOG_TARGET_DEFAULT, hoverDemod);
         } else if (isView) {
-            wxGetApp().showFrequencyInput();
+            GetCubicSDR().showFrequencyInput();
         } else {
-            wxGetApp().showFrequencyInput(FDIALOG_TARGET_CENTERFREQ);
+            GetCubicSDR().showFrequencyInput(FDIALOG_TARGET_CENTERFREQ);
         }
         break;
     case 'E':
         {
             DemodulatorInstancePtr labelDemod =
-                hoverDemod ? hoverDemod : wxGetApp().getDemodMgr().getCurrentModem();
-            wxGetApp().showLabelInput(labelDemod);
+                hoverDemod ? hoverDemod : GetCubicSDR().getDemodMgr().getCurrentModem();
+            GetCubicSDR().showLabelInput(labelDemod);
         }
         break;
     case 'C':
         if (hoverDemod) {
-            wxGetApp().setFrequency(hoverDemod->getFrequency());
+            GetCubicSDR().setFrequency(hoverDemod->getFrequency());
         } else if (isMouseInView()) {
             long long nfreq = getFrequencyAt(mouseX01);
 
-            int snap = wxGetApp().getFrequencySnap();
+            int snap = GetCubicSDR().getFrequencySnap();
 
             if (snap > 1) {
                 nfreq = (long long)(roundf((float)nfreq / (float)snap) * (float)snap);
             }
 
-            wxGetApp().setFrequency(nfreq);
+            GetCubicSDR().setFrequency(nfreq);
         }
 #ifdef USE_HAMLIB
-        if (wxGetApp().rigIsActive()
-            && (!wxGetApp().getRigThread()->getControlMode() || wxGetApp().getRigThread()->getCenterLock())) {
-            wxGetApp().getRigThread()->setFrequency(wxGetApp().getFrequency(), true);
+        if (GetCubicSDR().rigIsActive()
+            && (!GetCubicSDR().getRigThread()->getControlMode() || GetCubicSDR().getRigThread()->getCenterLock())) {
+            GetCubicSDR().getRigThread()->setFrequency(GetCubicSDR().getFrequency(), true);
         }
 #endif
         break;
@@ -573,12 +574,12 @@ void WaterfallCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
         lastDragX01 = mx01;
         updateHoverState(mx01);
         dragState = nextDragState;
-        wxGetApp().getDemodMgr().updateLastState();
+        GetCubicSDR().getDemodMgr().updateLastState();
 
         if (dragState && dragState != WF_DRAG_RANGE) {
-            wxGetApp().getDemodMgr().setActiveDemodulator(
-                hoverDemod ? hoverDemod : wxGetApp().getDemodMgr().getCurrentModem());
-            auto demod = wxGetApp().getDemodMgr().getCurrentModem();
+            GetCubicSDR().getDemodMgr().setActiveDemodulator(
+                hoverDemod ? hoverDemod : GetCubicSDR().getDemodMgr().getCurrentModem());
+            auto demod = GetCubicSDR().getDemodMgr().getCurrentModem();
             if (demod) {
                 dragOfs = (int)WaterfallDrag::dragOffset(mx01, getBandwidth(), getCenterFrequency(),
                     demod->getFrequency());
@@ -587,7 +588,7 @@ void WaterfallCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
         }
     }
 
-    auto demod = wxGetApp().getDemodMgr().getCurrentModem();
+    auto demod = GetCubicSDR().getDemodMgr().getCurrentModem();
     if (leftDown && hovered && demod != nullptr) {
         if (dragState == WF_DRAG_BANDWIDTH_LEFT || dragState == WF_DRAG_BANDWIDTH_RIGHT) {
             int currentBW = WaterfallDrag::bandwidthDragStep(mx01 - lastDragX01, getBandwidth(),
@@ -599,12 +600,12 @@ void WaterfallCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
             long long bwTarget = getFrequencyAt(mx01) - dragOfs;
             long long currentFreq = demod->getFrequency();
             long long bwDiff =
-                WaterfallDrag::snapDelta(bwTarget - currentFreq, wxGetApp().getFrequencySnap());
+                WaterfallDrag::snapDelta(bwTarget - currentFreq, GetCubicSDR().getFrequencySnap());
 
             if (bwDiff) {
                 demod->setFrequency(pinDemodCenter(currentFreq + bwDiff, getCenterFrequency(), getBandwidth()));
                 if (demod->isDeltaLock()) {
-                    demod->setDeltaLockOfs(deltaLockOffset(demod->getFrequency(), wxGetApp().getFrequency()));
+                    demod->setDeltaLockOfs(deltaLockOffset(demod->getFrequency(), GetCubicSDR().getFrequency()));
                 }
                 currentFreq = demod->getFrequency();
                 demod->updateLabel(currentFreq);
@@ -614,27 +615,27 @@ void WaterfallCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
     }
 
     if (edges.leftReleased) {
-        wxGetApp().getDemodMgr().updateLastState();
+        GetCubicSDR().getDemodMgr().updateLastState();
 
-        bool relIsNew = (shiftDown || isShiftDown()) || (wxGetApp().getDemodMgr().getCurrentModem() == nullptr)
-            || (wxGetApp().getDemodMgr().getCurrentModem() && !wxGetApp().getDemodMgr().getCurrentModem()->isActive());
+        bool relIsNew = (shiftDown || isShiftDown()) || (GetCubicSDR().getDemodMgr().getCurrentModem() == nullptr)
+            || (GetCubicSDR().getDemodMgr().getCurrentModem() && !GetCubicSDR().getDemodMgr().getCurrentModem()->isActive());
 
         DemodulatorInstancePtr relDemod =
-            relIsNew ? nullptr : wxGetApp().getDemodMgr().getCurrentModem();
+            relIsNew ? nullptr : GetCubicSDR().getDemodMgr().getCurrentModem();
 
-        DemodulatorMgr *mgr = &wxGetApp().getDemodMgr();
+        DemodulatorMgr *mgr = &GetCubicSDR().getDemodMgr();
 
         if ((mx01 - originX01) == 0.0f && (my01 - originY01) == 0.0f) {
             long long freq = WaterfallDrag::clickPlaceFreq(mx01, getCenterFrequency(), getBandwidth(),
-                relDemod != nullptr, relDemod ? relDemod->getFrequency() : 0, wxGetApp().getFrequencySnap());
+                relDemod != nullptr, relDemod ? relDemod->getFrequency() : 0, GetCubicSDR().getFrequencySnap());
 
             if (dragState == WF_DRAG_NONE) {
-                if (!relIsNew && !wxGetApp().getDemodMgr().getDemodulators().empty()) {
+                if (!relIsNew && !GetCubicSDR().getDemodMgr().getDemodulators().empty()) {
                     mgr->updateLastState();
-                    relDemod = wxGetApp().getDemodMgr().getCurrentModem();
+                    relDemod = GetCubicSDR().getDemodMgr().getCurrentModem();
                 } else {
                     relIsNew = true;
-                    relDemod = wxGetApp().getDemodMgr().newThread();
+                    relDemod = GetCubicSDR().getDemodMgr().newThread();
                     relDemod->setFrequency(freq);
 
                     relDemod->setDemodulatorType(mgr->getLastDemodulatorType());
@@ -645,14 +646,14 @@ void WaterfallCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
                     relDemod->setMuted(mgr->isLastMuted());
                     if (mgr->getLastDeltaLock()) {
                         relDemod->setDeltaLock(true);
-                        relDemod->setDeltaLockOfs(deltaLockOffset(freq, wxGetApp().getFrequency()));
+                        relDemod->setDeltaLockOfs(deltaLockOffset(freq, GetCubicSDR().getFrequency()));
                     } else {
                         relDemod->setDeltaLock(false);
                     }
                     relDemod->writeModemSettings(mgr->getLastModemSettings(mgr->getLastDemodulatorType()));
                     relDemod->run();
 
-                    wxGetApp().notifyDemodulatorsChanged();
+                    GetCubicSDR().notifyDemodulatorsChanged();
                 }
 
                 if (relDemod) {
@@ -660,25 +661,23 @@ void WaterfallCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
                     relDemod->setFrequency(freq);
                     if (relDemod->isDeltaLock()) {
                         relDemod->setDeltaLockOfs(
-                            deltaLockOffset(relDemod->getFrequency(), wxGetApp().getFrequency()));
+                            deltaLockOffset(relDemod->getFrequency(), GetCubicSDR().getFrequency()));
                     }
 
                     if (relIsNew) {
-                        wxGetApp().getAppFrame()->setStatusText(
-                            "New demodulator at frequency: %s", (int)freq);
+                        menuState().statusText = "New demodulator at frequency: " + frequencyToStr(freq);
                     } else {
-                        wxGetApp().getAppFrame()->setStatusText(
-                            "Moved demodulator to frequency: %s", (int)freq);
+                        menuState().statusText = "Moved demodulator to frequency: " + frequencyToStr(freq);
                     }
 
-                    wxGetApp().getDemodMgr().setActiveDemodulator(relDemod);
-                    requestCursor(wxCURSOR_SIZING);
+                    GetCubicSDR().getDemodMgr().setActiveDemodulator(relDemod);
+                    requestCursor(SHELL_CURSOR_SIZING);
                     nextDragState = WF_DRAG_FREQUENCY;
                 }
                 dragState = WF_DRAG_NONE;
             } else {
                 if (relDemod) {
-                    wxGetApp().getDemodMgr().setActiveDemodulator(relDemod);
+                    GetCubicSDR().getDemodMgr().setActiveDemodulator(relDemod);
                     mgr->updateLastState();
                     relDemod->setTracking(true);
                     nextDragState = WF_DRAG_FREQUENCY;
@@ -690,17 +689,17 @@ void WaterfallCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
         } else if (dragState == WF_DRAG_RANGE) {
             WaterfallDrag::RangeDrag range = WaterfallDrag::rangeDrag(originX01, mx01, mx01 - originX01,
                 DemodMarkers::sidebandForType(mgr->getLastDemodulatorType()), getCenterFrequency(),
-                getBandwidth(), wxGetApp().getFrequencySnap(), MIN_BANDWIDTH);
+                getBandwidth(), GetCubicSDR().getFrequencySnap(), MIN_BANDWIDTH);
 
             if (range.bandwidthHz) {
                 long long freq = pinDemodCenter(range.freqHz, getCenterFrequency(), getBandwidth());
                 unsigned int bw = range.bandwidthHz;
 
-                if (!relIsNew && !wxGetApp().getDemodMgr().getDemodulators().empty()) {
+                if (!relIsNew && !GetCubicSDR().getDemodMgr().getDemodulators().empty()) {
                     mgr->updateLastState();
-                    relDemod = wxGetApp().getDemodMgr().getCurrentModem();
+                    relDemod = GetCubicSDR().getDemodMgr().getCurrentModem();
                 } else {
-                    relDemod = wxGetApp().getDemodMgr().newThread();
+                    relDemod = GetCubicSDR().getDemodMgr().newThread();
                     relDemod->setFrequency(freq);
                     relDemod->setDemodulatorType(mgr->getLastDemodulatorType());
                     relDemod->setBandwidth(bw);
@@ -710,7 +709,7 @@ void WaterfallCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
                     relDemod->setMuted(mgr->isLastMuted());
                     if (mgr->getLastDeltaLock()) {
                         relDemod->setDeltaLock(true);
-                        relDemod->setDeltaLockOfs(deltaLockOffset(freq, wxGetApp().getFrequency()));
+                        relDemod->setDeltaLockOfs(deltaLockOffset(freq, GetCubicSDR().getFrequency()));
                     } else {
                         relDemod->setDeltaLock(false);
                     }
@@ -718,17 +717,17 @@ void WaterfallCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
 
                     relDemod->run();
 
-                    wxGetApp().notifyDemodulatorsChanged();
+                    GetCubicSDR().notifyDemodulatorsChanged();
                 }
 
                 if (relDemod != nullptr) {
-                    wxGetApp().getAppFrame()->setStatusText("New demodulator at frequency: %s", (int)freq);
+                    menuState().statusText = "New demodulator at frequency: " + frequencyToStr(freq);
 
                     relDemod->updateLabel(freq);
                     relDemod->setFrequency(freq);
                     if (relDemod->isDeltaLock()) {
                         relDemod->setDeltaLockOfs(
-                            deltaLockOffset(relDemod->getFrequency(), wxGetApp().getFrequency()));
+                            deltaLockOffset(relDemod->getFrequency(), GetCubicSDR().getFrequency()));
                     }
                     relDemod->setBandwidth(bw);
                     mgr->setActiveDemodulator(relDemod);
@@ -748,7 +747,7 @@ void WaterfallCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
         rightDown = true;
         rightDragDist = 0.0f;
         lastY01 = my01;
-        requestCursor(wxCURSOR_SIZENS);
+        requestCursor(SHELL_CURSOR_SIZENS);
     }
     if (rightDown && hovered && spectrumCanvas) {
         float dy = my01 - lastY01;
@@ -761,13 +760,13 @@ void WaterfallCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
             spectrumCanvas->resetScaleFactorFromClick();
         }
         rightDown = false;
-        requestCursor(wxCURSOR_CROSS);
+        requestCursor(SHELL_CURSOR_CROSS);
     }
 
     if (edges.middlePressed && hovered) {
         midZooming = true;
         midZoomStartY = (int)my;
-        requestCursor(wxCURSOR_SIZENS);
+        requestCursor(SHELL_CURSOR_SIZENS);
     }
     if (midZooming) {
         int height = (int)wsize.y;
@@ -780,7 +779,7 @@ void WaterfallCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
             midZooming = false;
             zoom = 1.0f;
         }
-        requestCursor(wxCURSOR_CROSS);
+        requestCursor(SHELL_CURSOR_CROSS);
     }
 
     if (edges.wheelRotV != 0 && hovered) {
@@ -804,8 +803,8 @@ void WaterfallCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
     }
 
     if (scaleMove != 0) {
-        SpectrumVisualProcessor *sp = wxGetApp().getSpectrumProcessor();
-        FFTVisualDataThread *wdt = wxGetApp().getAppFrame()->getWaterfallDataThread();
+        SpectrumVisualProcessor *sp = GetCubicSDR().getSpectrumProcessor();
+        FFTVisualDataThread *wdt = GetCubicSDR().getAppFrame()->getWaterfallDataThread();
         SpectrumVisualProcessor *wp = wdt->getProcessor();
         float factor = sp->getScaleFactor();
 
@@ -820,8 +819,8 @@ void WaterfallCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
 
         sp->setScaleFactor(factor);
         wp->setScaleFactor(factor);
-        if (wxGetApp().getDemodSpectrumProcessor()) {
-            wxGetApp().getDemodSpectrumProcessor()->setScaleFactor(factor);
+        if (GetCubicSDR().getDemodSpectrumProcessor()) {
+            GetCubicSDR().getDemodSpectrumProcessor()->setScaleFactor(factor);
         }
     }
 
@@ -840,7 +839,7 @@ void WaterfallCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
 
     long long bw;
     if (currentZoom != 1) {
-        long long freq = wxGetApp().getFrequency();
+        long long freq = GetCubicSDR().getFrequency();
         bw = getBandwidth();
 
         double mpos = 0;
@@ -870,13 +869,13 @@ void WaterfallCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
             if (isView) {
                 bw = (long long)ceil((long double)bw * currentZoom);
 
-                if (bw >= wxGetApp().getSampleRate()) {
+                if (bw >= GetCubicSDR().getSampleRate()) {
                     disableView();
                     if (spectrumCanvas) {
                         spectrumCanvas->disableView();
                     }
-                    bw = wxGetApp().getSampleRate();
-                    centerFreq = wxGetApp().getFrequency();
+                    bw = GetCubicSDR().getSampleRate();
+                    centerFreq = GetCubicSDR().getFrequency();
                 } else {
                     if (mouseInView) {
                         long long mfreqA = getFrequencyAt((float)mpos, centerFreq, getBandwidth());
@@ -889,11 +888,11 @@ void WaterfallCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
                 }
             }
         }
-        if (centerFreq < freq && (centerFreq - bandwidth / 2) < (freq - wxGetApp().getSampleRate() / 2)) {
-            centerFreq = (freq - wxGetApp().getSampleRate() / 2) + bandwidth / 2;
+        if (centerFreq < freq && (centerFreq - bandwidth / 2) < (freq - GetCubicSDR().getSampleRate() / 2)) {
+            centerFreq = (freq - GetCubicSDR().getSampleRate() / 2) + bandwidth / 2;
         }
-        if (centerFreq > freq && (centerFreq + bandwidth / 2) > (freq + wxGetApp().getSampleRate() / 2)) {
-            centerFreq = (freq + wxGetApp().getSampleRate() / 2) - bandwidth / 2;
+        if (centerFreq > freq && (centerFreq + bandwidth / 2) > (freq + GetCubicSDR().getSampleRate() / 2)) {
+            centerFreq = (freq + GetCubicSDR().getSampleRate() / 2) - bandwidth / 2;
         }
 
         if (spectrumCanvas) {
@@ -947,8 +946,8 @@ void WaterfallCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
         }
     }
 
-    auto demods = wxGetApp().getDemodMgr().getDemodulators();
-    auto selectedDemodulator = wxGetApp().getDemodMgr().getCurrentModem();
+    auto demods = GetCubicSDR().getDemodMgr().getDemodulators();
+    auto selectedDemodulator = GetCubicSDR().getDemodMgr().getCurrentModem();
 
     bool paintIsNew = (shiftDown || isShiftDown())
         || (selectedDemodulator && !selectedDemodulator->isActive());
@@ -958,7 +957,7 @@ void WaterfallCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
 
     int currentBandwidth = (int)getBandwidth();
     long long currentCenterFreq = getCenterFrequency();
-    std::string last_type = wxGetApp().getDemodMgr().getLastDemodulatorType();
+    std::string last_type = GetCubicSDR().getDemodMgr().getLastDemodulatorType();
     int viewW = (int)wsize.x;
     int viewH = (int)wsize.y;
 
@@ -1034,7 +1033,7 @@ void WaterfallCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
             }
             if (hoverDemod == nullptr) {
                 long long bw = selectedDemodulator ? selectedDemodulator->getBandwidth()
-                                                   : wxGetApp().getDemodMgr().getLastBandwidth();
+                                                   : GetCubicSDR().getDemodMgr().getLastBandwidth();
                 float ofs = (float)bw / (float)currentBandwidth;
                 ImU32 selCol = ((paintIsNew && selectedDemodulator) || (!selectedDemodulator))
                     ? packColor(currentTheme->waterfallNew.r, currentTheme->waterfallNew.g,
@@ -1104,7 +1103,7 @@ void WaterfallCanvas::drawDemodEdges(ImDrawList *dl, float ox, float oy, float w
     long long spanHz = getBandwidth();
     long long demodFreq = demod->getFrequency();
     if (demod->isDeltaLock()) {
-        demodFreq = wxGetApp().getFrequency() + demod->getDeltaLockOfs();
+        demodFreq = GetCubicSDR().getFrequency() + demod->getDeltaLockOfs();
     }
     float uxUnit = (float)(demodFreq - (centerFreqHz - spanHz / 2)) / (float)spanHz;
 
@@ -1137,7 +1136,8 @@ void WaterfallCanvas::drawDemodEdges(ImDrawList *dl, float ox, float oy, float w
     float labelFontPx = 16.0f * (float)fontScale;
     float xOfs = 2.0f / (float)viewW;
     float hPos = 20.0f / (float)viewH;
-    wxString demodStr(DemodMarkers::demodTypeLabel(demod->getDemodulatorType(), demod->getDemodulatorLock() != 0));
+    std::string demodStr(
+        DemodMarkers::demodTypeLabel(demod->getDemodulatorType(), demod->getDemodulatorLock() != 0));
     if (demodStr == "LSB") {
         uxUnit -= xOfs;
     } else if (demodStr == "USB") {
@@ -1147,17 +1147,17 @@ void WaterfallCanvas::drawDemodEdges(ImDrawList *dl, float ox, float oy, float w
     if (!demod->getDemodulatorUserLabel().empty()) {
         float typeY = f.ny(-1.0f + hPos * 1.2f + hPos * 1.2f * (float)fontScale);
         float userY = f.ny(-1.0f + hPos * 1.2f);
-        drawCenterWText(f, demodStr.ToStdWstring(), labelX + 1.0f, typeY + 1.0f, labelFontPx,
+        drawCenterWText(f, utf8ToWstring(demodStr), labelX + 1.0f, typeY + 1.0f, labelFontPx,
             IM_COL32(0, 0, 0, 255));
         drawCenterWText(
-            f, demodStr.ToStdWstring(), labelX, typeY, labelFontPx, IM_COL32_WHITE);
+            f, utf8ToWstring(demodStr), labelX, typeY, labelFontPx, IM_COL32_WHITE);
         drawCenterWText(f, demod->getDemodulatorUserLabel(), labelX + 1.0f, userY + 1.0f, labelFontPx,
             IM_COL32(0, 0, 0, 255));
         drawCenterWText(f, demod->getDemodulatorUserLabel(), labelX, userY, labelFontPx, IM_COL32_WHITE);
     } else {
         float labelY = f.ny(-1.0f + hPos * 1.2f);
-        drawCenterWText(f, demodStr.ToStdWstring(), labelX + 1.0f, labelY + 1.0f, labelFontPx,
+        drawCenterWText(f, utf8ToWstring(demodStr), labelX + 1.0f, labelY + 1.0f, labelFontPx,
             IM_COL32(0, 0, 0, 255));
-        drawCenterWText(f, demodStr.ToStdWstring(), labelX, labelY, labelFontPx, IM_COL32_WHITE);
+        drawCenterWText(f, utf8ToWstring(demodStr), labelX, labelY, labelFontPx, IM_COL32_WHITE);
     }
 }

@@ -17,7 +17,6 @@
 #include "CubicSDR.h"
 #include "AppFrame.h"
 
-#include <wx/cursor.h>
 
 #include <cmath>
 #include <cstring>
@@ -278,7 +277,7 @@ ScopeCanvas::ScopeCanvas()
     : PanelView(), ppmMode(false), showDb(true), panelSpacing(0.4f), leftDown(false), lastX01(0.0f),
       scopeMode(SCOPE_MODE_Y), specFloor(0.0), specCeil(1.0), specFftSize(0), specCenter(0), specSpan(0) {
     inputData->set_max_num_items(2);
-    requestCursor(wxCURSOR_SIZEWE);
+    requestCursor(SHELL_CURSOR_SIZEWE);
 }
 
 ScopeCanvas::~ScopeCanvas() = default;
@@ -328,7 +327,7 @@ void ScopeCanvas::onEnterView() {
     if (!helpTip.empty()) {
         showHelpTip(helpTip);
     }
-    requestCursor(wxCURSOR_SIZEWE);
+    requestCursor(SHELL_CURSOR_SIZEWE);
 }
 
 void ScopeCanvas::onLeaveView() {

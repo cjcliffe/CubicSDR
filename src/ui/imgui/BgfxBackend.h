@@ -5,49 +5,30 @@
 
 #include "ui/imgui/imgui_bgfx.h"
 
-#include "wx/window.h"
-
+#include <SDL3/SDL.h>
 #include <bgfx/bgfx.h>
 
-#if defined(__linux__)
-#include <gdk/gdk.h>
-#ifdef GDK_WINDOWING_X11
-#include <gdk/gdkx.h>
-#endif
-#ifdef GDK_WINDOWING_WAYLAND
-#include <gdk/gdkwayland.h>
-#endif
-#endif
+#include <cstdint>
+#include <cstring>
 
-inline bool bgfxNativeHandles(wxWindow *window, void *&nwh, void *&ndt) {
+inline bool bgfxNativeHandles(SDL_Window *window, void *&nwh, void *&ndt) {
+    SDL_PropertiesID props = SDL_GetWindowProperties(window);
 #if defined(_WIN32)
-    nwh = window->GetHandle();
+    nwh = SDL_GetPointerProperty(props, SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr);
     ndt = nullptr;
     return nwh != nullptr;
 #elif defined(__linux__)
-    GtkWidget *widget = static_cast<GtkWidget *>(window->GetHandle());
-    GdkWindow *gdkWindow = gtk_widget_get_window(widget);
-    if (gdkWindow == nullptr) {
-        return false;
+    const char *driver = SDL_GetCurrentVideoDriver();
+    if (driver != nullptr && std::strcmp(driver, "x11") == 0) {
+        nwh = (void *)(uintptr_t)SDL_GetNumberProperty(props, SDL_PROP_WINDOW_X11_WINDOW_NUMBER, 0);
+        ndt = SDL_GetPointerProperty(props, SDL_PROP_WINDOW_X11_DISPLAY_POINTER, nullptr);
+    } else {
+        nwh = SDL_GetPointerProperty(props, SDL_PROP_WINDOW_WAYLAND_SURFACE_POINTER, nullptr);
+        ndt = SDL_GetPointerProperty(props, SDL_PROP_WINDOW_WAYLAND_DISPLAY_POINTER, nullptr);
     }
-    GdkDisplay *display = gdk_window_get_display(gdkWindow);
-#ifdef GDK_WINDOWING_X11
-    if (GDK_IS_X11_DISPLAY(display)) {
-        nwh = (void *)(uintptr_t)gdk_x11_window_get_xid(gdkWindow);
-        ndt = gdk_x11_display_get_xdisplay(display);
-        return nwh != nullptr && ndt != nullptr;
-    }
-#endif
-#ifdef GDK_WINDOWING_WAYLAND
-    if (GDK_IS_WAYLAND_DISPLAY(display)) {
-        nwh = gdk_wayland_window_get_wl_surface(gdkWindow);
-        ndt = gdk_wayland_display_get_wl_display(display);
-        return nwh != nullptr && ndt != nullptr;
-    }
-#endif
-    return false;
+    return nwh != nullptr && ndt != nullptr;
 #elif defined(__APPLE__)
-    nwh = window->GetHandle();
+    nwh = SDL_GetPointerProperty(props, SDL_PROP_WINDOW_COCOA_WINDOW_POINTER, nullptr);
     ndt = nullptr;
     return nwh != nullptr;
 #else

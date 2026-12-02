@@ -13,7 +13,6 @@
 #include "StringUtil.h"
 #include "ui/imgui/DialogState.h"
 
-#include "wx/cursor.h"
 
 #include <chrono>
 #include <cmath>
@@ -33,25 +32,23 @@ const float kFontPx = 15.0f;
 
 BookmarkRangeEntryPtr makeActiveRangeEntry();
 
-wxString rangeConfirmName(const BookmarkRangeEntryPtr &rangeEnt) {
+std::string rangeConfirmName(const BookmarkRangeEntryPtr &rangeEnt) {
     std::wstring name = rangeEnt->label;
 
     if (name.length() == 0) {
-        std::string wstr = frequencyToStr(rangeEnt->startFreq) + " - " + frequencyToStr(rangeEnt->endFreq);
-
-        name = wxString(wstr).ToStdWstring();
+        return frequencyToStr(rangeEnt->startFreq) + " - " + frequencyToStr(rangeEnt->endFreq);
     }
 
-    return wxString(name);
+    return wstringToUtf8(name);
 }
 
 BookmarkRangeEntryPtr makeActiveRangeEntry() {
     BookmarkRangeEntryPtr re(new BookmarkRangeEntry);
 
     re->startFreq =
-        wxGetApp().getAppFrame()->getViewCenterFreq() - (wxGetApp().getAppFrame()->getViewBandwidth() / 2);
+        GetCubicSDR().getAppFrame()->getViewCenterFreq() - (GetCubicSDR().getAppFrame()->getViewBandwidth() / 2);
     re->endFreq =
-        wxGetApp().getAppFrame()->getViewCenterFreq() + (wxGetApp().getAppFrame()->getViewBandwidth() / 2);
+        GetCubicSDR().getAppFrame()->getViewCenterFreq() + (GetCubicSDR().getAppFrame()->getViewBandwidth() / 2);
 
     re->freq = (re->startFreq + re->endFreq) / 2;
 
@@ -196,8 +193,8 @@ void BookmarkCanvas::rebuild() {
     recents.clear();
     ranges.clear();
 
-    BookmarkMgr &mgr = wxGetApp().getBookmarkMgr();
-    for (const auto &demod : wxGetApp().getDemodMgr().getOrderedDemodulators(false)) {
+    BookmarkMgr &mgr = GetCubicSDR().getBookmarkMgr();
+    for (const auto &demod : GetCubicSDR().getDemodMgr().getOrderedDemodulators(false)) {
         EntryIn e;
         e.type = ItemType::Active;
         e.token = ptrToken(demod.get(), 'd');
@@ -276,7 +273,7 @@ void BookmarkCanvas::rebuild() {
     } else {
         hints.prevToken.clear();
     }
-    DemodulatorInstancePtr current = wxGetApp().getDemodMgr().getCurrentModem();
+    DemodulatorInstancePtr current = GetCubicSDR().getDemodMgr().getCurrentModem();
     hints.autoToken = current ? ptrToken(current.get(), 'd') : "";
     rows = buildRows(input);
     sel = resolveSelection(rows, hints);
@@ -400,15 +397,15 @@ void BookmarkCanvas::activateRow(int row) {
     if (r.type == ItemType::Active) {
         auto it = demods.find(r.token);
         if (it != demods.end() && !it->second->isActive()) {
-            wxGetApp().setFrequency(it->second->getFrequency());
-            wxGetApp().getDemodMgr().setActiveDemodulator(it->second);
+            GetCubicSDR().setFrequency(it->second->getFrequency());
+            GetCubicSDR().getDemodMgr().setActiveDemodulator(it->second);
         }
     } else if (r.type == ItemType::Bookmark || r.type == ItemType::Recent) {
         auto it = r.type == ItemType::Bookmark ? bookmarks.find(r.token) : recents.find(r.token);
         auto &map = r.type == ItemType::Bookmark ? bookmarks : recents;
         if (it != map.end()) {
             if (r.type == ItemType::Recent) {
-                wxGetApp().getBookmarkMgr().removeRecent(it->second);
+                GetCubicSDR().getBookmarkMgr().removeRecent(it->second);
             }
             activateBookmark(it->second);
         }
@@ -421,34 +418,34 @@ void BookmarkCanvas::activateRow(int row) {
 }
 
 void BookmarkCanvas::activateBookmark(const BookmarkEntryPtr &bmEnt) {
-    DemodulatorInstancePtr matchingDemod = wxGetApp().getDemodMgr().getLastDemodulatorWith(
+    DemodulatorInstancePtr matchingDemod = GetCubicSDR().getDemodMgr().getLastDemodulatorWith(
         bmEnt->type, bmEnt->label, bmEnt->frequency, bmEnt->bandwidth);
     if (matchingDemod == nullptr) {
-        matchingDemod = wxGetApp().getDemodMgr().loadInstance(bmEnt->node);
+        matchingDemod = GetCubicSDR().getDemodMgr().loadInstance(bmEnt->node);
         matchingDemod->run();
-        wxGetApp().notifyDemodulatorsChanged();
+        GetCubicSDR().notifyDemodulatorsChanged();
     }
     matchingDemod->setActive(true);
     long long freq = matchingDemod->getFrequency();
-    long long currentFreq = wxGetApp().getFrequency();
-    long long currentRate = wxGetApp().getSampleRate();
+    long long currentFreq = GetCubicSDR().getFrequency();
+    long long currentRate = GetCubicSDR().getSampleRate();
     if ((abs(freq - currentFreq) > currentRate / 2) || (abs(currentFreq - freq) > currentRate / 2)) {
-        wxGetApp().setFrequency(freq);
+        GetCubicSDR().setFrequency(freq);
     }
     hints.focusToken = ptrToken(matchingDemod.get(), 'd');
-    wxGetApp().getDemodMgr().setActiveDemodulator(matchingDemod);
+    GetCubicSDR().getDemodMgr().setActiveDemodulator(matchingDemod);
     updateActiveList();
 }
 
 void BookmarkCanvas::activateRange(const BookmarkRangeEntryPtr &rangeEnt) {
-    wxGetApp().setFrequency(rangeEnt->freq);
+    GetCubicSDR().setFrequency(rangeEnt->freq);
     long long rangeCenter = rangeEnt->startFreq + (rangeEnt->endFreq - rangeEnt->startFreq) / 2;
     long long rangeWidth = rangeEnt->endFreq - rangeEnt->startFreq;
-    long long maxViewWidth = wxGetApp().getSampleRate();
+    long long maxViewWidth = GetCubicSDR().getSampleRate();
     if (maxViewWidth > 0 && rangeWidth > maxViewWidth) {
         rangeWidth = maxViewWidth;
     }
-    wxGetApp().getAppFrame()->setViewState(rangeCenter, (int)rangeWidth);
+    GetCubicSDR().getAppFrame()->setViewState(rangeCenter, (int)rangeWidth);
 }
 
 void BookmarkCanvas::removeRow(int row) {
@@ -460,37 +457,38 @@ void BookmarkCanvas::removeRow(int row) {
     if (r.type == ItemType::Active) {
         auto it = demods.find(r.token);
         if (it != demods.end()) {
-            wxGetApp().getBookmarkMgr().removeActive(it->second);
-            wxGetApp().getBookmarkMgr().updateActiveList();
+            GetCubicSDR().getBookmarkMgr().removeActive(it->second);
+            GetCubicSDR().getBookmarkMgr().updateActiveList();
         }
     } else if (r.type == ItemType::Bookmark) {
         auto it = bookmarks.find(r.token);
         if (it != bookmarks.end()) {
             BookmarkEntryPtr entry = it->second;
             deferAction([entry]() {
-                wxString msg = wxString(L"Are you sure you want to remove the bookmark\n '")
-                    + wxString(BookmarkMgr::getBookmarkEntryDisplayName(entry)) + wxString("'?");
-                openConfirm("Remove Bookmark?", msg.ToUTF8().data(), [entry]() {
-                    wxGetApp().getBookmarkMgr().removeBookmark(entry);
-                    wxGetApp().getBookmarkMgr().updateBookmarks();
+                std::wstring displayName = BookmarkMgr::getBookmarkEntryDisplayName(entry);
+                std::string msg = "Are you sure you want to remove the bookmark\n '"
+                    + wstringToUtf8(displayName) + "'?";
+                openConfirm("Remove Bookmark?", msg, [entry]() {
+                    GetCubicSDR().getBookmarkMgr().removeBookmark(entry);
+                    GetCubicSDR().getBookmarkMgr().updateBookmarks();
                 });
             });
         }
     } else if (r.type == ItemType::Recent) {
         auto it = recents.find(r.token);
         if (it != recents.end()) {
-            wxGetApp().getBookmarkMgr().removeRecent(it->second);
-            wxGetApp().getBookmarkMgr().updateActiveList();
+            GetCubicSDR().getBookmarkMgr().removeRecent(it->second);
+            GetCubicSDR().getBookmarkMgr().updateActiveList();
         }
     } else if (r.type == ItemType::Group) {
         std::string group = r.group;
         deferAction([group]() {
-            wxString msg = wxString(L"Warning: Are you sure you want to remove the group\n '") + wxString(group)
-                + wxString("' AND ALL BOOKMARKS WITHIN IT?");
-            openConfirm("Remove Group?", msg.ToUTF8().data(), [group]() {
-                wxGetApp().getBookmarkMgr().removeGroup(group);
-                wxGetApp().getBookmarkMgr().updateBookmarks();
-                wxGetApp().getBookmarkMgr().updateActiveList();
+            std::string msg = "Warning: Are you sure you want to remove the group\n '" + group
+                + "' AND ALL BOOKMARKS WITHIN IT?";
+            openConfirm("Remove Group?", msg, [group]() {
+                GetCubicSDR().getBookmarkMgr().removeGroup(group);
+                GetCubicSDR().getBookmarkMgr().updateBookmarks();
+                GetCubicSDR().getBookmarkMgr().updateActiveList();
             });
         });
     } else if (r.type == ItemType::Range) {
@@ -498,11 +496,11 @@ void BookmarkCanvas::removeRow(int row) {
         if (it != ranges.end()) {
             BookmarkRangeEntryPtr entry = it->second;
             deferAction([entry]() {
-                wxString msg = wxString(L"Are you sure you want to remove the range\n '")
-                    + rangeConfirmName(entry) + wxString("'?");
-                openConfirm("Remove Range?", msg.ToUTF8().data(), [entry]() {
-                    wxGetApp().getBookmarkMgr().removeRange(entry);
-                    wxGetApp().getBookmarkMgr().updateActiveList();
+                std::string msg = "Are you sure you want to remove the range\n '"
+                    + rangeConfirmName(entry) + "'?";
+                openConfirm("Remove Range?", msg, [entry]() {
+                    GetCubicSDR().getBookmarkMgr().removeRange(entry);
+                    GetCubicSDR().getBookmarkMgr().updateActiveList();
                 });
             });
         }
@@ -525,7 +523,7 @@ void BookmarkCanvas::commitLabel() {
         auto it = demods.find(r.token);
         if (it != demods.end()) {
             it->second->setDemodulatorUserLabel(value);
-            wxGetApp().getBookmarkMgr().updateActiveList();
+            GetCubicSDR().getBookmarkMgr().updateActiveList();
         }
     } else if (r.type == ItemType::Bookmark || r.type == ItemType::Recent) {
         auto &map = r.type == ItemType::Bookmark ? bookmarks : recents;
@@ -534,22 +532,22 @@ void BookmarkCanvas::commitLabel() {
             it->second->label = value;
             it->second->node->child("user_label")->element()->set(value);
             if (r.type == ItemType::Bookmark) {
-                wxGetApp().getBookmarkMgr().updateBookmarks();
+                GetCubicSDR().getBookmarkMgr().updateBookmarks();
             } else {
-                wxGetApp().getBookmarkMgr().updateActiveList();
+                GetCubicSDR().getBookmarkMgr().updateActiveList();
             }
         }
     } else if (r.type == ItemType::Range) {
         auto it = ranges.find(r.token);
         if (it != ranges.end()) {
             it->second->label = value;
-            wxGetApp().getBookmarkMgr().updateActiveList();
+            GetCubicSDR().getBookmarkMgr().updateActiveList();
         }
     } else if (r.type == ItemType::Group) {
         if (!labelEdit.text.empty() && labelEdit.text != r.group) {
-            wxGetApp().getBookmarkMgr().renameGroup(r.group, labelEdit.text);
+            GetCubicSDR().getBookmarkMgr().renameGroup(r.group, labelEdit.text);
             hints.focusToken = "group:" + labelEdit.text;
-            wxGetApp().getBookmarkMgr().updateBookmarks();
+            GetCubicSDR().getBookmarkMgr().updateBookmarks();
         }
     }
     labelEditing = false;
@@ -568,9 +566,9 @@ void BookmarkCanvas::pressButton(BookmarkTree::PropButton id) {
         break;
     case PropButton::StartRecording: {
         auto it = demods.find(r.token);
-        if (it != demods.end() && !it->second->isRecording() && wxGetApp().getConfig()->verifyRecordingPath()) {
+        if (it != demods.end() && !it->second->isRecording() && GetCubicSDR().getConfig()->verifyRecordingPath()) {
             it->second->setRecording(true);
-            wxGetApp().getBookmarkMgr().updateActiveList();
+            GetCubicSDR().getBookmarkMgr().updateActiveList();
         }
         break;
     }
@@ -578,7 +576,7 @@ void BookmarkCanvas::pressButton(BookmarkTree::PropButton id) {
         auto it = demods.find(r.token);
         if (it != demods.end() && it->second->isRecording()) {
             it->second->setRecording(false);
-            wxGetApp().getBookmarkMgr().updateActiveList();
+            GetCubicSDR().getBookmarkMgr().updateActiveList();
         }
         break;
     }
@@ -597,8 +595,8 @@ void BookmarkCanvas::pressButton(BookmarkTree::PropButton id) {
         addGroupHere("Group " + std::to_string(rows.size() + 1));
         break;
     case PropButton::ClearRecents:
-        wxGetApp().getBookmarkMgr().clearRecents();
-        wxGetApp().getBookmarkMgr().updateActiveList();
+        GetCubicSDR().getBookmarkMgr().clearRecents();
+        GetCubicSDR().getBookmarkMgr().updateActiveList();
         break;
     case PropButton::GoToRange:
         activateRow(sel);
@@ -608,14 +606,14 @@ void BookmarkCanvas::pressButton(BookmarkTree::PropButton id) {
         if (it != ranges.end()) {
             BookmarkRangeEntryPtr entry = it->second;
             deferAction([entry]() {
-                wxString msg = wxString(L"Are you sure you want to update the range\n '")
-                    + rangeConfirmName(entry) + wxString("' to the active range?");
-                openConfirm("Update Range?", msg.ToUTF8().data(), [entry]() {
+                std::string msg = "Are you sure you want to update the range\n '"
+                    + rangeConfirmName(entry) + "' to the active range?";
+                openConfirm("Update Range?", msg, [entry]() {
                     BookmarkRangeEntryPtr ue = makeActiveRangeEntry();
                     entry->freq = ue->freq;
                     entry->startFreq = ue->startFreq;
                     entry->endFreq = ue->endFreq;
-                    wxGetApp().getBookmarkMgr().updateActiveList();
+                    GetCubicSDR().getBookmarkMgr().updateActiveList();
                 });
             });
         }
@@ -625,10 +623,10 @@ void BookmarkCanvas::pressButton(BookmarkTree::PropButton id) {
         BookmarkRangeEntryPtr re = makeActiveRangeEntry();
         std::string name = labelEdit.text.empty() ? "Unnamed" : labelEdit.text;
         re->label = std::wstring(name.begin(), name.end());
-        wxGetApp().getBookmarkMgr().addRange(re);
+        GetCubicSDR().getBookmarkMgr().addRange(re);
         hints.focusToken = ptrToken(re.get(), 'g');
         labelEditing = false;
-        wxGetApp().getBookmarkMgr().updateActiveList();
+        GetCubicSDR().getBookmarkMgr().updateActiveList();
         break;
     }
     }
@@ -644,9 +642,9 @@ void BookmarkCanvas::bookmarkInto(const std::string &srcToken, const std::string
                 if (it == demods.end()) {
                     return;
                 }
-                wxGetApp().getBookmarkMgr().addBookmark(group, it->second);
-                wxGetApp().getBookmarkMgr().updateBookmarks();
-                wxGetApp().getBookmarkMgr().updateActiveList();
+                GetCubicSDR().getBookmarkMgr().addBookmark(group, it->second);
+                GetCubicSDR().getBookmarkMgr().updateBookmarks();
+                GetCubicSDR().getBookmarkMgr().updateActiveList();
                 return;
             }
             if (row.type == ItemType::Recent) {
@@ -654,10 +652,10 @@ void BookmarkCanvas::bookmarkInto(const std::string &srcToken, const std::string
                 if (it == recents.end()) {
                     return;
                 }
-                wxGetApp().getBookmarkMgr().addBookmark(group, it->second);
+                GetCubicSDR().getBookmarkMgr().addBookmark(group, it->second);
                 hints.focusToken = srcToken;
-                wxGetApp().getBookmarkMgr().removeRecent(it->second);
-                wxGetApp().getBookmarkMgr().updateBookmarks();
+                GetCubicSDR().getBookmarkMgr().removeRecent(it->second);
+                GetCubicSDR().getBookmarkMgr().updateBookmarks();
                 return;
             }
             if (row.type == ItemType::Bookmark) {
@@ -665,9 +663,9 @@ void BookmarkCanvas::bookmarkInto(const std::string &srcToken, const std::string
                 if (it == bookmarks.end()) {
                     return;
                 }
-                wxGetApp().getBookmarkMgr().moveBookmark(it->second, group);
+                GetCubicSDR().getBookmarkMgr().moveBookmark(it->second, group);
                 hints.focusToken = srcToken;
-                wxGetApp().getBookmarkMgr().updateBookmarks();
+                GetCubicSDR().getBookmarkMgr().updateBookmarks();
                 return;
             }
             return;
@@ -676,10 +674,10 @@ void BookmarkCanvas::bookmarkInto(const std::string &srcToken, const std::string
 }
 
 void BookmarkCanvas::addGroupHere(const std::string &name) {
-    wxGetApp().getBookmarkMgr().addGroup(name);
+    GetCubicSDR().getBookmarkMgr().addGroup(name);
     hints.focusToken = "group:" + name;
-    wxGetApp().getBookmarkMgr().updateBookmarks();
-    wxGetApp().getBookmarkMgr().updateActiveList();
+    GetCubicSDR().getBookmarkMgr().updateBookmarks();
+    GetCubicSDR().getBookmarkMgr().updateActiveList();
     rebuild();
     labelEditing = true;
     ModemProps::editSelectAll(labelEdit);
@@ -879,7 +877,7 @@ void BookmarkCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
         bool isBookmark = sel >= 0 && rows[(size_t)sel].type == ItemType::Bookmark;
         items.push_back(isBookmark ? "Move to.." : "Bookmark..");
         BookmarkNames groupNames;
-        wxGetApp().getBookmarkMgr().getGroups(groupNames);
+        GetCubicSDR().getBookmarkMgr().getGroups(groupNames);
         for (size_t g = 0; g < groupNames.size(); g++) {
             items.push_back(groupNames[g]);
         }
@@ -927,9 +925,9 @@ void BookmarkCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
                     src = rows[(size_t)sel].token;
                 }
                 BookmarkNames names;
-                wxGetApp().getBookmarkMgr().getGroups(names);
+                GetCubicSDR().getBookmarkMgr().getGroups(names);
                 std::string name = "Group " + std::to_string(names.size() + 1);
-                wxGetApp().getBookmarkMgr().addGroup(name);
+                GetCubicSDR().getBookmarkMgr().addGroup(name);
                 if (!src.empty()) {
                     bookmarkInto(src, name);
                 }
@@ -1039,8 +1037,8 @@ void BookmarkCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
                 rebuild();
                 n = (int)rows.size();
             } else if (r.type == ItemType::Group) {
-                bool exp = wxGetApp().getBookmarkMgr().getExpandState(r.group);
-                wxGetApp().getBookmarkMgr().setExpandState(r.group, !exp);
+                bool exp = GetCubicSDR().getBookmarkMgr().getExpandState(r.group);
+                GetCubicSDR().getBookmarkMgr().setExpandState(r.group, !exp);
                 rebuild();
                 n = (int)rows.size();
             } else {
@@ -1054,8 +1052,8 @@ void BookmarkCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
                 if (r.type == ItemType::Branch) {
                     branchExpanded[(int)r.branch] = !branchExpanded[(int)r.branch];
                 } else {
-                    bool exp = wxGetApp().getBookmarkMgr().getExpandState(r.group);
-                    wxGetApp().getBookmarkMgr().setExpandState(r.group, !exp);
+                    bool exp = GetCubicSDR().getBookmarkMgr().getExpandState(r.group);
+                    GetCubicSDR().getBookmarkMgr().setExpandState(r.group, !exp);
                 }
                 rebuild();
                 n = (int)rows.size();
@@ -1372,11 +1370,11 @@ void BookmarkCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
     bool hovLabel = showLabel && inPanel && lx >= labelX && lx < w - 8.0f * fs && ly >= labelY - oy
         && ly < labelY - oy + labelH;
     if (anyBtnHover) {
-        requestCursor(wxCURSOR_HAND);
+        requestCursor(SHELL_CURSOR_HAND);
     } else if (hovSearch || hovLabel) {
-        requestCursor(wxCURSOR_IBEAM);
+        requestCursor(SHELL_CURSOR_IBEAM);
     } else {
-        requestCursor(wxCURSOR_ARROW);
+        requestCursor(SHELL_CURSOR_ARROW);
     }
     dl->PopClipRect();
 

@@ -83,7 +83,7 @@ keeps them and the harness remains for future spikes.
   removed after their migrations landed. Git history keeps all of them.
 - Decision: CubicVR math stays stranded in the old shell (it was never
   finished or tested, and its quirks already bit once); all new code uses
-  glm, and `external/cubicvr2` goes away with wx.
+  glm, and `external/cubicvr2` went away with wx.
 - Decision: commit precompiled shaders; the shaderc chain is opt-in via a
   build flag so clean builds skip the toolchain.
 - The ImGui backend uses only public API: the `ImTextureData` texture
@@ -115,8 +115,8 @@ keeps them and the harness remains for future spikes.
 - [x] Extract the application state interface the spikes specified: device and
   view frequencies, demodulator list and selection, visual gain, snap, theme,
   and status routing, behind an API both shells can drive.
-- [ ] Spike one ImGui dialog against the state interface to prove the widget
-  story before committing to it.
+- [x] Prove the dialog widget story: dialogs became immediate-mode shell
+  overlays against the state interface instead of a separate spike.
 - [x] Decide the shell strategy: panel-by-panel replacement inside the
   existing frame.
 - [x] Port panels in dependency order, keeping the wx app working throughout.
@@ -156,8 +156,8 @@ Slices in dependency order; the wx app keeps working throughout:
    already portable via the SDR thread and device info; slider
    positions stay canvas-local for the new shell to reimplement.
 4. Theme and status sink (done): themes already portable and tested;
-   status text added to `AppServices` with the frame status bar behind
-   it, alongside the existing message box sink.
+   status text lives in the shell status strip, alongside the message
+   box sink behind `AppServices`.
 
 ## Panel migration
 
@@ -169,23 +169,24 @@ design time.
 
 Hosting design, as built:
 
-- Single native window hosting one bgfx view and one ImGui context;
-  one frame per paint renders every panel, then chrome, then overlays.
-- Each panel owns one fixed borderless ImGui window; wx events
+- Single SDL window hosting one bgfx view and one ImGui context;
+  one frame per loop iteration renders every panel, then chrome, then
+  overlays.
+- Each panel owns one fixed borderless ImGui window; SDL events
   translate to the spike edge structs at the shell boundary.
-- Paints throttle to the configured frame interval so input cannot
-  drive extra frames; resizes always paint.
+- The loop paces itself to the configured frame interval, so input
+  batches into the next frame instead of driving extra frames.
 - View state flows through `CoreState` and `DemodulatorMgr`; zoom
   stays canvas-local.
-- Where bgfx cannot start, the shell paints a flat theme-background
-  fill. macOS needs Metal shaders, which are blocked on the pinned
+- Where bgfx cannot start, the shell logs once and renders nothing.
+  macOS needs Metal shaders, which are blocked on the pinned
   shaderc until the bgfx update.
 
 Order: tuner, gain/meter, spectrum, waterfall, scope, mode selector (all
 done, with demod views), then modem properties, bookmarks, sizers, all
-dialogs, and menus. Spectrum, waterfall, and scope share the common
-draw helpers.
+dialogs, menus, and the SDL shell cutover. Spectrum, waterfall, and
+scope share the common draw helpers.
 
 ## Open questions
 
-- Which platforms must the SDL shell cover on day one?
+- Linux and macOS live verification of the SDL shell is still pending.

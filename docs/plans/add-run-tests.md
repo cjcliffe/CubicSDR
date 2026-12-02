@@ -13,8 +13,8 @@ The top-level CMake exposes a `BUILD_TESTING` option gating the `tests` subdirec
 1. Accept `--run-tests` in `parse_args`.
 2. Add a test-phase helper reusing the existing `run()` helper: configure a separate non-preset build directory with `BUILD_TESTING=ON`, build only the `cubicsdr_tests` target, and run `ctest` against that directory with `--output-on-failure`. Prefer a separate directory over reusing an app preset directory, so no preset or build layout changes and no `cmake --preset` plus extra `-D` override questions arise.
 3. Hook the helper into `main` after the platform build dispatch, so all platforms share one code path instead of duplicating it per builder. Pass the matching build config to `ctest` on multi-config generators such as Windows.
-4. Define flag interactions: `--dry-run` flows through `run()` as usual; `--clean` keeps its existing behavior; `--skip-app`, `--skip-deps`, `--modules`, and `--package` do not block the test phase. Like CI, the entry assumes dependencies are available rather than bootstrapping them: top-level configure still requires wxWidgets and SoapySDR even though the test target itself links neither.
-5. Keep the committed test target wx-free, so no dependency plumbing changes are needed.
+4. Define flag interactions: `--dry-run` flows through `run()` as usual; `--clean` keeps its existing behavior; `--skip-app`, `--skip-deps`, `--modules`, and `--package` do not block the test phase. Like CI, the entry assumes dependencies are available rather than bootstrapping them: top-level configure still requires SDL (via FetchContent) and SoapySDR even though the test target itself links neither.
+5. Keep the committed test target free of UI dependencies, so no dependency plumbing changes are needed.
 
 ## Verification Criteria
 

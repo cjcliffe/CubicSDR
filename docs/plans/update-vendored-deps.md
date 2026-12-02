@@ -4,16 +4,14 @@ See also: [RECOMMENDATIONS.md](../RECOMMENDATIONS.md) | [PLAN.md](../PLAN.md) | 
 
 ## Current State
 
-The `external/` directory contains full copies of 7 third-party libraries with no version tracking:
+The `external/` directory contains full copies of several third-party libraries with no version tracking:
 
 | Dependency | Vendored Version | Latest Upstream | Status |
 |-----------|-----------------|-----------------|--------|
 | lodepng | 20180819 | 20240326+ | Outdated ~6 years |
 | TinyXML | 2.6.2 | N/A (abandoned) | Replace with TinyXML-2 |
 | RtAudio | 6.0.1 | 6.0.1 | Current |
-| CubicVR2 Math | ~2013 | N/A | Unmaintained |
 | RS-232 | 0.21 | 0.21 | Unmaintained since 2015 |
-| wglext | ~2013 | Registry-generated | Self-declared obsolete |
 | hamlib | 4.x (early) | 4.6+ | Outdated |
 
 ## Implementation Plan
@@ -77,9 +75,7 @@ This is a large, risky change. Recommend doing it incrementally:
    - `src/BookmarkMgr.cpp` — save/load bookmarks
    - `src/demod/DemodulatorMgr.cpp` — serialize demodulator instances
 
-6. **wglext** (`external/wglext/`): Delete the vendored tree.
-
-   Its only consumer was the GL vsync helper, which the GPU port removed along with every other direct GL call. Nothing includes the headers anymore.
+6. **wglext**: done — deleted the unreferenced vendored tree.
 
 ### Phase 3: Convert to git submodules (optional)
 
@@ -92,9 +88,7 @@ This is a large, risky change. Recommend doing it incrementally:
 
 ### Phase 4: Evaluate removing unmaintained deps
 
-10. **CubicVR2 Math** (`external/cubicvr2/math/`): Delete the vendored tree.
-
-    The GPU port eliminated every user: the GL canvases, `GLPanel`, `GLFont`, and `MouseTracker` are all gone, and the remaining `src/visual` sources use bgfx matrices instead. `CMakeLists.txt` no longer builds or includes the library. The only work left is removing the directory itself.
+10. **CubicVR2 Math**: done — deleted the unreferenced vendored tree.
 
 11. **RS-232** (`external/rs232/`): Evaluate alternatives.
 
@@ -114,7 +108,6 @@ This is a large, risky change. Recommend doing it incrementally:
 | `external/` directory | Update/replace libraries |
 | `src/util/DataTree.h` | Update tinyxml include |
 | `src/util/DataTree.cpp` | Migrate TinyXML → TinyXML-2 API calls |
-| `external/cubicvr2/` | Delete the unreferenced vendored tree |
 | `CMakeLists.txt` | Update include paths, link targets |
 | `.gitmodules` | Create if using submodules |
 

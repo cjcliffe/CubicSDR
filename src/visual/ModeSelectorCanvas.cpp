@@ -11,7 +11,6 @@
 #include "CubicSDR.h"
 #include "AppFrame.h"
 
-#include <wx/cursor.h>
 
 #include <chrono>
 #include <cmath>
@@ -22,7 +21,7 @@ ModeSelectorCanvas::ModeSelectorCanvas(const std::string &windowName)
       inputChanged(false), padX(4), padY(4), highlightColor(1, 1, 1), highlightOverride(false),
       pulseMode(false), pulsePhase(0), disabled(false), pressed(false), originX(0.0f), lastMx(-FLT_MAX),
       lastMy(-FLT_MAX) {
-    requestCursor(wxCURSOR_HAND);
+    requestCursor(SHELL_CURSOR_HAND);
 }
 
 ModeSelectorCanvas::~ModeSelectorCanvas() = default;
@@ -41,11 +40,11 @@ void ModeSelectorCanvas::onEnterView() {
     if (!helpTip.empty()) {
         showHelpTip(helpTip);
     }
-    requestCursor(wxCURSOR_HAND);
+    requestCursor(SHELL_CURSOR_HAND);
 }
 
 void ModeSelectorCanvas::onLeaveView() {
-    requestCursor(wxCURSOR_CROSS);
+    requestCursor(SHELL_CURSOR_CROSS);
     pressed = false;
 }
 
@@ -85,7 +84,7 @@ void ModeSelectorCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
             inputChanged = true;
         }
         currentSelection = result.selection;
-        requestCursor(wxCURSOR_HAND);
+        requestCursor(SHELL_CURSOR_HAND);
     }
 
     ColorTheme *theme = ThemeMgr::mgr.currentTheme;

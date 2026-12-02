@@ -17,8 +17,8 @@ class RigThread;
 #endif
 
 // UI-shell services consumed by the portable core (SDR, demod, DSP, audio).
-// Implemented by the application object; the wx shell provides the
-// implementation today so core code no longer depends on wxApp.
+// Implemented by the application object; the SDL shell provides the
+// implementation today so core code no longer depends on the app object.
 class AppServices {
 public:
     virtual ~AppServices() = default;

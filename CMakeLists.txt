@@ -171,10 +171,6 @@ ENDIF()
 list(APPEND CUBICSDR_INCLUDE_DIRS ${LIQUID_INCLUDES})
 SET(OTHER_LIBRARIES ${OTHER_LIBRARIES} ${LIQUID_LIBRARIES})
 
-find_package(wxWidgets COMPONENTS gl core propgrid adv base REQUIRED)
-set(wxWidgets_CONFIGURATION mswu)
-include(${wxWidgets_USE_FILE})
-
 find_package(SoapySDR "0.4.0" NO_MODULE REQUIRED)
 list(APPEND CUBICSDR_INCLUDE_DIRS ${SOAPY_SDR_INCLUDE_DIR})
 SET(OTHER_LIBRARIES ${SOAPY_SDR_LIBRARY} ${OTHER_LIBRARIES})
@@ -199,8 +195,6 @@ if(CCACHE)
 endif(CCACHE)
 
 IF (WIN32)
-    set(wxWidgets_USE_STATIC ON)
-
     set(BUILD_INSTALLER OFF CACHE BOOL "Build Installer")
     
     # Audio device selection is not mandatory, dummy audio device is used if none are compiled in.
@@ -353,12 +347,34 @@ FetchContent_GetProperties(imgui)
 if(NOT imgui_POPULATED)
     FetchContent_Populate(imgui)
 endif()
+set(SDL_SHARED OFF CACHE BOOL "" FORCE)
+set(SDL_STATIC ON CACHE BOOL "" FORCE)
+set(SDL_TESTS OFF CACHE BOOL "" FORCE)
+set(SDL_AUDIO OFF CACHE BOOL "" FORCE)
+set(SDL_RENDER OFF CACHE BOOL "" FORCE)
+set(SDL_CAMERA OFF CACHE BOOL "" FORCE)
+set(SDL_GPU OFF CACHE BOOL "" FORCE)
+set(SDL_JOYSTICK OFF CACHE BOOL "" FORCE)
+set(SDL_HAPTIC OFF CACHE BOOL "" FORCE)
+set(SDL_SENSOR OFF CACHE BOOL "" FORCE)
+FetchContent_Declare(
+    SDL3
+    GIT_REPOSITORY https://github.com/libsdl-org/SDL.git
+    GIT_TAG release-3.4.20
+    GIT_SHALLOW TRUE
+)
+FetchContent_MakeAvailable(SDL3)
+if(TARGET SDL3::SDL3)
+    set(SDL_LINK_TARGET SDL3::SDL3)
+else()
+    set(SDL_LINK_TARGET SDL3::SDL3-static)
+endif()
 list(APPEND CUBICSDR_INCLUDE_DIRS
     ${imgui_SOURCE_DIR}
     ${PROJECT_SOURCE_DIR}/src/ui/imgui
     ${PROJECT_SOURCE_DIR}/src/ui/imgui/shaders/generated
 )
-SET(OTHER_LIBRARIES ${OTHER_LIBRARIES} bgfx bx glm::glm)
+SET(OTHER_LIBRARIES ${OTHER_LIBRARIES} bgfx bx glm::glm ${SDL_LINK_TARGET})
 
 
 SET (cubicsdr_sources
@@ -667,7 +683,7 @@ IF (NOT BUNDLE_APP)
         configure_files(${CUBICSDR_HEADER_IMAGE_DIR} ${CMAKE_BINARY_DIR}/${EX_PLATFORM_NAME} ${CUBICSDR_HEADER_IMAGE_FILE})
     ENDIF()
     add_executable(CubicSDR ${cubicsdr_sources} ${cubicsdr_headers} ${RES_FILES})
-    target_link_libraries(CubicSDR PRIVATE ${wxWidgets_LIBRARIES} ${OPENGL_LIBRARIES} ${OTHER_LIBRARIES})
+    target_link_libraries(CubicSDR PRIVATE ${OPENGL_LIBRARIES} ${OTHER_LIBRARIES})
     cubicsdr_apply_target_settings(CubicSDR)
 ENDIF (NOT BUNDLE_APP)
 
@@ -755,7 +771,7 @@ IF (APPLE AND BUNDLE_APP)
         MACOSX_PACKAGE_LOCATION Resources
     )
 
-    target_link_libraries(CubicSDR PRIVATE ${LIQUID_LIB} ${wxWidgets_LIBRARIES} ${OPENGL_LIBRARIES} ${OTHER_LIBRARIES})
+    target_link_libraries(CubicSDR PRIVATE ${LIQUID_LIB} ${OPENGL_LIBRARIES} ${OTHER_LIBRARIES})
     cubicsdr_apply_target_settings(CubicSDR)
     SET_TARGET_PROPERTIES(CubicSDR PROPERTIES
         MACOSX_BUNDLE TRUE
@@ -1035,7 +1051,7 @@ ENDIF (WIN32 AND BUILD_INSTALLER)
 IF (UNIX AND NOT APPLE AND BUILD_DEB) 
     set(CPACK_GENERATOR DEB)
     set(CPACK_PACKAGE_NAME "CubicSDR")
-    SET(CPACK_DEBIAN_PACKAGE_DEPENDS "libwxgtk3.2-1t64, libpulse0, libsoapysdr0.8, libhamlib4")
+    SET(CPACK_DEBIAN_PACKAGE_DEPENDS "libpulse0, libsoapysdr0.8, libhamlib4")
      SET(CPACK_DEBIAN_PACKAGE_MAINTAINER "Charles J. Cliffe <cj@cubicproductions.com>")
     SET(CPACK_DEBIAN_PACKAGE_DESCRIPTION "CubicSDR Software Defined Radio application v${CUBICSDR_VERSION}")
     SET(CPACK_DEBIAN_PACKAGE_SECTION "comm")

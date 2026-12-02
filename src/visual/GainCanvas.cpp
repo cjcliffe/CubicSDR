@@ -12,7 +12,6 @@
 #include "CubicSDR.h"
 #include "AppFrame.h"
 
-#include <wx/cursor.h>
 
 #include <algorithm>
 #include <cmath>
@@ -36,11 +35,11 @@ void GainCanvas::setHelpTip(std::string tip) {
 }
 
 void GainCanvas::updateGainUI() {
-    SDRDeviceInfo *devInfo = wxGetApp().getDevice();
+    SDRDeviceInfo *devInfo = GetCubicSDR().getDevice();
     if (devInfo == nullptr) {
         return;
     }
-    DeviceConfig *devConfig = wxGetApp().getConfig()->getDevice(devInfo->getDeviceId());
+    DeviceConfig *devConfig = GetCubicSDR().getConfig()->getDevice(devInfo->getDeviceId());
     gains = devInfo->getGains(SOAPY_SDR_RX, 0);
     numGains = (float)gains.size();
     if (!numGains) {
@@ -52,7 +51,7 @@ void GainCanvas::updateGainUI() {
         strip.name = gi.first;
         strip.low = (float)gi.second.minimum();
         strip.high = (float)gi.second.maximum();
-        strip.value = devConfig->getGain(gi.first, wxGetApp().getGain(gi.first));
+        strip.value = devConfig->getGain(gi.first, GetCubicSDR().getGain(gi.first));
         gainStrips.push_back(strip);
     }
     requestRefresh();
@@ -60,11 +59,11 @@ void GainCanvas::updateGainUI() {
 
 bool GainCanvas::updateGainValues() {
     bool isRefreshNeeded = false;
-    SDRDeviceInfo *devInfo = wxGetApp().getDevice();
+    SDRDeviceInfo *devInfo = GetCubicSDR().getDevice();
     if (devInfo == nullptr || !devInfo->isActive()) {
         return false;
     }
-    DeviceConfig *devConfig = wxGetApp().getConfig()->getDevice(devInfo->getDeviceId());
+    DeviceConfig *devConfig = GetCubicSDR().getConfig()->getDevice(devInfo->getDeviceId());
     gains = devInfo->getGains(SOAPY_SDR_RX, 0);
     size_t numGainsToRefresh = std::min(gains.size(), gainStrips.size());
     size_t panelIndex = 0;
@@ -90,8 +89,8 @@ void GainCanvas::frameUpdate() {
     for (auto &g : gainStrips) {
         if (g.changed) {
             areGainsChangedHere = true;
-            wxGetApp().setGain(g.name, (int)(g.value));
-            wxGetApp().notifyMainUIOfDeviceChange(false);
+            GetCubicSDR().setGain(g.name, (int)(g.value));
+            GetCubicSDR().notifyMainUIOfDeviceChange(false);
             g.changed = false;
         }
     }
@@ -171,7 +170,7 @@ void GainCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
                     GainSlider::clampGain(GainSlider::hitValue(ly, gainStrips[i].low, gainStrips[i].high),
                         gainStrips[i].low, gainStrips[i].high);
                 gainStrips[i].highlightVisible = true;
-                wxGetApp().setActiveGainEntry(gainStrips[i].name);
+                GetCubicSDR().setActiveGainEntry(gainStrips[i].name);
             } else {
                 gainStrips[i].highlightVisible = false;
             }
@@ -275,10 +274,10 @@ void GainCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
 }
 
 void GainCanvas::onEnterView() {
-    requestCursor(wxCURSOR_CROSS);
+    requestCursor(SHELL_CURSOR_CROSS);
     requestFocus();
 }
 
 void GainCanvas::onLeaveView() {
-    requestCursor(wxCURSOR_CROSS);
+    requestCursor(SHELL_CURSOR_CROSS);
 }

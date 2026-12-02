@@ -11,7 +11,7 @@
 #include <cstdio>
 #include <cstring>
 
-#include "wx/utils.h"
+#include <SDL3/SDL.h>
 
 #include "AppConfig.h"
 #include "CubicSDR.h"
@@ -20,6 +20,27 @@
 #include "SDREnumerator.h"
 
 namespace {
+
+struct BusyCursor {
+    BusyCursor() {
+        waitCursor = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_WAIT);
+        arrowCursor = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_DEFAULT);
+        if (waitCursor != nullptr) {
+            SDL_SetCursor(waitCursor);
+        }
+    }
+    ~BusyCursor() {
+        if (arrowCursor != nullptr) {
+            SDL_SetCursor(arrowCursor);
+            SDL_DestroyCursor(arrowCursor);
+        }
+        if (waitCursor != nullptr) {
+            SDL_DestroyCursor(waitCursor);
+        }
+    }
+    SDL_Cursor *waitCursor = nullptr;
+    SDL_Cursor *arrowCursor = nullptr;
+};
 
 const char *kNoModulesTitle =
     "(\xE2\x95\xAF\xC2\xB0\xE2\x96\xA1\xC2\xB0\xEF\xBC\x89\xE2\x95\xAF\xEF\xB5\xB5 \xE2\x94\xBB\xE2\x94\x81\xE2\x94\xBB)";
@@ -189,11 +210,11 @@ std::string doubleText(double value) {
 void probeDevice(DeviceDialogState &ds, SDRDeviceInfo *selDev) {
     ds.props.clear();
     if (selDev != nullptr && selDev->isAvailable()) {
-        wxBusyCursor busyCursor;
+        BusyCursor busyCursor;
         ds.dev = selDev;
         ds.selectedDevice = selDev;
         ds.removeDevice = selDev->isManual() ? selDev : nullptr;
-        DeviceConfig *devConfig = wxGetApp().getConfig()->getDevice(selDev->getDeviceId());
+        DeviceConfig *devConfig = GetCubicSDR().getConfig()->getDevice(selDev->getDeviceId());
 
         SoapySDR::Device *soapyDev = selDev->getSoapyDevice();
         SoapySDR::ArgInfoList args = soapyDev->getSettingInfo();
@@ -220,7 +241,7 @@ void probeDevice(DeviceDialogState &ds, SDRDeviceInfo *selDev) {
 
         long deviceSampleRate = devConfig->getSampleRate();
         if (!deviceSampleRate) {
-            deviceSampleRate = selDev->getSampleRateNear(SOAPY_SDR_RX, 0, wxGetApp().getSampleRate());
+            deviceSampleRate = selDev->getSampleRateNear(SOAPY_SDR_RX, 0, GetCubicSDR().getSampleRate());
         }
         std::vector<long> rateOpts = selDev->getSampleRates(SOAPY_SDR_RX, 0);
         std::vector<std::string> rateValues;
@@ -239,7 +260,7 @@ void probeDevice(DeviceDialogState &ds, SDRDeviceInfo *selDev) {
             for (auto args_i : args) {
                 SoapySDR::ArgInfo arg = args_i;
                 DeviceConfig *runtimeConfig =
-                    wxGetApp().getConfig()->getDevice(selDev->getDeviceId());
+                    GetCubicSDR().getConfig()->getDevice(selDev->getDeviceId());
                 arg.value = runtimeConfig->getSetting(arg.key, soapyDev->readSetting(arg.key));
                 addArgRow(ds, "Run-time Settings", arg);
             }
@@ -270,7 +291,7 @@ void commitRow(DeviceDialogState &ds, const std::string &key) {
     if (ds.dev == nullptr || row == nullptr) {
         return;
     }
-    DeviceConfig *devConfig = wxGetApp().getConfig()->getDevice(ds.dev->getDeviceId());
+    DeviceConfig *devConfig = GetCubicSDR().getConfig()->getDevice(ds.dev->getDeviceId());
     if (key == "name") {
         std::string devName(row->textBuf);
         devConfig->setDeviceName(devName);
@@ -280,7 +301,7 @@ void commitRow(DeviceDialogState &ds, const std::string &key) {
             }
         }
         if (ds.dev->isActive()) {
-            wxGetApp().getAppFrame()->updateTitle();
+            GetCubicSDR().getAppFrame()->updateTitle();
         }
         if (devName.empty()) {
             setRowText(*row, devConfig->getDeviceName());
@@ -292,8 +313,8 @@ void commitRow(DeviceDialogState &ds, const std::string &key) {
     if (key == "offset") {
         long long offsetHz = (long long)row->intValue * 1000;
         devConfig->setOffset(offsetHz);
-        if (ds.dev->isActive() || !wxGetApp().getDevice()) {
-            wxGetApp().setOffset(offsetHz);
+        if (ds.dev->isActive() || !GetCubicSDR().getDevice()) {
+            GetCubicSDR().setOffset(offsetHz);
         }
         row->committedInt = row->intValue;
         return;
@@ -303,8 +324,8 @@ void commitRow(DeviceDialogState &ds, const std::string &key) {
         try {
             srate = std::stol(choiceValue(*row));
             devConfig->setSampleRate(srate);
-            if (ds.dev->isActive() || !wxGetApp().getDevice()) {
-                wxGetApp().setSampleRate(srate);
+            if (ds.dev->isActive() || !GetCubicSDR().getDevice()) {
+                GetCubicSDR().setSampleRate(srate);
             }
         } catch (const std::invalid_argument &) {
         }
@@ -314,8 +335,8 @@ void commitRow(DeviceDialogState &ds, const std::string &key) {
         try {
             std::string antennaName = choiceValue(*row);
             devConfig->setAntennaName(antennaName);
-            if (ds.dev->isActive() || !wxGetApp().getDevice()) {
-                wxGetApp().setAntennaName(antennaName);
+            if (ds.dev->isActive() || !GetCubicSDR().getDevice()) {
+                GetCubicSDR().setAntennaName(antennaName);
             }
         } catch (const std::invalid_argument &) {
         }
@@ -323,16 +344,16 @@ void commitRow(DeviceDialogState &ds, const std::string &key) {
     }
     if (key == "ppm") {
         devConfig->setPPM(row->intValue);
-        if (ds.dev->isActive() || !wxGetApp().getDevice()) {
-            wxGetApp().setPPM(row->intValue);
+        if (ds.dev->isActive() || !GetCubicSDR().getDevice()) {
+            GetCubicSDR().setPPM(row->intValue);
         }
         row->committedInt = row->intValue;
         return;
     }
     if (key == "agc") {
         devConfig->setAGCMode(row->boolValue);
-        if (ds.dev->isActive() || !wxGetApp().getDevice()) {
-            wxGetApp().setAGCMode(row->boolValue);
+        if (ds.dev->isActive() || !GetCubicSDR().getDevice()) {
+            GetCubicSDR().setAGCMode(row->boolValue);
         }
         return;
     }
@@ -355,7 +376,7 @@ void commitRow(DeviceDialogState &ds, const std::string &key) {
         }
         soapyDev->writeSetting(row->key, settingValue);
         if (ds.dev->isActive()) {
-            wxGetApp().getSDRThread()->writeSetting(row->key, settingValue);
+            GetCubicSDR().getSDRThread()->writeSetting(row->key, settingValue);
         }
     }
 }
@@ -369,7 +390,7 @@ void doStartDevice(DeviceDialogState &ds) {
         return;
     }
     ds.lastStartMs = nowMs;
-    wxBusyCursor busyCursor;
+    BusyCursor busyCursor;
 
     SoapySDR::Kwargs settingArgs;
     SoapySDR::Kwargs streamArgs;
@@ -411,14 +432,14 @@ void doStartDevice(DeviceDialogState &ds) {
         }
     }
 
-    AppConfig *cfg = wxGetApp().getConfig();
+    AppConfig *cfg = GetCubicSDR().getConfig();
     DeviceConfig *devConfig = cfg->getDevice(ds.dev->getDeviceId());
     devConfig->setSettings(settingArgs);
     devConfig->setStreamOpts(streamArgs);
-    wxGetApp().setDeviceArgs(settingArgs);
-    wxGetApp().setStreamArgs(streamArgs);
-    wxGetApp().setDevice(ds.dev, 0);
-    wxGetApp().getAppFrame()->updateTitle();
+    GetCubicSDR().setDeviceArgs(settingArgs);
+    GetCubicSDR().setStreamArgs(streamArgs);
+    GetCubicSDR().setDevice(ds.dev, 0);
+    GetCubicSDR().getAppFrame()->updateTitle();
     ds.statusMsg = "";
 }
 
@@ -431,8 +452,8 @@ void doStopDevice(DeviceDialogState &ds) {
         return;
     }
     ds.lastStartMs = nowMs;
-    wxBusyCursor busyCursor;
-    wxGetApp().stopDevice(true, 2000);
+    BusyCursor busyCursor;
+    GetCubicSDR().stopDevice(true, 2000);
     ds.statusMsg = "";
 }
 
@@ -440,24 +461,24 @@ void doResetDefaults(DeviceDialogState &ds) {
     if (ds.dev == nullptr) {
         return;
     }
-    wxBusyCursor busyCursor;
-    DeviceConfig *devConfig = wxGetApp().getConfig()->getDevice(ds.dev->getDeviceId());
+    BusyCursor busyCursor;
+    DeviceConfig *devConfig = GetCubicSDR().getConfig()->getDevice(ds.dev->getDeviceId());
     devConfig->resetToDefaults();
     long defaultRate = ds.dev->getSampleRateNear(SOAPY_SDR_RX, 0, DEFAULT_SAMPLE_RATE);
     devConfig->setSampleRate(defaultRate);
-    if (ds.dev->isActive() || !wxGetApp().getDevice()) {
-        wxGetApp().setOffset(0);
-        wxGetApp().setPPM(0);
-        wxGetApp().setAGCMode(true);
-        wxGetApp().setSampleRate(defaultRate);
+    if (ds.dev->isActive() || !GetCubicSDR().getDevice()) {
+        GetCubicSDR().setOffset(0);
+        GetCubicSDR().setPPM(0);
+        GetCubicSDR().setAGCMode(true);
+        GetCubicSDR().setSampleRate(defaultRate);
 
         std::vector<std::string> antennaOpts = ds.dev->getAntennaNames(SOAPY_SDR_RX, 0);
         if (antennaOpts.size() > 1) {
-            wxGetApp().setAntennaName(antennaOpts.front());
+            GetCubicSDR().setAntennaName(antennaOpts.front());
         }
 
         if (ds.dev->isActive()) {
-            wxGetApp().getAppFrame()->updateTitle();
+            GetCubicSDR().getAppFrame()->updateTitle();
         }
     }
     SDRDeviceInfo *selDev = ds.dev;
@@ -475,8 +496,8 @@ void doRefreshDevices(DeviceDialogState &ds) {
     ds.removeDevice = nullptr;
     ds.dev = nullptr;
     ds.props.clear();
-    wxGetApp().stopDevice(false, 2000);
-    wxGetApp().reEnumerateDevices();
+    GetCubicSDR().stopDevice(false, 2000);
+    GetCubicSDR().reEnumerateDevices();
     ds.ready = false;
     ds.refresh = true;
     ds.statusMsg = "";
@@ -505,7 +526,7 @@ void rebuildTree(DeviceDialogState &ds) {
                 std::string devName = "Unknown";
                 if ((*devs_i)->isAvailable()) {
                     DeviceConfig *devConfig =
-                        wxGetApp().getConfig()->getDevice((*devs_i)->getDeviceId());
+                        GetCubicSDR().getConfig()->getDevice((*devs_i)->getDeviceId());
                     devName = devConfig->getDeviceName();
                 } else {
                     devName = (*devs_i)->getDeviceId();
@@ -513,11 +534,11 @@ void rebuildTree(DeviceDialogState &ds) {
                 manualRows.push_back({devName, 1, false, *devs_i});
             } else if ((*devs_i)->isRemote()) {
                 DeviceConfig *devConfig =
-                    wxGetApp().getConfig()->getDevice((*devs_i)->getDeviceId());
+                    GetCubicSDR().getConfig()->getDevice((*devs_i)->getDeviceId());
                 dsRows.push_back({devConfig->getDeviceName(), 1, false, *devs_i});
             } else {
                 DeviceConfig *devConfig =
-                    wxGetApp().getConfig()->getDevice((*devs_i)->getDeviceId());
+                    GetCubicSDR().getConfig()->getDevice((*devs_i)->getDeviceId());
                 localRows.push_back({devConfig->getDeviceName(), 1, false, *devs_i});
             }
         }
@@ -527,7 +548,7 @@ void rebuildTree(DeviceDialogState &ds) {
     if (!remotes.empty()) {
         for (const std::string &remote : remotes) {
             std::vector<SDRDeviceInfo *> *foundRemote = SDREnumerator::enumerate_devices(remote, true);
-            DeviceConfig *devConfig = wxGetApp().getConfig()->getDevice(remote);
+            DeviceConfig *devConfig = GetCubicSDR().getConfig()->getDevice(remote);
             remoteRows.push_back({devConfig->getDeviceName(), 1, true, nullptr});
             if (foundRemote != nullptr) {
                 for (auto remoteDevs_i = foundRemote->begin(); remoteDevs_i != foundRemote->end();
@@ -548,9 +569,9 @@ void rebuildTree(DeviceDialogState &ds) {
     ds.refresh = false;
     ds.statusMsg = "";
 
-    SDRDeviceInfo *activeDev = wxGetApp().getDevice();
+    SDRDeviceInfo *activeDev = GetCubicSDR().getDevice();
     std::string targetId =
-        activeDev ? activeDev->getDeviceId() : wxGetApp().getConfig()->getLastDeviceId();
+        activeDev ? activeDev->getDeviceId() : GetCubicSDR().getConfig()->getLastDeviceId();
     if (!targetId.empty() && ds.selectedDevice == nullptr) {
         for (auto &row : ds.rows) {
             if (row.device != nullptr && !row.branch && row.device->getDeviceId() == targetId) {
@@ -605,7 +626,7 @@ void closeDeviceDialog() {
     ds.removeDevice = nullptr;
     ds.rows.clear();
     ds.props.clear();
-    wxGetApp().setDeviceSelectorClosed();
+    GetCubicSDR().setDeviceSelectorClosed();
 }
 
 void serviceDeviceDialog() {
@@ -620,15 +641,15 @@ void serviceDeviceDialog() {
     if (!ds.refresh) {
         return;
     }
-    if (wxGetApp().areModulesMissing()) {
+    if (GetCubicSDR().areModulesMissing()) {
         if (!ds.failed) {
             ds.failed = true;
             openConfirm(kNoModulesTitle, kNoModulesMsg, nullptr);
         }
         return;
     }
-    if (wxGetApp().areDevicesEnumerating() || !wxGetApp().areDevicesReady()) {
-        ds.statusMsg = wxGetApp().getNotification();
+    if (GetCubicSDR().areDevicesEnumerating() || !GetCubicSDR().areDevicesReady()) {
+        ds.statusMsg = GetCubicSDR().getNotification();
         if (ds.rows.size() != 1 || ds.rows[0].label != "Initializing") {
             ds.rows.clear();
             ds.rows.push_back({"Initializing", 0, true, nullptr});
@@ -917,7 +938,7 @@ static void drawAddForm(DeviceDialogState &ds, const DeferSink &defer) {
                     }
                     std::string addr = trimCopy(param);
                     if (!addr.empty()) {
-                        wxGetApp().addRemote(addr);
+                        GetCubicSDR().addRemote(addr);
                     }
                     DeviceDialogState &live = deviceDialogState();
                     live.ready = false;

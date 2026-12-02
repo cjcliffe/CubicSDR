@@ -52,7 +52,7 @@ src/
 | Class | File | Role |
 |-------|------|------|
 | `CubicSDR` | `src/CubicSDR.h` | Application singleton, owns all global threads |
-| `AppFrame` | `src/AppFrame.h` | Main wxWidgets window, UI event loop |
+| `AppFrame` | `src/AppFrame.h` | Main SDL window, UI event loop |
 | `AppConfig` | `src/AppConfig.h` | Application configuration persistence |
 | `SDRThread` | `src/sdr/SoapySDRThread.h` | Reads IQ samples from hardware |
 | `SDRPostThread` | `src/sdr/SDRPostThread.h` | Channelizes and distributes IQ data |

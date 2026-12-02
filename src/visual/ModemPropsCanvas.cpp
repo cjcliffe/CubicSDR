@@ -11,7 +11,6 @@
 #include "AudioThread.h"
 #include "FontScale.h"
 
-#include "wx/cursor.h"
 
 #include <algorithm>
 #include <chrono>
@@ -237,7 +236,7 @@ void ModemPropsCanvas::applyWrite(const std::string &key, const std::string &val
             if (row.key == key) {
                 int sel = ModemProps::enumIndexForValue(row, value);
                 if (sel >= 0 && (size_t)sel < row.optionNames.size()) {
-                    wxGetApp().getAppFrame()->setScopeDeviceName(row.optionNames[(size_t)sel]);
+                    GetCubicSDR().getAppFrame()->setScopeDeviceName(row.optionNames[(size_t)sel]);
                 }
                 break;
             }
@@ -472,18 +471,18 @@ void ModemPropsCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
         }
     }
     if (editRow >= 0) {
-        requestCursor(wxCURSOR_IBEAM);
+        requestCursor(SHELL_CURSOR_IBEAM);
     } else if (hover >= 0 && hover < n) {
         ModemProps::ArgKind kind = rows[(size_t)hover].kind;
         if (kind == ModemProps::ArgKind::Enum || kind == ModemProps::ArgKind::Bool) {
-            requestCursor(wxCURSOR_HAND);
+            requestCursor(SHELL_CURSOR_HAND);
         } else if (kind == ModemProps::ArgKind::None) {
-            requestCursor(wxCURSOR_ARROW);
+            requestCursor(SHELL_CURSOR_ARROW);
         } else {
-            requestCursor(wxCURSOR_IBEAM);
+            requestCursor(SHELL_CURSOR_IBEAM);
         }
     } else {
-        requestCursor(wxCURSOR_ARROW);
+        requestCursor(SHELL_CURSOR_ARROW);
     }
 
     double nowS =

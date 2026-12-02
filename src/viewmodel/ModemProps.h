@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0+
 
 // Pure property-grid state for modem settings: row model, edit buffer,
-// hit-testing, and scroll math. No wx, no imgui, no modem dependencies.
+// hit-testing, and scroll math. No shell, no imgui, no modem dependencies.
 
 #pragma once
 

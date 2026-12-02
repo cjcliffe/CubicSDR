@@ -8,26 +8,33 @@
 #include "ui/imgui/imgui_bgfx.h"
 
 #include "SizerLayout.h"
-#include "wx/event.h"
-#include "wx/window.h"
 
+#include <SDL3/SDL.h>
 #include <bgfx/bgfx.h>
 
 #include <functional>
 #include <map>
 #include <vector>
 
-class ShellCanvas : public wxWindow {
+class ShellCanvas {
 public:
-    explicit ShellCanvas(wxWindow *parent);
-    ~ShellCanvas() override;
+    explicit ShellCanvas(SDL_Window *window);
+    ~ShellCanvas();
 
     SizerLayout::Layout &layout();
     void attachPanel(int panelId, PanelView *panel);
     void trackSplit(int id);
     PanelView *panelAt(float x, float y);
-    bool panelContainsScreen(int panelId, const wxPoint &screenPt);
+    bool panelContainsScreen(int panelId, float screenX, float screenY);
     void tick();
+    void render();
+    void onResize(int w, int h);
+    void feedMotion(float x, float y, bool shift, bool alt);
+    void feedButton(int button, int clicks, bool down, float x, float y, bool shift, bool alt);
+    void feedWheel(float x, float y, float rotX, float rotY, bool shift, bool alt);
+    void feedEnter();
+    void feedLeave();
+    void feedFocus(bool focused);
     void feedDialogKey(const KeyEvent &event, bool down);
     void feedDialogText(const char *utf8);
 
@@ -35,15 +42,16 @@ public:
     std::function<void(int)> onSplitDoubleClick;
 
 private:
-    void OnPaint(wxPaintEvent &event);
-    void OnSize(wxSizeEvent &event);
-    void OnMotion(wxMouseEvent &event);
-    void OnButton(wxMouseEvent &event);
-    void OnWheel(wxMouseEvent &event);
-    void OnEnter(wxMouseEvent &event);
-    void OnLeave(wxMouseEvent &event);
-    void OnFocusSet(wxFocusEvent &event);
-    void OnFocusKill(wxFocusEvent &event);
+    struct Size {
+        int x = -1;
+        int y = -1;
+        bool operator==(const Size &o) const {
+            return x == o.x && y == o.y;
+        }
+        bool operator!=(const Size &o) const {
+            return !(*this == o);
+        }
+    };
 
     bool ensureBackend();
     void refreshLayout();
@@ -60,11 +68,15 @@ private:
     bool isMainWindow;
     bool backendHeld;
 
+    SDL_Window *window = nullptr;
+    SDL_Cursor *cursors[7] = {};
+    int clientW = 0;
+    int clientH = 0;
+
     float wheelX;
     float wheelY;
     double lastPaintS;
-    wxSize lastSize;
-    wxSize lastPaintSize;
+    Size lastSize;
 
     float lastMouseX;
     float lastMouseY;

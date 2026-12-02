@@ -130,7 +130,7 @@ Processes demodulated audio for scope/spectrum display.
 
 Uses `try_pop` (non-blocking) instead of blocking pop, since audio data arrives at a fixed rate and stale data should be dropped.
 
-`ScopeVisualProcessor` runs on the wxWidgets main thread via `AppFrame::handleScopeProcessor()` (see [threading.md](threading.md) Pattern 7), not on a dedicated IOThread.
+`ScopeVisualProcessor` runs on the SDL main thread via `AppFrame::handleScopeProcessor()` (see [threading.md](threading.md) Pattern 7), not on a dedicated IOThread.
 
 ## Thread Safety Summary
 

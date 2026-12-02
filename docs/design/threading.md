@@ -30,7 +30,7 @@ Exception: on macOS, `DemodulatorInstance::run()` creates `DemodulatorPreThread`
 
 | Thread | Class | File | Purpose |
 |--------|-------|------|---------|
-| Main (wxWidgets UI) | `AppFrame` | `src/AppFrame.h` | Event loop, OpenGL rendering, UI interaction |
+| Main (SDL UI) | `AppFrame` | `src/AppFrame.h` | Event loop, bgfx rendering, UI interaction |
 | SDR Thread | `SDRThread` | `src/sdr/SoapySDRThread.h` | Reads IQ samples from SoapySDR hardware |
 | SDR Pacer | `SDRPacerThread` | `src/sdr/SDRPacerThread.h` | Meters full IQ frames at a fixed gate between SDRThread and SDRPostThread |
 | SDR Post-Processing | `SDRPostThread` | `src/sdr/SDRPostThread.h` | DC blocking, channelization, IQ distribution |
@@ -107,8 +107,8 @@ Atomic variables signal parameter changes between UI and worker threads. Boolean
 
 ### Pattern 7: UI-Thread Processing (ScopeVisualProcessor)
 
-- `ScopeVisualProcessor` has **no dedicated thread** — it runs on the wxWidgets main thread via `AppFrame::handleScopeProcessor()`, called from `processFrame()` on the frame tick
-- Data path: `DemodulatorThread` → `pipeAudioVisualData` queue → `ScopeVisualProcessor::process()` (UI thread) → `ScopeCanvas::inputData` queue → `ScopeCanvas::OnPaint()`
+- `ScopeVisualProcessor` has **no dedicated thread** — it runs on the SDL main thread via `AppFrame::handleScopeProcessor()`, called from `processFrame()` on the frame tick
+- Data path: `DemodulatorThread` → `pipeAudioVisualData` queue → `ScopeVisualProcessor::process()` (UI thread) → `ScopeCanvas::inputData` queue → `ScopeCanvas::renderView()`
 - `process()` uses non-blocking `try_pop()`, so the UI thread never blocks waiting for audio data
 - This differs from `SpectrumVisualProcessor` and `FFTVisualDataThread`, which each run on dedicated `IOThread` instances
 
@@ -146,7 +146,7 @@ Non-recursive spinlock using `std::atomic_flag` with acquire/release memory orde
 
 `VisualProcessor<Input, Output>` is a template base class for the visualization pipeline. Two threading models exist for VisualProcessor subclasses:
 - **Dedicated thread:** `SpectrumVisualProcessor` runs on `SpectrumVisualDataThread` (sleep-loop calling `sproc.run()` periodically). `FFTVisualDataThread` runs both `FFTDataDistributor` and `SpectrumVisualProcessor` on a single `IOThread`.
-- **UI thread:** `ScopeVisualProcessor` runs on the wxWidgets main thread via `AppFrame::handleScopeProcessor()` → `process()` (non-blocking `try_pop`). See Pattern 7.
+- **UI thread:** `ScopeVisualProcessor` runs on the SDL main thread via `AppFrame::handleScopeProcessor()` → `process()` (non-blocking `try_pop`). See Pattern 7.
 
 For the full pipeline internals (VisualProcessor API, distribution modes, FFT processing, ScopeVisualProcessor processing), see [visual-data-pipeline.md](visual-data-pipeline.md).
 
@@ -164,14 +164,14 @@ For the full pipeline internals (VisualProcessor API, distribution modes, FFT pr
 
 ### Startup Sequence
 
-In `CubicSDR::OnInit()` (`src/CubicSDR.cpp`):
+In `CubicSDR::init()` (`src/CubicSDR.cpp`):
 
 1. Queue plumbing — all global queues created and wired
 2. `SpectrumVisualDataThread` started
 3. `DemodVisualDataThread` started (if enabled)
 4. `SDRPostThread` started
 5. `SDREnumerator` object created (but thread not yet started)
-6. `AppFrame` created (wxWidgets main window) — its constructor creates a `FFTVisualDataThread` for the waterfall display and starts it immediately
+6. `AppFrame` created (SDL window) — its constructor creates a `FFTVisualDataThread` for the waterfall display and starts it immediately
 7. `SDREnumerator` thread started
 8. Device selection triggers `SDRThread` start (in `CubicSDR::setDevice()`)
 
@@ -187,7 +187,7 @@ An `AudioSinkFileThread` may also be started on-demand when recording is activat
 
 ### Shutdown Sequence
 
-In `CubicSDR::OnExit()`:
+In `CubicSDR::shutdown()`:
 
 1. `stopRig()` — calls `RigThread::terminate()` (sets atomic flag), then `isTerminated(1000)` and `join()`s and deletes the rig thread and `RigThread` objects (if rig is active)
 2. `SDRThread::terminate()` — stops producing IQ data (waited up to 3s)
@@ -197,11 +197,11 @@ In `CubicSDR::OnExit()`:
 6. All `std::thread` objects joined and deleted (`t_SDR`, `t_PostSDR`, `t_DemodVisual`, `t_SpectrumVisual`); corresponding thread objects deleted
 7. `AudioThread::deviceCleanup()` — deletes controller AudioThreads for all devices
 
-The waterfall `FFTVisualDataThread` (created inside `AppFrame`) is terminated and joined in `AppFrame::~AppFrame()`, which runs when wxWidgets destroys the frame after `OnExit()` returns.
+The waterfall `FFTVisualDataThread` (created inside `AppFrame`) is terminated and joined in `AppFrame::~AppFrame()`, which runs when `shutdown()` deletes the frame.
 
 If any termination step times out, the application calls `::exit()` with a step-specific error code rather than risk hanging indefinitely (11 = SDR thread, 12 = SDR post-thread, 13 = visual processor threads).
 
-Note: `t_SDREnum` and `sdrEnum` are not joined or deleted in `OnExit()`. They rely on process exit for cleanup.
+Note: `t_SDREnum` and `sdrEnum` are not joined or deleted in `shutdown()`. They rely on process exit for cleanup.
 
 ### Per-Demodulator Shutdown
 
@@ -235,16 +235,16 @@ On macOS, threads are assigned scheduling priorities:
 | Audio Thread (controller & bound) | `SCHED_RR` | max - 1 |
 | Audio Sink Thread | `SCHED_RR` | max - 1 |
 
-Note: SDR Thread has `SCHED_FIFO` priority code but the entire `#ifdef __APPLE__` block is commented out (as is the main wxWidgets thread's `SCHED_RR` block in `CubicSDR.cpp`).
+Note: SDR Thread has `SCHED_FIFO` priority code but the entire `#ifdef __APPLE__` block is commented out.
 
 Linux uses default thread priorities. The Windows process itself runs at above-normal priority so sample work keeps its share against other apps; per-thread priorities stay default, since elevating producers above the visual threads they shed load to starves the consumers and burns CPU in the drain loops instead.
 
-## wxWidgets Integration
+## SDL Integration
 
 The UI thread is **primarily pull-based**:
 
-1. `AppFrame` runs a frame timer (paced by the Frame Rate setting) that calls `processFrame()` for panel and device state, then `frameUpdate()` on every registered canvas in order. With no device streaming the timer parks at an idle rate instead of the configured frame rate. On Windows the tick comes from a multimedia timer that keeps firing while native menu tracking runs its modal loop, so animation continues while menus are open; other platforms use a plain timer there. See [visual-rendering.md](visual-rendering.md) "Frame-Timer Processing" for per-canvas details.
-2. Visual data flows are pull-based: worker threads push to queues, UI canvases pull via `try_pop()` — `WaterfallCanvas` in `frameUpdate()`, `SpectrumCanvas` and `ScopeCanvas` at the top of `OnPaint()`
+1. `AppFrame` runs a main loop (paced by the Frame Rate setting) that pumps SDL events, calls `processFrame()` for panel and device state, then `frameUpdate()` on every registered panel in order, then renders once. With no device streaming the loop parks at an idle rate instead of the configured frame rate. See [visual-rendering.md](visual-rendering.md) "Frame pacing" for details.
+2. Visual data flows are pull-based: worker threads push to queues, UI panels pull via `try_pop()` — `WaterfallCanvas` in `frameUpdate()`, `SpectrumCanvas` and `ScopeCanvas` at the top of `renderView()`
 3. Shared state uses `std::atomic` variables (frequency, signal levels, mute state)
-4. UI-initiated changes go through atomic variables and flags, not wx events
-5. **Exception:** `SDRThread` triggers `refreshGainUI()` from the worker thread via `notifyMainUIOfDeviceChange()`, which rebuilds `GainCanvas` panels and triggers `Refresh()` — a cross-thread UI mutation outside the pull-based pattern
+4. UI-initiated changes go through atomic variables and flags, not cross-thread event posts
+5. **Exception:** `SDRThread` triggers `refreshGainUI()` from the worker thread via `notifyMainUIOfDeviceChange()`, which rebuilds `GainCanvas` panels outside the pull-based pattern; the next frame picks the changes up

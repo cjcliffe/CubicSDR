@@ -5,26 +5,11 @@
 #include "SplitUtil.h"
 #include "ui/imgui/ShellCanvas.h"
 
-#include "wx/wxprec.h"
-
-#ifndef WX_PRECOMP
-#include "wx/wx.h"
-#endif
-
-#include "wx/filedlg.h"
-
-#if !wxUSE_GLCANVAS
-#error "OpenGL required: set wxUSE_GLCANVAS to 1 and rebuild the library"
-#endif
-
 #include <vector>
 #include <algorithm>
 #include <chrono>
 #include <cmath>
-#ifdef _WIN32
-#include <mmsystem.h>
-#include <atomic>
-#endif
+#include <cstdio>
 #include "AudioSinkFileThread.h"
 #include "CubicSDR.h"
 #include "FontScale.h"
@@ -47,22 +32,7 @@
 #include <iostream>
 #include <iomanip>
 
-#include <wx/panel.h>
-#include <wx/numformatter.h>
 #include <cstddef>
-
-#if defined(__linux__) || defined(__FreeBSD__)
-#include "CubicSDR.xpm"
-#endif
-
-wxBEGIN_EVENT_TABLE(AppFrame, wxFrame)
-//EVT_MENU(wxID_NEW, AppFrame::OnNewWindow)
-EVT_CLOSE(AppFrame::OnClose)
-EVT_MOVE(AppFrame::OnMove)
-EVT_SIZE(AppFrame::OnSize)
-EVT_MENU(wxID_ANY, AppFrame::OnMenu)
-EVT_TIMER(wxID_FRAME_TIMER, AppFrame::OnFrameTimer)
-wxEND_EVENT_TABLE()
 
 #ifdef USE_HAMLIB
 #include "RigThread.h"
@@ -72,27 +42,92 @@ wxEND_EVENT_TABLE()
 
 
 
+namespace {
+
+struct SdlFilePick {
+    std::string path;
+    bool done = false;
+    bool picked = false;
+};
+
+void SDLCALL sdlFilePickCallback(void *userdata, const char *const *filelist, int /*filter*/) {
+    SdlFilePick *pick = (SdlFilePick *)userdata;
+    if (filelist != nullptr && filelist[0] != nullptr) {
+        pick->path = filelist[0];
+        pick->picked = true;
+    }
+    pick->done = true;
+}
+
+bool sdlPumpPick(SdlFilePick &pick) {
+    SDL_Event ev;
+    while (!pick.done) {
+        while (SDL_PollEvent(&ev)) {
+        }
+        SDL_Delay(10);
+    }
+    return pick.picked;
+}
+
+bool sdlOpenFile(SDL_Window *win, const char *filterName, const char *filterExt, std::string &out) {
+    SDL_DialogFileFilter filter{filterName, filterExt};
+    SdlFilePick pick;
+    SDL_ShowOpenFileDialog(sdlFilePickCallback, &pick, win, &filter, 1, nullptr, false);
+    if (!sdlPumpPick(pick)) {
+        return false;
+    }
+    out = pick.path;
+    return true;
+}
+
+bool sdlSaveFile(SDL_Window *win, const char *filterName, const char *filterExt, std::string &out) {
+    SDL_DialogFileFilter filter{filterName, filterExt};
+    SdlFilePick pick;
+    SDL_ShowSaveFileDialog(sdlFilePickCallback, &pick, win, &filter, 1, nullptr);
+    if (!sdlPumpPick(pick)) {
+        return false;
+    }
+    out = pick.path;
+    return true;
+}
+
+bool sdlOpenFolder(SDL_Window *win, const std::string &start, std::string &out) {
+    SdlFilePick pick;
+    SDL_ShowOpenFolderDialog(
+        sdlFilePickCallback, &pick, win, start.empty() ? nullptr : start.c_str(), false);
+    if (!sdlPumpPick(pick)) {
+        return false;
+    }
+    out = pick.path;
+    return true;
+}
+
+} // namespace
+
 static void showBookmarkReset() {
     openConfirm("Reset Bookmarks?", "Resetting bookmarks will erase all current bookmarks; are you sure?",
         []() {
-            wxGetApp().getBookmarkMgr().resetBookmarks();
-            wxGetApp().getBookmarkMgr().updateBookmarks();
-            wxGetApp().getBookmarkMgr().updateActiveList();
+            GetCubicSDR().getBookmarkMgr().resetBookmarks();
+            GetCubicSDR().getBookmarkMgr().updateBookmarks();
+            GetCubicSDR().getBookmarkMgr().updateActiveList();
         });
 }
 
 
-AppFrame::AppFrame() :
-        wxFrame(nullptr, wxID_ANY, CUBICSDR_TITLE), lastHandledDemod(nullptr) {
-
-    frameTimer.SetOwner(this, wxID_FRAME_TIMER);
-
-    initIcon();
+AppFrame::AppFrame() : lastHandledDemod(nullptr) {
+    window = SDL_CreateWindow(
+        CUBICSDR_TITLE, 1280, 600, SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
+    if (window == nullptr) {
+        std::cerr << "window: " << SDL_GetError() << std::endl;
+        return;
+    }
+    SDL_StartTextInput(window);
+    SDL_SetWindowMinimumSize(window, 512, 384);
 
     deviceChanged.store(false);
     modemPropertiesUpdated.store(false);
 
-    shell = new ShellCanvas(this);
+    shell = new ShellCanvas(window);
 
     gainCanvas = new GainCanvas();
     gainCanvas->setHelpTip("Tuner gains, usually in dB. Click / use Mousewheel to change.");
@@ -103,12 +138,12 @@ AppFrame::AppFrame() :
     modemProps = makeModemProperties();
 #if CUBICSDR_ENABLE_VIEW_DEMOD
     demodSpectrumCanvas = makeDemodSpectrumCanvas();
-    wxGetApp().getDemodSpectrumProcessor()->setup(DEFAULT_DMOD_FFT_SIZE);
-    wxGetApp().getDemodSpectrumProcessor()->attachOutput(demodSpectrumCanvas->getVisualDataQueue());
+    GetCubicSDR().getDemodSpectrumProcessor()->setup(DEFAULT_DMOD_FFT_SIZE);
+    GetCubicSDR().getDemodSpectrumProcessor()->attachOutput(demodSpectrumCanvas->getVisualDataQueue());
     demodWaterfallCanvas = makeWaterfallCanvas();
     demodWaterfallCanvas->attachSpectrumCanvas(demodSpectrumCanvas);
     demodSpectrumCanvas->attachWaterfallCanvas(demodWaterfallCanvas);
-    wxGetApp().getDemodSpectrumProcessor()->attachOutput(demodWaterfallCanvas->getVisualDataQueue());
+    GetCubicSDR().getDemodSpectrumProcessor()->attachOutput(demodWaterfallCanvas->getVisualDataQueue());
 #else
     demodSpectrumCanvas = nullptr;
     demodWaterfallCanvas = nullptr;
@@ -116,8 +151,8 @@ AppFrame::AppFrame() :
     demodSignalMeter = makeSignalMeter();
 #if CUBICSDR_ENABLE_VIEW_SCOPE
     scopeCanvas = makeScopeCanvas();
-    wxGetApp().getScopeProcessor()->setup(DEFAULT_SCOPE_FFT_SIZE);
-    wxGetApp().getScopeProcessor()->attachOutput(scopeCanvas->getInputQueue());
+    GetCubicSDR().getScopeProcessor()->setup(DEFAULT_SCOPE_FFT_SIZE);
+    GetCubicSDR().getScopeProcessor()->attachOutput(scopeCanvas->getInputQueue());
 #else
     scopeCanvas = nullptr;
 #endif
@@ -128,13 +163,13 @@ AppFrame::AppFrame() :
     demodRecordButton = makeDemodRecordButton();
     demodMuteButton = makeModemMuteButton();
     spectrumCanvas = makeSpectrumCanvas();
-    wxGetApp().getSpectrumProcessor()->setup(DEFAULT_FFT_SIZE);
-    wxGetApp().getSpectrumProcessor()->attachOutput(spectrumCanvas->getVisualDataQueue());
+    GetCubicSDR().getSpectrumProcessor()->setup(DEFAULT_FFT_SIZE);
+    GetCubicSDR().getSpectrumProcessor()->attachOutput(spectrumCanvas->getVisualDataQueue());
     peakHoldButton = makePeakHoldButton();
     spectrumAvgMeter = makeSpectrumAvgMeter();
     waterfallCanvas = makeWaterfall();
     waterfallDataThread = new FFTVisualDataThread();
-    waterfallDataThread->setInputQueue("IQDataInput", wxGetApp().getWaterfallVisualQueue());
+    waterfallDataThread->setInputQueue("IQDataInput", GetCubicSDR().getWaterfallVisualQueue());
     waterfallDataThread->setOutputQueue("FFTDataOutput", waterfallCanvas->getVisualDataQueue());
     waterfallDataThread->getProcessor()->setHideDC(true);
     t_FFTData = new std::thread(&FFTVisualDataThread::threadMain, waterfallDataThread);
@@ -145,55 +180,50 @@ AppFrame::AppFrame() :
 
     buildShellLayout();
 
-    // Primary sizer for the window
-    auto *vbox = new wxBoxSizer(wxVERTICAL);
-    vbox->Add(shell, 1, wxEXPAND | wxALL, 0);
-
-    this->SetSizer(vbox);
-
     // Load and apply configuration
     initConfigurationSettings();
 
-    // Initialize accelerators
-    initAccelerators();
-
-    // Show the window
-    Show();
-
     restoreShellSplits();
 
-#ifdef _WIN32
-    startFrameTimer();
-#else
-    frameTimer.Start(getFrameIntervalMs());
-#endif
-
-    // Force refresh of all
-    Refresh();
+    updateTitle();
 
     // Pop up the device selector; the startup-shown dialog dismisses on
     // Start while manual re-opens stay up for further tweaks.
-    wxGetApp().deviceSelector(true);
+    GetCubicSDR().deviceSelector(true);
 }
 
-void AppFrame::initIcon() {
-#if defined(__linux__) || defined(__FreeBSD__)
-    SetIcon(wxICON(cubicsdr));
-#endif
-#ifdef _WIN32
-    SetIcon(wxICON(frame_icon));
-#endif
-
+SDL_Window *AppFrame::getWindow() {
+    return window;
 }
 
-void AppFrame::initAccelerators() {
-    wxAcceleratorEntry entries[3];
-    entries[0].Set(wxACCEL_CTRL, (int) 'O', wxID_OPEN);
-    entries[1].Set(wxACCEL_CTRL, (int) 'S', wxID_SAVE);
-    entries[2].Set(wxACCEL_CTRL, (int) 'A', wxID_SAVEAS);
+ShellCanvas *AppFrame::getShell() {
+    return shell;
+}
 
-    wxAcceleratorTable accel(3, entries);
-    SetAcceleratorTable(accel);
+void AppFrame::runFrame() {
+    tickFrame();
+    if (shell != nullptr) {
+        shell->render();
+    }
+}
+
+void AppFrame::requestClose() {
+    closeRequested = true;
+}
+
+bool AppFrame::isCloseRequested() {
+    return closeRequested;
+}
+
+void AppFrame::setActive(bool active) {
+    windowActive = active;
+}
+
+void AppFrame::onWindowResized(int w, int h) {
+    trackWindowGeometry();
+    if (shell != nullptr) {
+        shell->onResize(w, h);
+    }
 }
 
 constexpr float MAIN_SPLIT_DEFAULT = 10.0f / 37.0f;
@@ -254,10 +284,8 @@ void AppFrame::buildShellLayout() {
     shell->attachPanel(SP_SPEED, waterfallSpeedMeter);
     shell->attachPanel(SP_BOOKMARKS, bookmarkView);
 #ifdef CUBICSDR_HEADER_IMAGE
-    wxFileName exePath = wxFileName(wxStandardPaths::Get().GetExecutablePath());
-    std::string headerPath = exePath.GetPath().ToStdString();
+    std::string headerPath = GetCubicSDR().getExecutableDir();
     headerPath += filePathSeparator + std::string("" CUBICSDR_HEADER_IMAGE);
-    wxInitAllImageHandlers();
     auto *logo = new LogoPanel(headerPath, std::string("" CUBICSDR_HEADER_BG));
     shell->attachPanel(SP_LOGO, logo);
 #endif
@@ -357,10 +385,10 @@ void AppFrame::buildShellLayout() {
     shell->trackSplit(splitVis);
 
     tree.setPanelVisible(SP_GAIN, false);
-    tree.setPanelVisible(SP_BOOKMARKS, wxGetApp().getConfig()->getBookmarksVisible());
+    tree.setPanelVisible(SP_BOOKMARKS, GetCubicSDR().getConfig()->getBookmarksVisible());
 
     shell->onSplitChanged = [this](int id, float frac) {
-        AppConfig *cfg = wxGetApp().getConfig();
+        AppConfig *cfg = GetCubicSDR().getConfig();
         if (id == splitMain) {
             cfg->setMainSplit(frac);
         } else if (id == splitBookmark) {
@@ -371,7 +399,7 @@ void AppFrame::buildShellLayout() {
     };
     shell->onSplitDoubleClick = [this](int id) {
         SizerLayout::Layout &layout = shell->layout();
-        AppConfig *cfg = wxGetApp().getConfig();
+        AppConfig *cfg = GetCubicSDR().getConfig();
         if (id == splitMain) {
             layout.setFrac(splitMain, MAIN_SPLIT_DEFAULT);
             cfg->setMainSplit(MAIN_SPLIT_DEFAULT);
@@ -379,28 +407,29 @@ void AppFrame::buildShellLayout() {
             layout.setFrac(splitVis, VIS_SPLIT_DEFAULT);
             cfg->setVisSplit(VIS_SPLIT_DEFAULT);
         }
-        shell->Refresh();
     };
 }
 
 void AppFrame::restoreShellSplits() {
-    AppConfig *cfg = wxGetApp().getConfig();
+    AppConfig *cfg = GetCubicSDR().getConfig();
     SizerLayout::Layout &tree = shell->layout();
-    wxSize size = shell->GetClientSize();
-    if (size.x <= 0 || size.y <= 0) {
+    int cw = 0;
+    int ch = 0;
+    SDL_GetWindowSize(window, &cw, &ch);
+    if (cw <= 0 || ch <= 0) {
         return;
     }
-    float main = splitStoredToFraction(cfg->getMainSplit(), size.y);
+    float main = splitStoredToFraction(cfg->getMainSplit(), ch);
     if (main < 0.0f) {
         main = MAIN_SPLIT_DEFAULT;
     }
-    float vis = splitStoredToFraction(cfg->getVisSplit(), size.y);
+    float vis = splitStoredToFraction(cfg->getVisSplit(), ch);
     if (vis < 0.0f) {
         vis = VIS_SPLIT_DEFAULT;
     }
-    float bookmarks = splitStoredToFraction(cfg->getBookmarkSplit(), size.x);
+    float bookmarks = splitStoredToFraction(cfg->getBookmarkSplit(), cw);
     if (bookmarks < 0.0f) {
-        bookmarks = BOOKMARK_PX_DEFAULT / (float)size.x;
+        bookmarks = BOOKMARK_PX_DEFAULT / (float)cw;
     }
     tree.setFrac(splitMain, main);
     tree.setFrac(splitVis, vis);
@@ -413,53 +442,52 @@ void AppFrame::restoreShellSplits() {
 void AppFrame::initConfigurationSettings() {
 
     // Init Theme
-    ThemeMgr::mgr.setTheme(wxGetApp().getConfig()->getTheme());
+    ThemeMgr::mgr.setTheme(GetCubicSDR().getConfig()->getTheme());
     bookmarkView->updateTheme();
 
     // Init Font Scale
-    int fontScale = wxGetApp().getConfig()->getFontScale();
+    int fontScale = GetCubicSDR().getConfig()->getFontScale();
     FontScale::setScale((FontScale::Scale)fontScale);
 
     // Init window position from configuration
-    SetMinClientSize(wxSize(512, 384));
     int winX = 0, winY = 0, winW = 0, winH = 0;
-    if (wxGetApp().getConfig()->getWindowRect(winX, winY, winW, winH)) {
-        SetPosition(wxPoint(winX, winY));
-        SetClientSize(winW, winH);
+    if (GetCubicSDR().getConfig()->getWindowRect(winX, winY, winW, winH)) {
+        SDL_SetWindowPosition(window, winX, winY);
+        SDL_SetWindowSize(window, winW, winH);
     } else {
-        SetClientSize(1280, 600);
-        Centre();
+        SDL_SetWindowSize(window, 1280, 600);
+        SDL_SetWindowPosition(window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
     }
 
     // Init maximize state
-    if (wxGetApp().getConfig()->getWindowMaximized()) {
-        Maximize();
+    if (GetCubicSDR().getConfig()->getWindowMaximized()) {
+        SDL_MaximizeWindow(window);
     }
 
     // Init frequency snap
-    wxGetApp().setFrequencySnap(wxGetApp().getConfig()->getSnap());
+    GetCubicSDR().setFrequencySnap(GetCubicSDR().getConfig()->getSnap());
 
     // Init spectrum average speed
-    float spectrumAvg = wxGetApp().getConfig()->getSpectrumAvgSpeed();
+    float spectrumAvg = GetCubicSDR().getConfig()->getSpectrumAvgSpeed();
     spectrumAvgMeter->setLevel(spectrumAvg);
-    wxGetApp().getSpectrumProcessor()->setFFTAverageRate(spectrumAvg);
+    GetCubicSDR().getSpectrumProcessor()->setFFTAverageRate(spectrumAvg);
 
     // Init waterfall speed
-    int wflps =wxGetApp().getConfig()->getWaterfallLinesPerSec();
+    int wflps =GetCubicSDR().getConfig()->getWaterfallLinesPerSec();
     waterfallSpeedMeter->setLevel(sqrtf(wflps));
     waterfallDataThread->setLinesPerSecond(wflps);
     waterfallCanvas->setLinesPerSecond(wflps);
 
     // Init modem property collapsed state
-    int mpc =wxGetApp().getConfig()->getModemPropsCollapsed();
+    int mpc =GetCubicSDR().getConfig()->getModemPropsCollapsed();
     if (mpc) {
         modemProps->setCollapsed(true);
     }
 
 #ifdef USE_HAMLIB
-    rigModel = wxGetApp().getConfig()->getRigModel();
-    rigSerialRate = wxGetApp().getConfig()->getRigRate();
-    rigPort = wxGetApp().getConfig()->getRigPort();
+    rigModel = GetCubicSDR().getConfig()->getRigModel();
+    rigSerialRate = GetCubicSDR().getConfig()->getRigRate();
+    rigPort = GetCubicSDR().getConfig()->getRigPort();
 #endif
 }
 
@@ -614,14 +642,14 @@ MeterCanvas *AppFrame::makeSignalMeter() {
 
 SpectrumCanvas *AppFrame::makeDemodSpectrumCanvas() {
     auto *pCanvas = new SpectrumCanvas("DemodSpectrum");
-    pCanvas->setView(wxGetApp().getConfig()->getCenterFreq(), 300000);
+    pCanvas->setView(GetCubicSDR().getConfig()->getCenterFreq(), 300000);
     return pCanvas;
 }
 
 WaterfallCanvas *AppFrame::makeWaterfallCanvas() {
     auto *pCanvas = new WaterfallCanvas("DemodWaterfall");
     pCanvas->setup(DEFAULT_DMOD_FFT_SIZE, DEFAULT_DEMOD_WATERFALL_LINES_NB);
-    pCanvas->setView(wxGetApp().getConfig()->getCenterFreq(), 300000);
+    pCanvas->setView(GetCubicSDR().getConfig()->getCenterFreq(), 300000);
     pCanvas->setMinBandwidth(8000);
     pCanvas->getVisualDataQueue()->set_max_num_items(3);
     pCanvas->setLinesPerSecond((int)(DEFAULT_DEMOD_WATERFALL_LINES_NB / DEMOD_WATERFALL_DURATION_IN_SECONDS));
@@ -659,17 +687,18 @@ ModeSelectorCanvas *AppFrame::makeModemSelectorPanel() {
 }
 
 AppFrame::~AppFrame() {
-    // Defensive: OnClose normally stops the pump, but a
-    // Destroy-without-Close path must not leave the timer
-    // firing into a destroyed frame.
-#ifdef _WIN32
-    stopFrameTimer();
-#else
-    frameTimer.Stop();
-#endif
-
+    if (window == nullptr || shell == nullptr) {
+        return;
+    }
+    close();
     waterfallDataThread->terminate();
     t_FFTData->join();
+    delete shell;
+    shell = nullptr;
+    if (window != nullptr) {
+        SDL_DestroyWindow(window);
+        window = nullptr;
+    }
 }
 
 void AppFrame::initDeviceParams(SDRDeviceInfo *devInfo_in) {
@@ -691,23 +720,23 @@ void AppFrame::handleUpdateDeviceParams() {
 
     SoapySDR::Device *soapyDev = devInfo->getSoapyDevice();
 
-    AppConfig::DspModeEnum dspMode = wxGetApp().getConfig()->getDspMode();
+    AppConfig::DspModeEnum dspMode = GetCubicSDR().getConfig()->getDspMode();
     if (dspMode == AppConfig::DSP_ENHANCED) {
-        wxGetApp().setChannelizerType(SDRPostThreadChannelizerType::SDRPostPFBCH2);
+        GetCubicSDR().setChannelizerType(SDRPostThreadChannelizerType::SDRPostPFBCH2);
     } else {
-        wxGetApp().setChannelizerType(SDRPostThreadChannelizerType::SDRPostPFBCH);
+        GetCubicSDR().setChannelizerType(SDRPostThreadChannelizerType::SDRPostPFBCH);
     }
 
-    wxGetApp().setStreamPacing(wxGetApp().getConfig()->getStreamPacing());
+    GetCubicSDR().setStreamPacing(GetCubicSDR().getConfig()->getStreamPacing());
 
-    if (soapyDev->listGains(SOAPY_SDR_RX, 0).empty() && !wxGetApp().getAGCMode()) {
-        wxGetApp().setAGCMode(true);
+    if (soapyDev->listGains(SOAPY_SDR_RX, 0).empty() && !GetCubicSDR().getAGCMode()) {
+        GetCubicSDR().setAGCMode(true);
     }
 
     antennaNames = devInfo->getAntennaNames(SOAPY_SDR_RX, 0);
 
     settingArgs = soapyDev->getSettingInfo();
-    settingsIdMax = wxID_SETTINGS_BASE;
+    settingsIdMax = APP_ID_SETTINGS_BASE;
     for (const SoapySDR::ArgInfo &countArg : settingArgs) {
         if (countArg.type == SoapySDR::ArgInfo::STRING && !countArg.options.empty()) {
             settingsIdMax += (int)countArg.options.size();
@@ -725,31 +754,29 @@ void AppFrame::handleUpdateDeviceParams() {
         }
     }
 
-    if (!wxGetApp().getAGCMode()) {
+    if (!GetCubicSDR().getAGCMode()) {
         shell->layout().setPanelVisible(SP_GAIN, true);
         shell->layout().setSplitMins(
             splitGain, (float)devInfo->getSoapyDevice()->listGains(SOAPY_SDR_RX, 0).size() * 50.0f, 40.0f);
-        shell->Refresh();
     } else {
         shell->layout().setPanelVisible(SP_GAIN, false);
-        shell->Refresh();
     }
 
 #if USE_HAMLIB
-    if (wxGetApp().getConfig()->getRigEnabled() && !wxGetApp().rigIsActive()) {
+    if (GetCubicSDR().getConfig()->getRigEnabled() && !GetCubicSDR().rigIsActive()) {
         enableRig();
         rigEnableWanted = true;
     }
 
     std::string deviceId = devInfo->getDeviceId();
-    DeviceConfig *devConfig = wxGetApp().getConfig()->getDevice(deviceId);
+    DeviceConfig *devConfig = GetCubicSDR().getConfig()->getDevice(deviceId);
 
-    if (wxGetApp().rigIsActive()) {
+    if (GetCubicSDR().rigIsActive()) {
         rigSDRIF = devConfig->getRigIF(rigModel);
         if (rigSDRIF) {
-            wxGetApp().lockFrequency(rigSDRIF);
+            GetCubicSDR().lockFrequency(rigSDRIF);
         } else {
-            wxGetApp().unlockFrequency();
+            GetCubicSDR().unlockFrequency();
         }
     }
 #endif
@@ -759,29 +786,29 @@ void AppFrame::handleUpdateDeviceParams() {
 
 #ifdef USE_HAMLIB
 void AppFrame::enableRig() {
-    wxGetApp().stopRig();
-    wxGetApp().initRig(rigModel, rigPort, rigSerialRate);
+    GetCubicSDR().stopRig();
+    GetCubicSDR().initRig(rigModel, rigPort, rigSerialRate);
 
     if (devInfo != nullptr) {
         std::string deviceId = devInfo->getDeviceId();
-        DeviceConfig *devConfig = wxGetApp().getConfig()->getDevice(deviceId);
+        DeviceConfig *devConfig = GetCubicSDR().getConfig()->getDevice(deviceId);
         rigSDRIF = devConfig->getRigIF(rigModel);
         if (rigSDRIF) {
-            wxGetApp().lockFrequency(rigSDRIF);
+            GetCubicSDR().lockFrequency(rigSDRIF);
         } else {
-            wxGetApp().unlockFrequency();
+            GetCubicSDR().unlockFrequency();
         }
     } else {
-        wxGetApp().unlockFrequency();
+        GetCubicSDR().unlockFrequency();
     }
     
-    wxGetApp().getConfig()->setRigEnabled(true);
+    GetCubicSDR().getConfig()->setRigEnabled(true);
 }
 
 void AppFrame::disableRig() {
-    wxGetApp().stopRig();
-    wxGetApp().unlockFrequency();
-    wxGetApp().getConfig()->setRigEnabled(false);
+    GetCubicSDR().stopRig();
+    GetCubicSDR().unlockFrequency();
+    GetCubicSDR().getConfig()->setRigEnabled(false);
 }
 
 #ifdef USE_HAMLIB
@@ -806,20 +833,15 @@ void AppFrame::setRigControlPort(const std::string& portName) {
     if (!portName.empty()) {
         rigPort = portName;
 
-        wxGetApp().stopRig();
-        wxGetApp().initRig(rigModel, rigPort, rigSerialRate);
+        GetCubicSDR().stopRig();
+        GetCubicSDR().initRig(rigModel, rigPort, rigSerialRate);
 
-        Refresh();
     }
 }
 
 
 #endif
 
-
-void AppFrame::OnMenu(wxCommandEvent &event) {
-    dispatchMenuAction(event.GetId());
-}
 
 bool AppFrame::dispatchMenuAction(int id) {
     return actionOnMenuAbout(id)
@@ -875,7 +897,6 @@ const std::vector<std::string> &AppFrame::getMenuAntennaNames() {
 
 void AppFrame::toggleBookmarks() {
     shell->layout().setPanelVisible(SP_BOOKMARKS, !isBookmarksPanelVisible());
-    shell->Refresh();
 }
 
 bool AppFrame::actionOnMenuDisplay(int id) {
@@ -883,41 +904,41 @@ bool AppFrame::actionOnMenuDisplay(int id) {
     //by default, is managed.
     bool bManaged = true;
 
-    if (id == wxID_THEME_DEFAULT) {
+    if (id == APP_ID_THEME_DEFAULT) {
         ThemeMgr::mgr.setTheme(COLOR_THEME_DEFAULT);
     }
-    else if (id == wxID_THEME_DEFAULT_JET) {
+    else if (id == APP_ID_THEME_DEFAULT_JET) {
 		ThemeMgr::mgr.setTheme(COLOR_THEME_DEFAULT_JET);
 	}
-    else if (id == wxID_THEME_SHARP) {
+    else if (id == APP_ID_THEME_SHARP) {
         ThemeMgr::mgr.setTheme(COLOR_THEME_SHARP);
     }
-    else if (id == wxID_THEME_BW) {
+    else if (id == APP_ID_THEME_BW) {
         ThemeMgr::mgr.setTheme(COLOR_THEME_BW);
     }
-    else if (id == wxID_THEME_RAD) {
+    else if (id == APP_ID_THEME_RAD) {
         ThemeMgr::mgr.setTheme(COLOR_THEME_RAD);
     }
-    else if (id == wxID_THEME_TOUCH) {
+    else if (id == APP_ID_THEME_TOUCH) {
         ThemeMgr::mgr.setTheme(COLOR_THEME_TOUCH);
     }
-    else if (id == wxID_THEME_HD) {
+    else if (id == APP_ID_THEME_HD) {
         ThemeMgr::mgr.setTheme(COLOR_THEME_HD);
     }
-    else if (id == wxID_THEME_RADAR) {
+    else if (id == APP_ID_THEME_RADAR) {
         ThemeMgr::mgr.setTheme(COLOR_THEME_RADAR);
     }
     //Display : font sizes
-    else if (id == wxID_DISPLAY_BASE) {
+    else if (id == APP_ID_DISPLAY_BASE) {
         FontScale::setScale(FontScale::SCALE_NORMAL);
     }
-    else if (id == wxID_DISPLAY_BASE + 1) {
+    else if (id == APP_ID_DISPLAY_BASE + 1) {
         FontScale::setScale(FontScale::SCALE_MEDIUM);
     }
-    else if (id == wxID_DISPLAY_BASE + 2) {
+    else if (id == APP_ID_DISPLAY_BASE + 2) {
         FontScale::setScale(FontScale::SCALE_LARGE);
     }
-    else if (id == wxID_DISPLAY_BOOKMARKS) {
+    else if (id == APP_ID_DISPLAY_BOOKMARKS) {
         toggleBookmarks();
     }
     else {
@@ -925,7 +946,7 @@ bool AppFrame::actionOnMenuDisplay(int id) {
     }
 
     //update theme choice in children elements:  
-    if (id >= wxID_THEME_DEFAULT && id <= wxID_THEME_RADAR) {
+    if (id >= APP_ID_THEME_DEFAULT && id <= APP_ID_THEME_RADAR) {
        
         modemProps->updateTheme();
         bookmarkView->updateTheme();
@@ -933,8 +954,6 @@ bool AppFrame::actionOnMenuDisplay(int id) {
 
     //force all windows refresh
     if (bManaged) {
-        Refresh();
-        shell->Refresh();
     }
 
     return bManaged;
@@ -942,24 +961,24 @@ bool AppFrame::actionOnMenuDisplay(int id) {
 
 bool AppFrame::actionOnMenuReset(int id) {
 
-    if (id == wxID_RESET) {
+    if (id == APP_ID_RESET) {
 
-        wxGetApp().getDemodMgr().terminateAll();
-        wxGetApp().setFrequency(98000000);
-        wxGetApp().getDemodMgr().setLastDemodulatorType("FMS");
+        GetCubicSDR().getDemodMgr().terminateAll();
+        GetCubicSDR().setFrequency(98000000);
+        GetCubicSDR().getDemodMgr().setLastDemodulatorType("FMS");
         demodModeSelector->setSelection("FMS");
-        wxGetApp().getDemodMgr().setLastMuted(false);
-        wxGetApp().getDemodMgr().setLastBandwidth(DEFAULT_DEMOD_BW);
-        wxGetApp().getDemodMgr().setLastGain(1.0);
-        wxGetApp().getDemodMgr().setLastSquelchLevel(-100);
-        waterfallCanvas->setBandwidth(wxGetApp().getSampleRate());
-        waterfallCanvas->setCenterFrequency(wxGetApp().getFrequency());
-        spectrumCanvas->setBandwidth(wxGetApp().getSampleRate());
-        spectrumCanvas->setCenterFrequency(wxGetApp().getFrequency());
+        GetCubicSDR().getDemodMgr().setLastMuted(false);
+        GetCubicSDR().getDemodMgr().setLastBandwidth(DEFAULT_DEMOD_BW);
+        GetCubicSDR().getDemodMgr().setLastGain(1.0);
+        GetCubicSDR().getDemodMgr().setLastSquelchLevel(-100);
+        waterfallCanvas->setBandwidth(GetCubicSDR().getSampleRate());
+        waterfallCanvas->setCenterFrequency(GetCubicSDR().getFrequency());
+        spectrumCanvas->setBandwidth(GetCubicSDR().getSampleRate());
+        spectrumCanvas->setCenterFrequency(GetCubicSDR().getFrequency());
         waterfallDataThread->setLinesPerSecond(DEFAULT_WATERFALL_LPS);
         waterfallCanvas->setLinesPerSecond(DEFAULT_WATERFALL_LPS);
         waterfallSpeedMeter->setLevel(sqrt(DEFAULT_WATERFALL_LPS));
-        wxGetApp().getSpectrumProcessor()->setFFTAverageRate(0.5f);
+        GetCubicSDR().getSpectrumProcessor()->setFFTAverageRate(0.5f);
         spectrumAvgMeter->setLevel(0.5f);
 
         currentSessionFile = "";
@@ -967,7 +986,6 @@ bool AppFrame::actionOnMenuReset(int id) {
 		currentBookmarkFile = "";
         shell->layout().setPanelVisible(SP_BOOKMARKS, true);
         //force all windows refresh
-        Refresh();
 
         return true;
     }
@@ -977,7 +995,7 @@ bool AppFrame::actionOnMenuReset(int id) {
 
 bool AppFrame::actionOnMenuAbout(int id) {
 
-    if (id == wxID_ABOUT_CUBICSDR) {
+    if (id == APP_ID_ABOUT_CUBICSDR) {
         openAboutDialog();
 
         return true;
@@ -988,23 +1006,23 @@ bool AppFrame::actionOnMenuAbout(int id) {
 
 bool AppFrame::actionOnMenuSettings(int id) {
 
-    int antennaIdMax = wxID_ANTENNAS_BASE + antennaNames.size();
+    int antennaIdMax = APP_ID_ANTENNAS_BASE + antennaNames.size();
     
-    if (id >= wxID_ANTENNAS_BASE && id < antennaIdMax) {
+    if (id >= APP_ID_ANTENNAS_BASE && id < antennaIdMax) {
 
-        wxGetApp().setAntennaName(antennaNames[id - wxID_ANTENNAS_BASE]);
+        GetCubicSDR().setAntennaName(antennaNames[id - APP_ID_ANTENNAS_BASE]);
 
         return true;
     } 
-    else if (id >= wxID_SETTINGS_BASE && id < settingsIdMax) {
+    else if (id >= APP_ID_SETTINGS_BASE && id < settingsIdMax) {
 
-        int setIdx = id - wxID_SETTINGS_BASE;
+        int setIdx = id - APP_ID_SETTINGS_BASE;
         int menuIdx = 0;
 
         for (auto & arg : settingArgs) {
             if (arg.type == SoapySDR::ArgInfo::STRING && !arg.options.empty() && setIdx >= menuIdx && setIdx < menuIdx + (int)arg.options.size()) {
                 int optIdx = setIdx - menuIdx;
-                wxGetApp().getSDRThread()->writeSetting(arg.key, arg.options[optIdx]);
+                GetCubicSDR().getSDRThread()->writeSetting(arg.key, arg.options[optIdx]);
                 break;
             }
             else if (arg.type == SoapySDR::ArgInfo::STRING && !arg.options.empty()) {
@@ -1012,16 +1030,16 @@ bool AppFrame::actionOnMenuSettings(int id) {
             }
             else if (menuIdx == setIdx) {
                 if (arg.type == SoapySDR::ArgInfo::BOOL) {
-                    wxGetApp().getSDRThread()->writeSetting(arg.key, (wxGetApp().getSDRThread()->readSetting(arg.key) == "true") ? "false" : "true");
+                    GetCubicSDR().getSDRThread()->writeSetting(arg.key, (GetCubicSDR().getSDRThread()->readSetting(arg.key) == "true") ? "false" : "true");
                     break;
                 }
                 else if (arg.type == SoapySDR::ArgInfo::STRING) {
                     std::string key = arg.key;
                     openPrompt(arg.name, arg.description,
-                        wxGetApp().getSDRThread()->readSetting(arg.key), false, 0, 0,
+                        GetCubicSDR().getSDRThread()->readSetting(arg.key), false, 0, 0,
                         [key](const std::string &value) {
                             if (!value.empty()) {
-                                wxGetApp().getSDRThread()->writeSetting(key, value);
+                                GetCubicSDR().getSDRThread()->writeSetting(key, value);
                             }
                         });
                     break;
@@ -1029,7 +1047,7 @@ bool AppFrame::actionOnMenuSettings(int id) {
                 else if (arg.type == SoapySDR::ArgInfo::INT) {
                     int currentVal;
                     try {
-                        currentVal = std::stoi(wxGetApp().getSDRThread()->readSetting(arg.key));
+                        currentVal = std::stoi(GetCubicSDR().getSDRThread()->readSetting(arg.key));
                     }
                     catch (const std::invalid_argument &) {
                         currentVal = 0;
@@ -1038,17 +1056,17 @@ bool AppFrame::actionOnMenuSettings(int id) {
                     openPrompt(arg.name, arg.description, std::to_string(currentVal), true,
                         (long long)arg.range.minimum(), (long long)arg.range.maximum(),
                         [key](const std::string &value) {
-                            wxGetApp().getSDRThread()->writeSetting(key, value);
+                            GetCubicSDR().getSDRThread()->writeSetting(key, value);
                         });
                     break;
                 }
                 else if (arg.type == SoapySDR::ArgInfo::FLOAT) {
                     std::string key = arg.key;
                     openPrompt(arg.name, arg.description,
-                        wxGetApp().getSDRThread()->readSetting(arg.key), false, 0, 0,
+                        GetCubicSDR().getSDRThread()->readSetting(arg.key), false, 0, 0,
                         [key](const std::string &value) {
                             try {
-                                wxGetApp().getSDRThread()->writeSetting(key, value);
+                                GetCubicSDR().getSDRThread()->writeSetting(key, value);
                             }
                             catch (const std::invalid_argument &) {
                                 // ...
@@ -1073,28 +1091,25 @@ bool AppFrame::actionOnMenuSettings(int id) {
 
 bool AppFrame::actionOnMenuAGC(int id) {
 
-    if (id == wxID_AGC_CONTROL) {
+    if (id == APP_ID_AGC_CONTROL) {
 
-        if (wxGetApp().getDevice() == nullptr) {
+        if (GetCubicSDR().getDevice() == nullptr) {
             return true;
         }
-        if (!wxGetApp().getAGCMode()) {
-            wxGetApp().setAGCMode(true);
+        if (!GetCubicSDR().getAGCMode()) {
+            GetCubicSDR().setAGCMode(true);
             shell->layout().setPanelVisible(SP_GAIN, false);
-            shell->Refresh();
         }
         else {
-            wxGetApp().setAGCMode(false);
+            GetCubicSDR().setAGCMode(false);
             shell->layout().setPanelVisible(SP_GAIN, true);
             shell->layout().setSplitMins(splitGain,
-                (float)wxGetApp().getDevice()->getSoapyDevice()->listGains(SOAPY_SDR_RX, 0).size() * 40.0f,
+                (float)GetCubicSDR().getDevice()->getSoapyDevice()->listGains(SOAPY_SDR_RX, 0).size() * 40.0f,
                 40.0f);
-            shell->Refresh();
             gainCanvas->updateGainUI();
         }
 
         //full Refresh, some graphical elements has changed
-        Refresh();
 
         return true;
     }
@@ -1104,15 +1119,15 @@ bool AppFrame::actionOnMenuAGC(int id) {
 
 bool AppFrame::actionOnMenuSampleRate(int id) {
 
-    if (id == wxID_BANDWIDTH_MANUAL) {
-        wxGetApp().setSampleRate(manualSampleRate);
+    if (id == APP_ID_BANDWIDTH_MANUAL) {
+        GetCubicSDR().setSampleRate(manualSampleRate);
         return true;
     }
-    else if (id == wxID_BANDWIDTH_MANUAL_DIALOG) {
+    else if (id == APP_ID_BANDWIDTH_MANUAL_DIALOG) {
 
         int rateHigh = 0, rateLow = 0;
 
-        SDRDeviceInfo *dev = wxGetApp().getDevice();
+        SDRDeviceInfo *dev = GetCubicSDR().getDevice();
         if (dev != nullptr) {
 
             std::vector<long> sampleRateList = dev->getSampleRates(SOAPY_SDR_RX, 0);
@@ -1129,18 +1144,18 @@ bool AppFrame::actionOnMenuSampleRate(int id) {
             openPrompt("Manual Sample Rate Entry",
                 "\n" + dev->getName() + "\n\n  min: " + std::to_string(rateLow) + " Hz" + ", max: "
                     + std::to_string(rateHigh) + " Hz\n",
-                std::to_string(manualSampleRate > 0 ? manualSampleRate : wxGetApp().getSampleRate()),
+                std::to_string(manualSampleRate > 0 ? manualSampleRate : GetCubicSDR().getSampleRate()),
                 true, rateLow, rateHigh, [this](const std::string &value) {
                     manualSampleRate = std::stol(value);
-                    wxGetApp().setSampleRate(manualSampleRate);
+                    GetCubicSDR().setSampleRate(manualSampleRate);
                 });
         }
 
         return true;
     }
-    else if (id >= wxID_BANDWIDTH_BASE && id < wxID_BANDWIDTH_BASE + (int)sampleRates.size()) {
+    else if (id >= APP_ID_BANDWIDTH_BASE && id < APP_ID_BANDWIDTH_BASE + (int)sampleRates.size()) {
 
-        wxGetApp().setSampleRate(sampleRates[id - wxID_BANDWIDTH_BASE]);
+        GetCubicSDR().setSampleRate(sampleRates[id - APP_ID_BANDWIDTH_BASE]);
         return true;
     }
 
@@ -1149,15 +1164,15 @@ bool AppFrame::actionOnMenuSampleRate(int id) {
 
 bool AppFrame::actionOnMenuAudioSampleRate(int id) {
 
-    if (id >= wxID_AUDIO_BANDWIDTH_BASE) {
+    if (id >= APP_ID_AUDIO_BANDWIDTH_BASE) {
 
         int evId = id;
 
-        auto outputDevices = wxGetApp().getDemodMgr().getOutputDevices();
+        auto outputDevices = GetCubicSDR().getDemodMgr().getOutputDevices();
 
         int i = 0;
         for (auto & outputDevice : outputDevices) {
-            int menu_id = wxID_AUDIO_BANDWIDTH_BASE + wxID_AUDIO_DEVICE_MULTIPLIER * outputDevice.first;
+            int menu_id = APP_ID_AUDIO_BANDWIDTH_BASE + APP_ID_AUDIO_DEVICE_MULTIPLIER * outputDevice.first;
 
             int j = 0;
             for (auto srate = outputDevice.second.sampleRates.begin(); srate != outputDevice.second.sampleRates.end();
@@ -1180,54 +1195,54 @@ bool AppFrame::actionOnMenuAudioSampleRate(int id) {
 
 bool AppFrame::actionOnMenuLoadSave(int id) {
 
-    if (id == wxID_SAVE) {
+    if (id == APP_ID_SAVE) {
 
         if (!currentSessionFile.empty()) {
             saveSession(currentSessionFile);
         }
         else {
-            wxFileDialog saveFileDialog(this, _("Save XML Session file"), "", "", "XML files (*.xml)|*.xml", wxFD_SAVE | wxFD_OVERWRITE_PROMPT);
-            if (saveFileDialog.ShowModal() == wxID_CANCEL) {
+            std::string path;
+            if (!sdlSaveFile(window, "XML files", "xml", path)) {
                 return true;
             }
-            saveSession(saveFileDialog.GetPath().ToStdString());
+            saveSession(path);
         }
 
         return true;
     }
-    else if (id == wxID_OPEN) {
-        wxFileDialog openFileDialog(this, _("Open XML Session file"), "", "", "XML files (*.xml)|*.xml", wxFD_OPEN | wxFD_FILE_MUST_EXIST);
-        if (openFileDialog.ShowModal() == wxID_CANCEL) {
+    else if (id == APP_ID_OPEN) {
+        std::string path;
+        if (!sdlOpenFile(window, "XML files", "xml", path)) {
             return true;
         }
-        loadSession(openFileDialog.GetPath().ToStdString());
+        loadSession(path);
 
         return true;
     }
-    else if (id == wxID_SAVEAS) {
-        wxFileDialog saveFileDialog(this, _("Save XML Session file"), "", "", "XML files (*.xml)|*.xml", wxFD_SAVE | wxFD_OVERWRITE_PROMPT);
-        if (saveFileDialog.ShowModal() == wxID_CANCEL) {
+    else if (id == APP_ID_SAVEAS) {
+        std::string path;
+        if (!sdlSaveFile(window, "XML files", "xml", path)) {
             return true;
         }
-        saveSession(saveFileDialog.GetPath().ToStdString());
+        saveSession(path);
 
         return true;
     }
 
 	//save mecanic for bookmark files
-    else if (id == wxID_SAVE_BOOKMARKS) {
+    else if (id == APP_ID_SAVE_BOOKMARKS) {
 
 		if (!currentBookmarkFile.empty()) {
-			wxGetApp().getBookmarkMgr().saveToFile(currentBookmarkFile, false, true);
+			GetCubicSDR().getBookmarkMgr().saveToFile(currentBookmarkFile, false, true);
 		}
 		else {
-			wxFileDialog saveFileDialog(this, _("Save XML Bookmark file"), "", "", "XML files (*.xml)|*.xml", wxFD_SAVE | wxFD_OVERWRITE_PROMPT);
-			if (saveFileDialog.ShowModal() == wxID_CANCEL) {
+			std::string picked;
+			if (!sdlSaveFile(window, "XML files", "xml", picked)) {
 				return true;
 			}
 
 			// Make sure the file name actually ends in .xml
-			std::string fileName = saveFileDialog.GetPath().ToStdString();
+			std::string fileName = picked;
 			std::string lcFileName = fileName;
 
 			std::transform(lcFileName.begin(), lcFileName.end(), lcFileName.begin(), ::tolower);
@@ -1236,24 +1251,24 @@ bool AppFrame::actionOnMenuLoadSave(int id) {
 				fileName.append(".xml");
 			}
 
-			wxGetApp().getBookmarkMgr().saveToFile(fileName, false, true);
+			GetCubicSDR().getBookmarkMgr().saveToFile(fileName, false, true);
 			currentBookmarkFile = fileName;
 		}
 
 		return true;
 	}
-    else if (id == wxID_OPEN_BOOKMARKS) {
+    else if (id == APP_ID_OPEN_BOOKMARKS) {
 
-		wxFileDialog openFileDialog(this, _("Open XML Bookmark file"), "", "", "XML files (*.xml)|*.xml", wxFD_OPEN | wxFD_FILE_MUST_EXIST);
-		if (openFileDialog.ShowModal() == wxID_CANCEL) {
+		std::string picked;
+		if (!sdlOpenFile(window, "XML files", "xml", picked)) {
 			return true;
 		}
-		if (wxGetApp().getBookmarkMgr().loadFromFile(openFileDialog.GetPath().ToStdString(), false, true)) {
-			
-			wxGetApp().getBookmarkMgr().updateBookmarks();
-			wxGetApp().getBookmarkMgr().updateActiveList();
+		if (GetCubicSDR().getBookmarkMgr().loadFromFile(picked, false, true)) {
 
-			currentBookmarkFile = openFileDialog.GetPath().ToStdString();
+			GetCubicSDR().getBookmarkMgr().updateBookmarks();
+			GetCubicSDR().getBookmarkMgr().updateActiveList();
+
+			currentBookmarkFile = picked;
 		}
 		else {
 			//failure at loading.
@@ -1262,15 +1277,15 @@ bool AppFrame::actionOnMenuLoadSave(int id) {
 
 		return true;
 	}
-    else if (id == wxID_SAVEAS_BOOKMARKS) {
+    else if (id == APP_ID_SAVEAS_BOOKMARKS) {
 
-		wxFileDialog saveFileDialog(this, _("Save XML Bookmark file"), "", "", "XML files (*.xml)|*.xml", wxFD_SAVE | wxFD_OVERWRITE_PROMPT);
-		if (saveFileDialog.ShowModal() == wxID_CANCEL) {
+		std::string picked;
+		if (!sdlSaveFile(window, "XML files", "xml", picked)) {
 			return true;
 		}
 
 		// Make sure the file name actually ends in .xml
-		std::string fileName = saveFileDialog.GetPath().ToStdString();
+		std::string fileName = picked;
 		std::string lcFileName = fileName;
 
 		std::transform(lcFileName.begin(), lcFileName.end(), lcFileName.begin(), ::tolower);
@@ -1279,12 +1294,12 @@ bool AppFrame::actionOnMenuLoadSave(int id) {
 			fileName.append(".xml");
 		}
 
-		wxGetApp().getBookmarkMgr().saveToFile(fileName, false, true);
+		GetCubicSDR().getBookmarkMgr().saveToFile(fileName, false, true);
 		currentBookmarkFile = fileName;
 
 		return true;
 	}
-    else if (id == wxID_RESET_BOOKMARKS) {
+    else if (id == APP_ID_RESET_BOOKMARKS) {
 
         showBookmarkReset();
 
@@ -1296,48 +1311,48 @@ bool AppFrame::actionOnMenuLoadSave(int id) {
 
 bool AppFrame::actionOnMenuRecording(int id) {
 
-	if (id == wxID_RECORDING_PATH) {
+	if (id == APP_ID_RECORDING_PATH) {
 
-		std::string recPath = wxGetApp().getConfig()->getRecordingPath();
+		std::string recPath = GetCubicSDR().getConfig()->getRecordingPath();
 
-		wxDirDialog recPathDialog(this, _("File Path for Recordings"), recPath, wxDD_DEFAULT_STYLE | wxDD_DIR_MUST_EXIST);
-		if (recPathDialog.ShowModal() == wxID_CANCEL) {
+		std::string picked;
+		if (!sdlOpenFolder(window, recPath, picked)) {
 			return true;
 		}
 
-		wxGetApp().getConfig()->setRecordingPath(recPathDialog.GetPath().ToStdString());
+		GetCubicSDR().getConfig()->setRecordingPath(picked);
 
 		updateRecordButtonState(demodRecordButton);
 		return true;
 
 	}
-	else if (id == wxID_RECORDING_SQUELCH_SILENCE) {
+	else if (id == APP_ID_RECORDING_SQUELCH_SILENCE) {
 
-		wxGetApp().getConfig()->setRecordingSquelchOption(AudioSinkFileThread::SQUELCH_RECORD_SILENCE);
-
-		return true;
-	}
-	else if (id == wxID_RECORDING_SQUELCH_SKIP) {
-
-		wxGetApp().getConfig()->setRecordingSquelchOption(AudioSinkFileThread::SQUELCH_SKIP_SILENCE);
+		GetCubicSDR().getConfig()->setRecordingSquelchOption(AudioSinkFileThread::SQUELCH_RECORD_SILENCE);
 
 		return true;
 	}
-	else if (id == wxID_RECORDING_SQUELCH_ALWAYS) {
+	else if (id == APP_ID_RECORDING_SQUELCH_SKIP) {
+
+		GetCubicSDR().getConfig()->setRecordingSquelchOption(AudioSinkFileThread::SQUELCH_SKIP_SILENCE);
+
+		return true;
+	}
+	else if (id == APP_ID_RECORDING_SQUELCH_ALWAYS) {
 		
-		wxGetApp().getConfig()->setRecordingSquelchOption(AudioSinkFileThread::SQUELCH_RECORD_ALWAYS);
+		GetCubicSDR().getConfig()->setRecordingSquelchOption(AudioSinkFileThread::SQUELCH_RECORD_ALWAYS);
 
 		return true;
 	}
-	else if (id == wxID_RECORDING_FILE_TIME_LIMIT) {
+	else if (id == APP_ID_RECORDING_FILE_TIME_LIMIT) {
 
-		int currentFileLimitSeconds = wxGetApp().getConfig()->getRecordingFileTimeLimit();
+		int currentFileLimitSeconds = GetCubicSDR().getConfig()->getRecordingFileTimeLimit();
 
 		openPrompt("File Time Limit",
 			"\nFile time limit:\n\nCreates a new file automatically, each time the recording lasts longer than the limit, named according to the current time.\n\n  min: 0 s (no limit), max: 36000 s (10 hours)\n",
 			std::to_string(currentFileLimitSeconds > 0 ? currentFileLimitSeconds : 0), true, 0,
 			36000, [](const std::string &value) {
-				wxGetApp().getConfig()->setRecordingFileTimeLimit(std::stoi(value));
+				GetCubicSDR().getConfig()->setRecordingFileTimeLimit(std::stoi(value));
 			});
 
 		return true;
@@ -1354,48 +1369,48 @@ bool AppFrame::actionOnMenuRig(int id) {
 
     bool resetRig = false;
     RigList &rl = RigThread::enumerate();
-    if (id >= wxID_RIG_MODEL_BASE && id < wxID_RIG_MODEL_BASE + (int)rl.size()) {
+    if (id >= APP_ID_RIG_MODEL_BASE && id < APP_ID_RIG_MODEL_BASE + (int)rl.size()) {
 
-        int rigIdx = id - wxID_RIG_MODEL_BASE;
+        int rigIdx = id - APP_ID_RIG_MODEL_BASE;
 
         rigModel = rl[rigIdx]->rig_model;
 
         if (devInfo != nullptr) {
             std::string deviceId = devInfo->getDeviceId();
-            DeviceConfig *devConfig = wxGetApp().getConfig()->getDevice(deviceId);
+            DeviceConfig *devConfig = GetCubicSDR().getConfig()->getDevice(deviceId);
 
             rigSDRIF = devConfig->getRigIF(rigModel);
             if (rigSDRIF) {
-                wxGetApp().lockFrequency(rigSDRIF);
+                GetCubicSDR().lockFrequency(rigSDRIF);
             } else {
-                wxGetApp().unlockFrequency();
+                GetCubicSDR().unlockFrequency();
             }
         } else {
-            wxGetApp().unlockFrequency();
+            GetCubicSDR().unlockFrequency();
         }
 
         resetRig = true;
         bManaged = true;
     }
 
-    int rigSerialIdMax = wxID_RIG_SERIAL_BASE + rigSerialRates.size();
+    int rigSerialIdMax = APP_ID_RIG_SERIAL_BASE + rigSerialRates.size();
 
-    if (id >= wxID_RIG_SERIAL_BASE && id < rigSerialIdMax) {
-        int serialIdx = id - wxID_RIG_SERIAL_BASE;
+    if (id >= APP_ID_RIG_SERIAL_BASE && id < rigSerialIdMax) {
+        int serialIdx = id - APP_ID_RIG_SERIAL_BASE;
         rigSerialRate = rigSerialRates[serialIdx];
         resetRig = true;
         bManaged = true;
     }
 
-    if (id == wxID_RIG_PORT) {
+    if (id == APP_ID_RIG_PORT) {
         if (!portDialogOpen()) {
             openPortDialog(rigPort);
         }
     }
 
-    if (id == wxID_RIG_TOGGLE) {
+    if (id == APP_ID_RIG_TOGGLE) {
         resetRig = false;
-        if (!wxGetApp().rigIsActive()) {
+        if (!GetCubicSDR().rigIsActive()) {
             enableRig();
             rigEnableWanted = true;
         } else {
@@ -1406,78 +1421,78 @@ bool AppFrame::actionOnMenuRig(int id) {
         bManaged = true;
     }
 
-    if (id == wxID_RIG_SDR_IF) {
+    if (id == APP_ID_RIG_SDR_IF) {
         if (devInfo != nullptr) {
             std::string deviceId = devInfo->getDeviceId();
-            DeviceConfig *devConfig = wxGetApp().getConfig()->getDevice(deviceId);
+            DeviceConfig *devConfig = GetCubicSDR().getConfig()->getDevice(deviceId);
             openPrompt("Frequency", "Rig SDR-IF Frequency (Hz)",
                 std::to_string(devConfig->getRigIF(rigModel)), true, 0, 2000000000,
                 [this](const std::string &value) {
                     rigSDRIF = std::stoll(value);
                     std::string devId = devInfo != nullptr ? devInfo->getDeviceId() : "";
                     if (!devId.empty()) {
-                        wxGetApp().getConfig()->getDevice(devId)->setRigIF(rigModel, rigSDRIF);
+                        GetCubicSDR().getConfig()->getDevice(devId)->setRigIF(rigModel, rigSDRIF);
                     }
-                    if (rigSDRIF && wxGetApp().rigIsActive()) {
-                        wxGetApp().lockFrequency(rigSDRIF);
+                    if (rigSDRIF && GetCubicSDR().rigIsActive()) {
+                        GetCubicSDR().lockFrequency(rigSDRIF);
                     } else {
-                        wxGetApp().unlockFrequency();
+                        GetCubicSDR().unlockFrequency();
                     }
                 });
         }
         bManaged = true;
     }
 
-    if (id == wxID_RIG_CONTROL) {
-        if (wxGetApp().rigIsActive()) {
-            RigThread *rt = wxGetApp().getRigThread();
+    if (id == APP_ID_RIG_CONTROL) {
+        if (GetCubicSDR().rigIsActive()) {
+            RigThread *rt = GetCubicSDR().getRigThread();
             rt->setControlMode(!rt->getControlMode());
-            wxGetApp().getConfig()->setRigControlMode(rt->getControlMode());
+            GetCubicSDR().getConfig()->setRigControlMode(rt->getControlMode());
         } else {
-            wxGetApp().getConfig()->setRigControlMode(!wxGetApp().getConfig()->getRigControlMode());
+            GetCubicSDR().getConfig()->setRigControlMode(!GetCubicSDR().getConfig()->getRigControlMode());
         }
         bManaged = true;
     }
 
-    if (id == wxID_RIG_FOLLOW) {
-        if (wxGetApp().rigIsActive()) {
-            RigThread *rt = wxGetApp().getRigThread();
+    if (id == APP_ID_RIG_FOLLOW) {
+        if (GetCubicSDR().rigIsActive()) {
+            RigThread *rt = GetCubicSDR().getRigThread();
             rt->setFollowMode(!rt->getFollowMode());
-            wxGetApp().getConfig()->setRigFollowMode(rt->getFollowMode());
+            GetCubicSDR().getConfig()->setRigFollowMode(rt->getFollowMode());
         } else {
-            wxGetApp().getConfig()->setRigFollowMode(!wxGetApp().getConfig()->getRigFollowMode());
+            GetCubicSDR().getConfig()->setRigFollowMode(!GetCubicSDR().getConfig()->getRigFollowMode());
         }
 
         bManaged = true;
     }
 
-    if (id == wxID_RIG_CENTERLOCK) {
-        if (wxGetApp().rigIsActive()) {
-            RigThread *rt = wxGetApp().getRigThread();
+    if (id == APP_ID_RIG_CENTERLOCK) {
+        if (GetCubicSDR().rigIsActive()) {
+            RigThread *rt = GetCubicSDR().getRigThread();
             rt->setCenterLock(!rt->getCenterLock());
-            wxGetApp().getConfig()->setRigCenterLock(rt->getCenterLock());
+            GetCubicSDR().getConfig()->setRigCenterLock(rt->getCenterLock());
         } else {
-            wxGetApp().getConfig()->setRigCenterLock(!wxGetApp().getConfig()->getRigCenterLock());
+            GetCubicSDR().getConfig()->setRigCenterLock(!GetCubicSDR().getConfig()->getRigCenterLock());
         }
 
         bManaged = true;
     }
 
-    if (id == wxID_RIG_FOLLOW_MODEM) {
-        if (wxGetApp().rigIsActive()) {
-            RigThread *rt = wxGetApp().getRigThread();
+    if (id == APP_ID_RIG_FOLLOW_MODEM) {
+        if (GetCubicSDR().rigIsActive()) {
+            RigThread *rt = GetCubicSDR().getRigThread();
             rt->setFollowModem(!rt->getFollowModem());
-            wxGetApp().getConfig()->setRigFollowModem(rt->getFollowModem());
+            GetCubicSDR().getConfig()->setRigFollowModem(rt->getFollowModem());
         } else {
-            wxGetApp().getConfig()->setRigFollowModem(!wxGetApp().getConfig()->getRigFollowModem());
+            GetCubicSDR().getConfig()->setRigFollowModem(!GetCubicSDR().getConfig()->getRigFollowModem());
         }
 
         bManaged = true;
     }
 
-    if (wxGetApp().rigIsActive() && resetRig) {
-        wxGetApp().stopRig();
-        wxGetApp().initRig(rigModel, rigPort, rigSerialRate);
+    if (GetCubicSDR().rigIsActive() && resetRig) {
+        GetCubicSDR().stopRig();
+        GetCubicSDR().initRig(rigModel, rigPort, rigSerialRate);
     }
 #endif
 
@@ -1485,19 +1500,19 @@ bool AppFrame::actionOnMenuRig(int id) {
 }
 
 bool AppFrame::actionOnMenuClose(int id) {
-    if (id == wxID_CLOSE || id == wxID_EXIT) {
-        Close(false);
+    if (id == APP_ID_CLOSE || id == APP_ID_EXIT) {
+        requestClose();
         return true;
     }
     return false;
 }
 
 bool AppFrame::actionOnMenuSetPPM(int id) {
-    if (id == wxID_SET_PPM) {
+    if (id == APP_ID_SET_PPM) {
         openPrompt("Frequency Correction",
             "Frequency correction for device in PPM.\ni.e. -51 for -51 PPM\n\nNote: you can adjust PPM interactively\nby holding ALT over the frequency tuning bar.\n",
-            std::to_string(wxGetApp().getPPM()), true, -1000, 1000,
-            [](const std::string &value) { wxGetApp().setPPM(std::stoll(value)); });
+            std::to_string(GetCubicSDR().getPPM()), true, -1000, 1000,
+            [](const std::string &value) { GetCubicSDR().setPPM(std::stoll(value)); });
 
         return true;
     }
@@ -1505,20 +1520,20 @@ bool AppFrame::actionOnMenuSetPPM(int id) {
 }
 
 bool AppFrame::actionOnMenuSDRDevices(int id) {
-    if (id == wxID_SDR_DEVICES) {
-        wxGetApp().deviceSelector();
+    if (id == APP_ID_SDR_DEVICES) {
+        GetCubicSDR().deviceSelector();
         return true;
     }
     return false;
 }
 
 bool AppFrame::actionOnMenuDBOffset(int id) {
-    if (id == wxID_SET_DB_OFFSET) {
+    if (id == APP_ID_SET_DB_OFFSET) {
         openPrompt("Power Level Offset",
             "Shift the displayed RF power level by this amount.\ni.e. -30 for -30 dB",
-            std::to_string(wxGetApp().getConfig()->getDBOffset()), true, -1000, 1000,
+            std::to_string(GetCubicSDR().getConfig()->getDBOffset()), true, -1000, 1000,
             [](const std::string &value) {
-                wxGetApp().getConfig()->setDBOffset((int)std::stoll(value));
+                GetCubicSDR().getConfig()->setDBOffset((int)std::stoll(value));
             });
         return true;
     }
@@ -1526,13 +1541,13 @@ bool AppFrame::actionOnMenuDBOffset(int id) {
 }
 
 bool AppFrame::actionOnMenuFreqOffset(int id) {
-    if (id == wxID_SET_FREQ_OFFSET) {
+    if (id == APP_ID_SET_FREQ_OFFSET) {
         //enter in kHz to accommodate > 2GHz shifts for down/upconverters on 32 bit platforms.
         openPrompt("Frequency Offset",
             "Shift the displayed frequency by this amount of kHz.\ni.e. -125000 for -125 MHz",
-            std::to_string((long long)(wxGetApp().getOffset() / 1000.0)), true, -2000000000,
+            std::to_string((long long)(GetCubicSDR().getOffset() / 1000.0)), true, -2000000000,
             2000000000, [](const std::string &value) {
-                wxGetApp().setOffset(std::stoll(value) * 1000);
+                GetCubicSDR().setOffset(std::stoll(value) * 1000);
             });
         return true;
     }
@@ -1540,25 +1555,25 @@ bool AppFrame::actionOnMenuFreqOffset(int id) {
 }
 
 bool AppFrame::actionOnMenuIQSwap(int id) {
-    if (id == wxID_SET_IQSWAP) {
-        wxGetApp().getSDRThread()->setIQSwap(!wxGetApp().getSDRThread()->getIQSwap());
+    if (id == APP_ID_SET_IQSWAP) {
+        GetCubicSDR().getSDRThread()->setIQSwap(!GetCubicSDR().getSDRThread()->getIQSwap());
         return true;
     }
     return false;
 }
 
 bool AppFrame::actionOnMenuTips(int id) {
-    if (id == wxID_SET_TIPS) {
-        wxGetApp().getConfig()->setShowTips(!wxGetApp().getConfig()->getShowTips());
+    if (id == APP_ID_SET_TIPS) {
+        GetCubicSDR().getConfig()->setShowTips(!GetCubicSDR().getConfig()->getShowTips());
         return true;
     }
     return false;
 }
 
 bool AppFrame::actionOnMenuFrameRate(int id) {
-    if (id >= wxID_FRAME_BASE && id <= wxID_FRAME_BASE + (int) AppConfig::FRAME_HIGH) {
+    if (id >= APP_ID_FRAME_BASE && id <= APP_ID_FRAME_BASE + (int) AppConfig::FRAME_HIGH) {
 
-        int frameEnumAsInt = id - wxID_FRAME_BASE;
+        int frameEnumAsInt = id - APP_ID_FRAME_BASE;
         AppConfig::FrameRateEnum frameEnumSet = AppConfig::FRAME_NORMAL;
 
         if (frameEnumAsInt == (int) AppConfig::FRAME_HIGH) {
@@ -1568,12 +1583,7 @@ bool AppFrame::actionOnMenuFrameRate(int id) {
             frameEnumSet = AppConfig::FRAME_LOW;
         }
 
-        wxGetApp().getConfig()->setFrameRate(frameEnumSet);
-#ifdef _WIN32
-        startFrameTimer();
-#else
-        frameTimer.Start(getFrameIntervalMs());
-#endif
+        GetCubicSDR().getConfig()->setFrameRate(frameEnumSet);
 
         return true;
     }
@@ -1581,12 +1591,12 @@ bool AppFrame::actionOnMenuFrameRate(int id) {
 }
 
 bool AppFrame::actionOnMenuFftSize(int id) {
-    if (id >= wxID_FFT_BASE && id <= wxID_FFT_BASE + 3) {
+    if (id >= APP_ID_FFT_BASE && id <= APP_ID_FFT_BASE + 3) {
         int fftSizes[] = {1024, DEFAULT_FFT_SIZE, 4096, 8192};
-        int fftSize = fftSizes[id - wxID_FFT_BASE];
+        int fftSize = fftSizes[id - APP_ID_FFT_BASE];
 
-        wxGetApp().getConfig()->setSpectrumFFTSize(fftSize);
-        setMainWaterfallFFTSize(effectiveSpectrumFFT(fftSize, wxGetApp().getSampleRate()));
+        GetCubicSDR().getConfig()->setSpectrumFFTSize(fftSize);
+        setMainWaterfallFFTSize(effectiveSpectrumFFT(fftSize, GetCubicSDR().getSampleRate()));
 
         return true;
     }
@@ -1594,21 +1604,21 @@ bool AppFrame::actionOnMenuFftSize(int id) {
 }
 
 bool AppFrame::actionOnMenuDsp(int id) {
-    if (id >= wxID_DSP_BASE && id <= wxID_DSP_BASE + (int) AppConfig::DSP_ENHANCED) {
+    if (id >= APP_ID_DSP_BASE && id <= APP_ID_DSP_BASE + (int) AppConfig::DSP_ENHANCED) {
 
         AppConfig::DspModeEnum dspEnumSet = AppConfig::DSP_NORMAL;
 
-        if (id - wxID_DSP_BASE == (int) AppConfig::DSP_ENHANCED) {
+        if (id - APP_ID_DSP_BASE == (int) AppConfig::DSP_ENHANCED) {
             dspEnumSet = AppConfig::DSP_ENHANCED;
         }
 
-        wxGetApp().getConfig()->setDspMode(dspEnumSet);
+        GetCubicSDR().getConfig()->setDspMode(dspEnumSet);
 
         //update Channelizer mode:
         if (dspEnumSet == AppConfig::DSP_ENHANCED) {
-            wxGetApp().setChannelizerType(SDRPostPFBCH2);
+            GetCubicSDR().setChannelizerType(SDRPostPFBCH2);
         } else {
-            wxGetApp().setChannelizerType(SDRPostPFBCH);
+            GetCubicSDR().setChannelizerType(SDRPostPFBCH);
         }
 
         return true;
@@ -1617,12 +1627,12 @@ bool AppFrame::actionOnMenuDsp(int id) {
 }
 
 bool AppFrame::actionOnMenuPacing(int id) {
-    if (id >= wxID_PACING_BASE && id <= wxID_PACING_BASE + 1) {
+    if (id >= APP_ID_PACING_BASE && id <= APP_ID_PACING_BASE + 1) {
 
-        bool pacingSet = (id - wxID_PACING_BASE) == 1;
+        bool pacingSet = (id - APP_ID_PACING_BASE) == 1;
 
-        wxGetApp().getConfig()->setStreamPacing(pacingSet);
-        wxGetApp().setStreamPacing(pacingSet);
+        GetCubicSDR().getConfig()->setStreamPacing(pacingSet);
+        GetCubicSDR().setStreamPacing(pacingSet);
 
         return true;
     }
@@ -1630,10 +1640,10 @@ bool AppFrame::actionOnMenuPacing(int id) {
 }
 
 bool AppFrame::actionOnMenuLatency(int id) {
-    if (id >= wxID_LATENCY_BASE && id < wxID_LATENCY_BASE + kLatencyFrameCount) {
-        int frames = (int)kLatencyFrameLevels[id - wxID_LATENCY_BASE];
+    if (id >= APP_ID_LATENCY_BASE && id < APP_ID_LATENCY_BASE + kLatencyFrameCount) {
+        int frames = (int)kLatencyFrameLevels[id - APP_ID_LATENCY_BASE];
 
-        wxGetApp().getConfig()->setAudioBufferFrames(frames);
+        GetCubicSDR().getConfig()->setAudioBufferFrames(frames);
         AudioThread::setBufferFrames(frames);
 
         return true;
@@ -1642,13 +1652,13 @@ bool AppFrame::actionOnMenuLatency(int id) {
 }
 
 bool AppFrame::actionOnMenuSDRStartStop(int id) {
-    if (id == wxID_SDR_START_STOP) {
-        if (!wxGetApp().getSDRThread()->isTerminated()) {
-            wxGetApp().stopDevice(true, 2000);
+    if (id == APP_ID_SDR_START_STOP) {
+        if (!GetCubicSDR().getSDRThread()->isTerminated()) {
+            GetCubicSDR().stopDevice(true, 2000);
         } else {
-            SDRDeviceInfo *dev = wxGetApp().getDevice();
+            SDRDeviceInfo *dev = GetCubicSDR().getDevice();
             if (dev != nullptr) {
-                wxGetApp().setDevice(dev, 0);
+                GetCubicSDR().setDevice(dev, 0);
             }
         }
         return true;
@@ -1656,135 +1666,81 @@ bool AppFrame::actionOnMenuSDRStartStop(int id) {
     return false;
 }
 
-void AppFrame::OnMove(wxMoveEvent& event) {
-    trackWindowGeometry();
-    event.Skip();
-}
-
-void AppFrame::OnSize(wxSizeEvent& event) {
-    trackWindowGeometry();
-    event.Skip();
-}
-
 void AppFrame::trackWindowGeometry() {
-    if (!IsShown() || IsIconized()) {
+    if (window == nullptr) {
+        return;
+    }
+    SDL_WindowFlags flags = SDL_GetWindowFlags(window);
+    if ((flags & SDL_WINDOW_HIDDEN) || (flags & SDL_WINDOW_MINIMIZED)) {
         return;
     }
 #ifdef __APPLE__
-    if (GetPosition().y <= 0) {
+    int posY = 0;
+    SDL_GetWindowPosition(window, nullptr, &posY);
+    if (posY <= 0) {
         return;
     }
 #endif
-    if (!IsMaximized()) {
-        wxGetApp().getConfig()->setWindow(GetPosition().x, GetPosition().y, GetClientSize().x, GetClientSize().y);
+    bool maximized = (flags & SDL_WINDOW_MAXIMIZED) != 0;
+    if (!maximized) {
+        int x = 0;
+        int y = 0;
+        int w = 0;
+        int h = 0;
+        SDL_GetWindowPosition(window, &x, &y);
+        SDL_GetWindowSize(window, &w, &h);
+        GetCubicSDR().getConfig()->setWindow(x, y, w, h);
     }
-    wxGetApp().getConfig()->setWindowMaximized(IsMaximized());
+    GetCubicSDR().getConfig()->setWindowMaximized(maximized);
 }
 
-void AppFrame::OnClose(wxCloseEvent& event) {
-#ifdef _WIN32
-    stopFrameTimer();
-#else
-    frameTimer.Stop();
-#endif
-    wxGetApp().closeDeviceSelector();
+void AppFrame::close() {
+    if (closed) {
+        return;
+    }
+    closed = true;
+    if (window == nullptr || shell == nullptr) {
+        return;
+    }
+    GetCubicSDR().closeDeviceSelector();
     closeAboutDialog();
 
-    if (wxGetApp().getDemodSpectrumProcessor()) {
-        wxGetApp().getDemodSpectrumProcessor()->removeOutput(demodSpectrumCanvas->getVisualDataQueue());
-        wxGetApp().getDemodSpectrumProcessor()->removeOutput(demodWaterfallCanvas->getVisualDataQueue());
+    if (GetCubicSDR().getDemodSpectrumProcessor()) {
+        GetCubicSDR().getDemodSpectrumProcessor()->removeOutput(demodSpectrumCanvas->getVisualDataQueue());
+        GetCubicSDR().getDemodSpectrumProcessor()->removeOutput(demodWaterfallCanvas->getVisualDataQueue());
     }
-    wxGetApp().getSpectrumProcessor()->removeOutput(spectrumCanvas->getVisualDataQueue());
+    GetCubicSDR().getSpectrumProcessor()->removeOutput(spectrumCanvas->getVisualDataQueue());
 
     if (saveDisabled) {
-        event.Skip();
         return;
     }
-    
+
     trackWindowGeometry();
-    wxGetApp().getConfig()->setTheme(ThemeMgr::mgr.getTheme());
-    wxGetApp().getConfig()->setFontScale(FontScale::getScale());
-    wxGetApp().getConfig()->setSnap(wxGetApp().getFrequencySnap());
-    wxGetApp().getConfig()->setCenterFreq(wxGetApp().getFrequency());
-    wxGetApp().getConfig()->setSpectrumAvgSpeed(wxGetApp().getSpectrumProcessor()->getFFTAverageRate());
-    wxGetApp().getConfig()->setWaterfallLinesPerSec(waterfallDataThread->getLinesPerSecond());
-    wxGetApp().getConfig()->setManualDevices(SDREnumerator::getManuals());
-    wxGetApp().getConfig()->setModemPropsCollapsed(modemProps->isCollapsed());
-    wxGetApp().getConfig()->setBookmarksVisible(isBookmarksPanelVisible());
+    GetCubicSDR().getConfig()->setTheme(ThemeMgr::mgr.getTheme());
+    GetCubicSDR().getConfig()->setFontScale(FontScale::getScale());
+    GetCubicSDR().getConfig()->setSnap(GetCubicSDR().getFrequencySnap());
+    GetCubicSDR().getConfig()->setCenterFreq(GetCubicSDR().getFrequency());
+    GetCubicSDR().getConfig()->setSpectrumAvgSpeed(GetCubicSDR().getSpectrumProcessor()->getFFTAverageRate());
+    GetCubicSDR().getConfig()->setWaterfallLinesPerSec(waterfallDataThread->getLinesPerSecond());
+    GetCubicSDR().getConfig()->setManualDevices(SDREnumerator::getManuals());
+    GetCubicSDR().getConfig()->setModemPropsCollapsed(modemProps->isCollapsed());
+    GetCubicSDR().getConfig()->setBookmarksVisible(isBookmarksPanelVisible());
 #ifdef USE_HAMLIB
-    wxGetApp().getConfig()->setRigModel(rigModel);
-    wxGetApp().getConfig()->setRigRate(rigSerialRate);
-    wxGetApp().getConfig()->setRigPort(rigPort);
+    GetCubicSDR().getConfig()->setRigModel(rigModel);
+    GetCubicSDR().getConfig()->setRigRate(rigSerialRate);
+    GetCubicSDR().getConfig()->setRigPort(rigPort);
 #endif
-    wxGetApp().getConfig()->save();
-    wxGetApp().getBookmarkMgr().saveToFile("bookmarks.xml");
-    event.Skip();
+    GetCubicSDR().getConfig()->save();
+    GetCubicSDR().getBookmarkMgr().saveToFile("bookmarks.xml");
 }
-
-void AppFrame::OnNewWindow(wxCommandEvent& WXUNUSED(event)) {
-    new AppFrame();
-}
-
-#ifdef _WIN32
-namespace {
-const UINT WM_FRAME_TICK = WM_APP + 7;
-}
-
-// Periodic multimedia-timer callback; posts one tick message per period.
-void CALLBACK AppFrame::frameMMTimerProc(UINT /*uTimerID*/, UINT /*uMsg*/, DWORD_PTR dwUser, DWORD_PTR /*dw1*/, DWORD_PTR /*dw2*/) {
-    AppFrame *frame = reinterpret_cast<AppFrame *>(dwUser);
-    if (frame && !frame->frameTickPending.exchange(true)) {
-        // Post a real window message rather than queueing a wx event: modal
-        // loops (e.g. menu tracking) dispatch window messages directly but do
-        // not flush wx's pending event list, so QueueEvent would stall there.
-        if (!PostMessage((HWND)frame->GetHWND(), WM_FRAME_TICK, 0, 0)) {
-            frame->frameTickPending.store(false);
-        }
-    }
-}
-
-void AppFrame::startFrameTimer() {
-    stopFrameTimer();
-    frameTickPending.store(false);
-    frameMMTimerId = timeSetEvent(getFrameIntervalMs(), 1, &AppFrame::frameMMTimerProc, (DWORD_PTR)this,
-                                 TIME_PERIODIC | TIME_CALLBACK_FUNCTION);
-    if (!frameMMTimerId) {
-        frameTimer.Start(getFrameIntervalMs());
-    }
-}
-
-void AppFrame::stopFrameTimer() {
-    if (frameMMTimerId) {
-        timeKillEvent(frameMMTimerId);
-        frameMMTimerId = 0;
-    }
-    frameTimer.Stop();
-}
-#endif
 
 void AppFrame::tickFrame() {
     userDemodBusy.store(computeUserDemodBusy());
-#ifdef _WIN32
-    frameTickPending.store(false);
     // A menu owns keyboard input while open; yanking focus mid-menu would
     // fight menu navigation.
     if (!menuState().dropdownOpen && scopeCanvas && scopeCanvas->hasFocus()) {
         scopeCanvas->setFocused(false);
         waterfallCanvas->setFocused(true);
-        shell->SetFocus();
-    }
-#endif
-
-    // Retune the pump when streaming starts or stops; the interval comes
-    // from getFrameIntervalMs(), which runs slow while no device is active.
-    bool idleTick = (wxGetApp().getSDRThread()->getDevice() == nullptr);
-    if (idleTick != lastIdleTickState) {
-        lastIdleTickState = idleTick;
-#ifdef _WIN32
-        startFrameTimer();
-#else
-        frameTimer.Start(getFrameIntervalMs());
-#endif
     }
 
     processFrame();
@@ -1795,29 +1751,13 @@ void AppFrame::tickFrame() {
     shell->tick();
 }
 
-void AppFrame::OnFrameTimer(wxTimerEvent& /*event*/) {
-    tickFrame();
-}
-
-
-
-#ifdef _WIN32
-WXLRESULT AppFrame::MSWWindowProc(WXUINT nMsgCode, WXWPARAM wParam, WXLPARAM lParam) {
-    if (nMsgCode == WM_FRAME_TICK) {
-        tickFrame();
-        return 0;
-    }
-    return wxFrame::MSWWindowProc(nMsgCode, wParam, lParam);
-}
-#endif
-
 int AppFrame::getFrameIntervalMs() {
     // No device streaming: repaint work dominates idle CPU, so run the pump
     // at the low frame rate regardless of the selected Frame Rate setting.
-    if (wxGetApp().getSDRThread()->getDevice() == nullptr) {
+    if (GetCubicSDR().getSDRThread()->getDevice() == nullptr) {
         return 66;
     }
-    switch (wxGetApp().getConfig()->getFrameRate()) {
+    switch (GetCubicSDR().getConfig()->getFrameRate()) {
     case AppConfig::FRAME_HIGH:
         return 16;
     case AppConfig::FRAME_LOW:
@@ -1835,7 +1775,7 @@ void AppFrame::processFrame() {
     // every tick so it never records into the void with the glow on.
     updateRecordButtonState(demodRecordButton);
 
-    DemodulatorInstancePtr demod = wxGetApp().getDemodMgr().getCurrentModem();
+    DemodulatorInstancePtr demod = GetCubicSDR().getDemodMgr().getCurrentModem();
 
     if (demod && demod->isModemInitialized()) {
         handleCurrentModem();
@@ -1870,10 +1810,10 @@ void AppFrame::processFrame() {
 
 #if USE_HAMLIB
 void AppFrame::handleRigMenu() {
-    if (rigEnableWanted && !wxGetApp().rigIsActive()) {
+    if (rigEnableWanted && !GetCubicSDR().rigIsActive()) {
         rigEnableWanted = false;
-        wxGetApp().stopRig();
-        wxGetApp().getConfig()->setRigEnabled(false);
+        GetCubicSDR().stopRig();
+        GetCubicSDR().getConfig()->setRigEnabled(false);
     }
 }
 #endif
@@ -1881,18 +1821,18 @@ void AppFrame::handleRigMenu() {
 void AppFrame::handlePeakHold() {
     int peakHoldMode = peakHoldButton->getSelection();
     if (peakHoldButton->modeChanged()) {
-        wxGetApp().getSpectrumProcessor()->setPeakHold(peakHoldMode == 1);
+        GetCubicSDR().getSpectrumProcessor()->setPeakHold(peakHoldMode == 1);
 
         //make the peak hold act on the current dmod also, like a zoomed-in version.
-        if (wxGetApp().getDemodSpectrumProcessor()) {
-            wxGetApp().getDemodSpectrumProcessor()->setPeakHold(peakHoldMode == 1);
+        if (GetCubicSDR().getDemodSpectrumProcessor()) {
+            GetCubicSDR().getDemodSpectrumProcessor()->setPeakHold(peakHoldMode == 1);
         }
         peakHoldButton->clearModeChanged();
     }
 }
 
 void AppFrame::handleModemProperties() {
-    DemodulatorInstancePtr demod = wxGetApp().getDemodMgr().getCurrentModem();
+    DemodulatorInstancePtr demod = GetCubicSDR().getDemodMgr().getCurrentModem();
 
     if (modemPropertiesUpdated.load() && demod && demod->isModemInitialized()) {
 
@@ -1925,12 +1865,11 @@ void AppFrame::handleModemProperties() {
         propsAppliedWidth = wantPropsWidth;
         shell->layout().setFixed(splitProps, (float)wantPropsWidth);
         modemProps->fitColumns(wantPropsWidth);
-        shell->Refresh();
     }
 }
 
 void AppFrame::handleScopeSpectrumProcessors() {
-    SpectrumVisualProcessor *proc = wxGetApp().getSpectrumProcessor();
+    SpectrumVisualProcessor *proc = GetCubicSDR().getSpectrumProcessor();
 
     if (spectrumAvgMeter->inputChanged()) {
         float val = spectrumAvgMeter->getInputValue();
@@ -1943,11 +1882,13 @@ void AppFrame::handleScopeSpectrumProcessors() {
         spectrumAvgMeter->setLevel(val);
         proc->setFFTAverageRate(val);
 
-        menuState().statusText =
-            wxString::Format(wxT("Spectrum averaging speed changed to %0.2f%%."), val * 100.0).ToStdString();
+        char statusBuf[128];
+        std::snprintf(
+            statusBuf, sizeof(statusBuf), "Spectrum averaging speed changed to %0.2f%%.", val * 100.0);
+        menuState().statusText = statusBuf;
     }
 
-    SpectrumVisualProcessor *dproc = wxGetApp().getDemodSpectrumProcessor();
+    SpectrumVisualProcessor *dproc = GetCubicSDR().getDemodSpectrumProcessor();
 
     if (dproc) {
         dproc->setView(demodWaterfallCanvas->getViewState(), demodWaterfallCanvas->getCenterFrequency(),
@@ -1962,8 +1903,10 @@ void AppFrame::handleScopeSpectrumProcessors() {
         int lps = waterfallMeterToLps(val);
         waterfallDataThread->setLinesPerSecond(lps);
         waterfallCanvas->setLinesPerSecond(lps);
-        menuState().statusText =
-            wxString::Format(wxT("Waterfall max speed changed to %d lines per second."), lps).ToStdString();
+        char statusBuf[128];
+        std::snprintf(
+            statusBuf, sizeof(statusBuf), "Waterfall max speed changed to %d lines per second.", lps);
+        menuState().statusText = statusBuf;
     }
 
     wproc->setView(waterfallCanvas->getViewState(), waterfallCanvas->getCenterFrequency(),
@@ -1976,12 +1919,12 @@ void AppFrame::handleScopeProcessor() {
     if (scopeCanvas) {
         scopeCanvas->setPPMMode(demodTuner->isAltDown());
 
-        wxGetApp().getScopeProcessor()->setScopeEnabled(scopeCanvas->scopeVisible());
-        wxGetApp().getScopeProcessor()->setSpectrumEnabled(scopeCanvas->spectrumVisible());
-        wxGetApp().getAudioVisualQueue()->set_max_num_items(
+        GetCubicSDR().getScopeProcessor()->setScopeEnabled(scopeCanvas->scopeVisible());
+        GetCubicSDR().getScopeProcessor()->setSpectrumEnabled(scopeCanvas->spectrumVisible());
+        GetCubicSDR().getAudioVisualQueue()->set_max_num_items(
                 (scopeCanvas->scopeVisible() ? 1 : 0) + (scopeCanvas->spectrumVisible() ? 1 : 0));
 
-        wxGetApp().getScopeProcessor()->run();
+        GetCubicSDR().getScopeProcessor()->run();
     }
 }
 
@@ -1989,9 +1932,9 @@ void AppFrame::handleMuteButton() {
     if (demodMuteButton->modeChanged()) {
         int muteMode = demodMuteButton->getSelection();
         if (muteMode == -1) {
-            wxGetApp().getDemodMgr().setLastMuted(false);
+            GetCubicSDR().getDemodMgr().setLastMuted(false);
         } else if (muteMode == 1) {
-            wxGetApp().getDemodMgr().setLastMuted(true);
+            GetCubicSDR().getDemodMgr().setLastMuted(true);
         }
         demodMuteButton->clearModeChanged();
     }
@@ -2001,9 +1944,9 @@ void AppFrame::handleDeltaLockButton() {
     if (deltaLockButton->modeChanged()) {
         int deltaMode = deltaLockButton->getSelection();
         if (deltaMode == -1) {
-            wxGetApp().getDemodMgr().setLastDeltaLock(false);
+            GetCubicSDR().getDemodMgr().setLastDeltaLock(false);
         } else if (deltaMode == 1) {
-            wxGetApp().getDemodMgr().setLastDeltaLock(true);
+            GetCubicSDR().getDemodMgr().setLastDeltaLock(true);
         }
         deltaLockButton->clearModeChanged();
     }
@@ -2013,14 +1956,14 @@ void AppFrame::handleSoloButton() {
     int soloMode = soloModeButton->getSelection();
     if (soloModeButton->modeChanged()) {
         if (soloMode == 1) {
-            wxGetApp().setSoloMode(true);
+            GetCubicSDR().setSoloMode(true);
         } else {
-            wxGetApp().setSoloMode(false);
+            GetCubicSDR().setSoloMode(false);
         }
         soloModeButton->clearModeChanged();
     } else {
-        if (wxGetApp().getSoloMode() != (soloMode == 1)) {
-            soloModeButton->setSelection(wxGetApp().getSoloMode() ? 1 : -1);
+        if (GetCubicSDR().getSoloMode() != (soloMode == 1)) {
+            soloModeButton->setSelection(GetCubicSDR().getSoloMode() ? 1 : -1);
             soloModeButton->requestRefresh();
         }
     }
@@ -2028,23 +1971,23 @@ void AppFrame::handleSoloButton() {
 
 void AppFrame::handleSpectrumWaterfall() {
     if (spectrumCanvas->getViewState() &&
-        abs(wxGetApp().getFrequency() - spectrumCanvas->getCenterFrequency()) > (wxGetApp().getSampleRate() / 2)) {
-        spectrumCanvas->setCenterFrequency(wxGetApp().getFrequency());
-        waterfallCanvas->setCenterFrequency(wxGetApp().getFrequency());
+        abs(GetCubicSDR().getFrequency() - spectrumCanvas->getCenterFrequency()) > (GetCubicSDR().getSampleRate() / 2)) {
+        spectrumCanvas->setCenterFrequency(GetCubicSDR().getFrequency());
+        waterfallCanvas->setCenterFrequency(GetCubicSDR().getFrequency());
     }
 }
 
 void AppFrame::handleDemodWaterfallSpectrum() {
-    if (demodWaterfallCanvas && wxGetApp().getFrequency() != demodWaterfallCanvas->getCenterFrequency()) {
-        demodWaterfallCanvas->setCenterFrequency(wxGetApp().getFrequency());
+    if (demodWaterfallCanvas && GetCubicSDR().getFrequency() != demodWaterfallCanvas->getCenterFrequency()) {
+        demodWaterfallCanvas->setCenterFrequency(GetCubicSDR().getFrequency());
         if (demodSpectrumCanvas) {
-            demodSpectrumCanvas->setCenterFrequency(wxGetApp().getFrequency());
+            demodSpectrumCanvas->setCenterFrequency(GetCubicSDR().getFrequency());
         }
     }
 }
 
 void AppFrame::handleGainMeter() {
-    DemodulatorMgr *mgr = &wxGetApp().getDemodMgr();
+    DemodulatorMgr *mgr = &GetCubicSDR().getDemodMgr();
 
     demodGainMeter->setLevel(mgr->getLastGain());
     if (demodSignalMeter->inputChanged()) {
@@ -2057,7 +2000,7 @@ void AppFrame::handleGainMeter() {
 }
 
 void AppFrame::handleModeSelector() {
-    DemodulatorMgr *mgr = &wxGetApp().getDemodMgr();
+    DemodulatorMgr *mgr = &GetCubicSDR().getDemodMgr();
 
     string dSelection = demodModeSelector->getSelectionLabel();
 #ifdef ENABLE_DIGITAL_LAB
@@ -2094,7 +2037,7 @@ void AppFrame::handleModeSelector() {
 
 void AppFrame::handleCurrentModem() {
 
-    DemodulatorInstancePtr demod = wxGetApp().getDemodMgr().getCurrentModem();
+    DemodulatorInstancePtr demod = GetCubicSDR().getDemodMgr().getCurrentModem();
 
     if (demod->isTracking()) {
         if (spectrumCanvas->getViewState()) {
@@ -2117,17 +2060,17 @@ void AppFrame::handleCurrentModem() {
         }
     }
 
-    if (demod->getBandwidth() != wxGetApp().getDemodMgr().getLastBandwidth()) {
-        wxGetApp().getDemodMgr().setLastBandwidth(demod->getBandwidth());
+    if (demod->getBandwidth() != GetCubicSDR().getDemodMgr().getLastBandwidth()) {
+        GetCubicSDR().getDemodMgr().setLastBandwidth(demod->getBandwidth());
     }
 
     if (demod.get() != lastHandledDemod) {
         demodSignalMeter->setInputValue(demod->getSquelchLevel());
         demodGainMeter->setInputValue(demod->getGain());
-        wxGetApp().getDemodMgr().setLastGain(demod->getGain());
+        GetCubicSDR().getDemodMgr().setLastGain(demod->getGain());
         int outputDevice = demod->getOutputDevice();
         if (scopeCanvas) {
-            auto outputDevices = wxGetApp().getDemodMgr().getOutputDevices();
+            auto outputDevices = GetCubicSDR().getDemodMgr().getOutputDevices();
             scopeCanvas->setDeviceName(outputDevices[outputDevice].name);
         }
         string dType = demod->getDemodulatorType();
@@ -2155,8 +2098,8 @@ void AppFrame::handleCurrentModem() {
             centerFreq -= demod->getBandwidth() / 4;
         }
 
-        if (demodBw > wxGetApp().getSampleRate() / 2) {
-            demodBw = wxGetApp().getSampleRate() / 2;
+        if (demodBw > GetCubicSDR().getSampleRate() / 2) {
+            demodBw = GetCubicSDR().getSampleRate() / 2;
         }
         if (demodBw < 20000) {
             demodBw = 20000;
@@ -2212,16 +2155,16 @@ void AppFrame::handleCurrentModem() {
             } else if (!demod->isMuted() && muteMode == 1) {
                 demod->setMuted(true);
             }
-            wxGetApp().getDemodMgr().setLastMuted(demod->isMuted());
+            GetCubicSDR().getDemodMgr().setLastMuted(demod->isMuted());
             demodMuteButton->clearModeChanged();
         } else {
             if (demod->isMuted() && muteMode == -1) {
                 demodMuteButton->setSelection(1);
-                wxGetApp().getDemodMgr().setLastMuted(demod->isMuted());
+                GetCubicSDR().getDemodMgr().setLastMuted(demod->isMuted());
                 demodMuteButton->requestRefresh();
             } else if (!demod->isMuted() && muteMode == 1) {
                 demodMuteButton->setSelection(-1);
-                wxGetApp().getDemodMgr().setLastMuted(demod->isMuted());
+                GetCubicSDR().getDemodMgr().setLastMuted(demod->isMuted());
                 demodMuteButton->requestRefresh();
             }
         }
@@ -2231,19 +2174,19 @@ void AppFrame::handleCurrentModem() {
             if (demod->isDeltaLock() && deltaMode == -1) {
                 demod->setDeltaLock(false);
             } else if (!demod->isDeltaLock() && deltaMode == 1) {
-                demod->setDeltaLockOfs(deltaLockOffset(demod->getFrequency(), wxGetApp().getFrequency()));
+                demod->setDeltaLockOfs(deltaLockOffset(demod->getFrequency(), GetCubicSDR().getFrequency()));
                 demod->setDeltaLock(true);
             }
-            wxGetApp().getDemodMgr().setLastDeltaLock(demod->isDeltaLock());
+            GetCubicSDR().getDemodMgr().setLastDeltaLock(demod->isDeltaLock());
             deltaLockButton->clearModeChanged();
         } else {
             if (demod->isDeltaLock() && deltaMode == -1) {
                 deltaLockButton->setSelection(1);
-                wxGetApp().getDemodMgr().setLastDeltaLock(true);
+                GetCubicSDR().getDemodMgr().setLastDeltaLock(true);
                 deltaLockButton->requestRefresh();
             } else if (!demod->isDeltaLock() && deltaMode == 1) {
                 deltaLockButton->setSelection(-1);
-                wxGetApp().getDemodMgr().setLastDeltaLock(false);
+                GetCubicSDR().getDemodMgr().setLastDeltaLock(false);
                 deltaLockButton->requestRefresh();
             }
         }
@@ -2262,7 +2205,7 @@ void AppFrame::handleCurrentModem() {
                 } else if (!demod->isRecording() && recordMode == 1) {
                     demod->setRecording(true);
                 }
-                wxGetApp().getBookmarkMgr().updateActiveList();
+                GetCubicSDR().getBookmarkMgr().updateActiveList();
             }
         } else {
             if (demod->isRecording() && recordMode == -1) {
@@ -2302,9 +2245,9 @@ void AppFrame::handleCurrentModem() {
 
 
 void AppFrame::updateTitle() {
-    wxString titleBar = CUBICSDR_TITLE;
+    std::string titleBar = CUBICSDR_TITLE;
     //append the name of the current Device, if any.
-    std::string deviceName = wxGetApp().getDeviceName();
+    std::string deviceName = GetCubicSDR().getDeviceName();
     if (!deviceName.empty()) {
         titleBar += " - " + deviceName;
     }
@@ -2312,22 +2255,23 @@ void AppFrame::updateTitle() {
         std::string filePart = currentSessionFile.substr(currentSessionFile.find_last_of(filePathSeparator) + 1);
         titleBar += ": " + filePart;
     }
-    SetTitle(titleBar);
+    if (window != nullptr) {
+        SDL_SetWindowTitle(window, titleBar.c_str());
+    }
 }
 
 void AppFrame::saveSession(const std::string& fileName) {
-    wxGetApp().getSessionMgr().saveSession(fileName);
+    GetCubicSDR().getSessionMgr().saveSession(fileName);
 
     currentSessionFile = fileName;
-    menuState().statusText =
-        wxString::Format(wxT("Saved session: %s"), currentSessionFile.c_str()).ToStdString();
+    menuState().statusText = "Saved session: " + currentSessionFile;
     updateTitle();
 }
 
 bool AppFrame::loadSession(const std::string& fileName) {
-    bool result = wxGetApp().getSessionMgr().loadSession(fileName);
+    bool result = GetCubicSDR().getSessionMgr().loadSession(fileName);
 
-    int sample_rate = wxGetApp().getSampleRate();
+    int sample_rate = GetCubicSDR().getSampleRate();
 
     //scan the available sample rates and see if it matches a predefined one
     bool predefined = false;
@@ -2346,11 +2290,10 @@ bool AppFrame::loadSession(const std::string& fileName) {
 
     currentSessionFile = fileName;
 
-    menuState().statusText =
-        wxString::Format(wxT("Loaded session file: %s"), currentSessionFile.c_str()).ToStdString();
+    menuState().statusText = "Loaded session file: " + currentSessionFile;
     updateTitle();
 
-    wxGetApp().getBookmarkMgr().updateActiveList();
+    GetCubicSDR().getBookmarkMgr().updateActiveList();
 
     return result;
 }
@@ -2372,7 +2315,7 @@ void AppFrame::notifyUpdateModemProperties() {
 }
 
 void AppFrame::setMainWaterfallFFTSize(int fftSize) {
-    wxGetApp().getSpectrumProcessor()->setFFTSize(fftSize);
+    GetCubicSDR().getSpectrumProcessor()->setFFTSize(fftSize);
     spectrumCanvas->setFFTSize(fftSize);
     waterfallDataThread->getProcessor()->setFFTSize(fftSize);
     waterfallCanvas->setFFTSize(fftSize);
@@ -2402,12 +2345,14 @@ bool AppFrame::computeUserDemodBusy() {
     if (menuState().dropdownOpen) {
         return true;
     }
-    wxMouseState mouse = wxGetMouseState();
-    auto over = [&](int panelId) { return shell->panelContainsScreen(panelId, mouse.GetPosition()); };
+    float gx = 0.0f;
+    float gy = 0.0f;
+    SDL_MouseButtonFlags buttons = SDL_GetGlobalMouseState(&gx, &gy);
+    auto over = [&](int panelId) { return shell->panelContainsScreen(panelId, gx, gy); };
     if (over(SP_PROPS)) {
         return true;
     }
-    return mouse.LeftIsDown() && (over(SP_WATERFALL) || over(SP_DEMOD_WATER));
+    return (buttons & SDL_BUTTON_LMASK) != 0 && (over(SP_WATERFALL) || over(SP_DEMOD_WATER));
 }
 
 BookmarkCanvas *AppFrame::getBookmarkView() {
@@ -2418,12 +2363,6 @@ void AppFrame::disableSave(bool state) {
     saveDisabled = state;
 }
 
-
-#ifdef _WIN32
-bool AppFrame::canFocus() {
-	return (!wxGetApp().isDeviceSelectorOpen() && (!modemProps || !modemProps->isMouseInView()));
-}
-#endif
 
 FrequencyDialogTarget AppFrame::getFrequencyDialogTarget() {
     FrequencyDialogTarget target = FDIALOG_TARGET_CENTERFREQ;
@@ -2463,19 +2402,19 @@ void AppFrame::gkNudge(const DemodulatorInstancePtr& demod, int snap) {
         //setting a frequency the post thread snaps straight back (GH#629).
         //The post thread advances the demod and its label exactly once.
         if (demod->isDeltaLock()) {
-            wxGetApp().setFrequency(wxGetApp().getFrequency()+snap);
+            GetCubicSDR().setFrequency(GetCubicSDR().getFrequency()+snap);
             return;
         }
 
         auto demodFreq = demod->getFrequency()+snap;
         auto demodBw = demod->getBandwidth();
 
-        auto ctr = wxGetApp().getFrequency();
-        auto bw = wxGetApp().getSampleRate();
+        auto ctr = GetCubicSDR().getFrequency();
+        auto bw = GetCubicSDR().getSampleRate();
 
         // Don't let it get nudged out of view.
         if (ctr - (bw / 2) > (demodFreq - demodBw / 2) || ctr + (bw / 2) < (demodFreq + demodBw / 2)) {
-            wxGetApp().setFrequency(ctr+(snap*2));
+            GetCubicSDR().setFrequency(ctr+(snap*2));
         }
 
         demod->setFrequency(demod->getFrequency()+snap);
@@ -2520,9 +2459,6 @@ static bool modemPropKey(int code, EditKey &key) {
 }
 
 static void forwardEditKey(KeyEvent &event, PanelView *target) {
-    if (event.charHook) {
-        return;
-    }
     int code = event.code;
     if (event.ctrl && !event.alt) {
         if (code == 'C' || code == 'c' || code == 3) {
@@ -2545,7 +2481,7 @@ static void forwardEditKey(KeyEvent &event, PanelView *target) {
 }
 
 int AppFrame::OnGlobalKeyDown(KeyEvent &event) {
-    if (!this->IsActive()) {
+    if (!windowActive) {
         return -1;
     }
 
@@ -2619,8 +2555,7 @@ int AppFrame::OnGlobalKeyDown(KeyEvent &event) {
     }
 
     // Ctrl+B shares the bookmark menu toggle path, Ctrl+D the device
-    // selector path. Only B and D are claimed here; every other Ctrl
-    // combination keeps its previous behavior below.
+    // selector path. Session chords replace the old accelerator table.
     if (event.ctrl && !event.alt) {
         int keyCode = event.code;
         if (keyCode == 'B' || keyCode == 'b' || keyCode == 2) {
@@ -2628,21 +2563,32 @@ int AppFrame::OnGlobalKeyDown(KeyEvent &event) {
             return 1;
         }
         if (keyCode == 'D' || keyCode == 'd' || keyCode == 4) {
-            wxGetApp().deviceSelector();
+            GetCubicSDR().deviceSelector();
+            return 1;
+        }
+        if (keyCode == 'O' || keyCode == 'o' || keyCode == 15) {
+            dispatchMenuAction(APP_ID_OPEN);
+            return 1;
+        }
+        if (keyCode == 'S' || keyCode == 's' || keyCode == 19) {
+            dispatchMenuAction(APP_ID_SAVE);
+            return 1;
+        }
+        if (keyCode == 'A' || keyCode == 'a' || keyCode == 1) {
+            dispatchMenuAction(APP_ID_SAVEAS);
             return 1;
         }
     }
     
     DemodulatorInstancePtr demod = nullptr;
      
-    DemodulatorInstancePtr lastDemod = wxGetApp().getDemodMgr().getCurrentModem();
+    DemodulatorInstancePtr lastDemod = GetCubicSDR().getDemodMgr().getCurrentModem();
     //Nudge always acts on the selection.
     DemodulatorInstancePtr actionDemod = lastDemod;
     
-    int snap = wxGetApp().getFrequencySnap();
+    int snap = GetCubicSDR().getFrequencySnap();
 
-    // AltGr chords pass through: filtering them would swallow the
-    // translated CHAR they produce.
+    // AltGr chords claim no shortcuts; their text still arrives separately.
     if (event.ctrl && event.alt) {
         return -1;
     }
@@ -2684,31 +2630,25 @@ int AppFrame::OnGlobalKeyDown(KeyEvent &event) {
         case 'W':
             return 1;
         case SHELL_KEY_TAB:
-            lastDemod = wxGetApp().getDemodMgr().getCurrentModem();
+            lastDemod = GetCubicSDR().getDemodMgr().getCurrentModem();
             if (event.shift) {
-                demod = wxGetApp().getDemodMgr().getPreviousDemodulator(lastDemod);
-            } else if (wxGetApp().getSoloMode()) {
-                demod = wxGetApp().getDemodMgr().takeMostRecentBreaker(lastDemod);
+                demod = GetCubicSDR().getDemodMgr().getPreviousDemodulator(lastDemod);
+            } else if (GetCubicSDR().getSoloMode()) {
+                demod = GetCubicSDR().getDemodMgr().takeMostRecentBreaker(lastDemod);
                 if (!demod) {
-                    demod = wxGetApp().getDemodMgr().getNextDemodulator(lastDemod);
+                    demod = GetCubicSDR().getDemodMgr().getNextDemodulator(lastDemod);
                 }
             } else {
-                demod = wxGetApp().getDemodMgr().getNextDemodulator(lastDemod);
+                demod = GetCubicSDR().getDemodMgr().getNextDemodulator(lastDemod);
             }
             if (demod) {
-                wxGetApp().getDemodMgr().setActiveDemodulator(demod);
+                GetCubicSDR().getDemodMgr().setActiveDemodulator(demod);
             }
             return 1;
         default:
             break;
     }
     
-    // The hook passes through untouched so CHAR still generates;
-    // redispatching here as well would fire canvas shortcuts twice.
-    if (event.charHook) {
-        return -1;
-    }
-
     //Re-dispatch the key events if the mouse cursor is within a given
     //widget region, effectively activating its specific key shortcuts,
     //which else are overridden by this global key handler.
@@ -2736,7 +2676,7 @@ int AppFrame::OnGlobalKeyDown(KeyEvent &event) {
 }
 
 int AppFrame::OnGlobalKeyUp(KeyEvent &event) {
-    if (!this->IsActive()) {
+    if (!windowActive) {
         return -1;
     }
 
@@ -2768,7 +2708,7 @@ int AppFrame::OnGlobalKeyUp(KeyEvent &event) {
         return 1;
     }
 
-    DemodulatorInstancePtr lastDemod = wxGetApp().getDemodMgr().getCurrentModem();
+    DemodulatorInstancePtr lastDemod = GetCubicSDR().getDemodMgr().getCurrentModem();
     //V/M/R prefer the hovered demodulator but always fall back to the selection.
     DemodulatorInstancePtr actionDemod = waterfallCanvas ? waterfallCanvas->getHoverDemod() : nullptr;
     if (!actionDemod) {
@@ -2782,7 +2722,7 @@ int AppFrame::OnGlobalKeyUp(KeyEvent &event) {
     switch (event.code) {
         case SHELL_KEY_SPACE:
             if (!demodTuner->isMouseInView()) {
-                wxGetApp().showFrequencyInput(getFrequencyDialogTarget());
+                GetCubicSDR().showFrequencyInput(getFrequencyDialogTarget());
                 return 1;
             }
             break;
@@ -2800,11 +2740,11 @@ int AppFrame::OnGlobalKeyUp(KeyEvent &event) {
             if (actionDemod && actionDemod->isDeltaLock()) {
                 actionDemod->setDeltaLock(false);
             } else if (actionDemod) {
-                actionDemod->setDeltaLockOfs(deltaLockOffset(actionDemod->getFrequency(), wxGetApp().getFrequency()));
+                actionDemod->setDeltaLockOfs(deltaLockOffset(actionDemod->getFrequency(), GetCubicSDR().getFrequency()));
                 actionDemod->setDeltaLock(true);
             } else {
-                bool locked = !wxGetApp().getDemodMgr().getLastDeltaLock();
-                wxGetApp().getDemodMgr().setLastDeltaLock(locked);
+                bool locked = !GetCubicSDR().getDemodMgr().getLastDeltaLock();
+                GetCubicSDR().getDemodMgr().setLastDeltaLock(locked);
                 deltaLockButton->setSelection(locked ? 1 : -1);
             }
             break;
@@ -2863,7 +2803,7 @@ int AppFrame::OnGlobalKeyUp(KeyEvent &event) {
             return 1;
             break;
         case 'S':
-            wxGetApp().setSoloMode(!wxGetApp().getSoloMode());
+            GetCubicSDR().setSoloMode(!GetCubicSDR().getSoloMode());
             return 1;
             break;
         case 'R':
@@ -2874,11 +2814,11 @@ int AppFrame::OnGlobalKeyUp(KeyEvent &event) {
             }
             break;
         case 'P':
-            wxGetApp().getSpectrumProcessor()->setPeakHold(!wxGetApp().getSpectrumProcessor()->getPeakHold());
-            if (wxGetApp().getDemodSpectrumProcessor()) {
-                wxGetApp().getDemodSpectrumProcessor()->setPeakHold(wxGetApp().getSpectrumProcessor()->getPeakHold());
+            GetCubicSDR().getSpectrumProcessor()->setPeakHold(!GetCubicSDR().getSpectrumProcessor()->getPeakHold());
+            if (GetCubicSDR().getDemodSpectrumProcessor()) {
+                GetCubicSDR().getDemodSpectrumProcessor()->setPeakHold(GetCubicSDR().getSpectrumProcessor()->getPeakHold());
             }
-            peakHoldButton->setSelection(wxGetApp().getSpectrumProcessor()->getPeakHold()?1:0);
+            peakHoldButton->setSelection(GetCubicSDR().getSpectrumProcessor()->getPeakHold()?1:0);
             peakHoldButton->clearModeChanged();
             break;
         case 'M':
@@ -2887,8 +2827,8 @@ int AppFrame::OnGlobalKeyUp(KeyEvent &event) {
             } else if (actionDemod) {
                 actionDemod->setMuted(!actionDemod->isMuted());
             } else {
-                bool muted = !wxGetApp().getDemodMgr().isLastMuted();
-                wxGetApp().getDemodMgr().setLastMuted(muted);
+                bool muted = !GetCubicSDR().getDemodMgr().isLastMuted();
+                GetCubicSDR().getDemodMgr().setLastMuted(muted);
                 demodMuteButton->setSelection(muted ? 1 : -1);
             }
             break;
@@ -2896,8 +2836,8 @@ int AppFrame::OnGlobalKeyUp(KeyEvent &event) {
         case SHELL_KEY_BACK:
         case SHELL_KEY_NUMPAD_DELETE:
             if (actionDemod) {
-                wxGetApp().removeDemodulator(actionDemod);
-                wxGetApp().getDemodMgr().deleteThread(actionDemod);
+                GetCubicSDR().removeDemodulator(actionDemod);
+                GetCubicSDR().getDemodMgr().deleteThread(actionDemod);
                 if (waterfallCanvas && waterfallCanvas->getHoverDemod() == actionDemod) {
                     waterfallCanvas->clearHoverDemod();
                 }
@@ -2934,85 +2874,61 @@ int AppFrame::OnGlobalKeyUp(KeyEvent &event) {
     return 1;
 }
 
-int AppFrame::OnGlobalChar(KeyEvent &event) {
-    if (!this->IsActive()) {
-        return -1;
+void AppFrame::OnGlobalTextInput(const char *utf8) {
+    if (!windowActive || utf8 == nullptr || utf8[0] == '\0') {
+        return;
     }
 
     if (anyOverlayOpen()) {
         if (dialogState().suppressCharOnce) {
             dialogState().suppressCharOnce = false;
-        } else if (shell != nullptr && !event.ctrl && !event.alt) {
-            int uni = event.unicode;
-            if (uni >= 32 && uni != SHELL_KEY_NONE) {
-                wxString ch((wxChar)uni, 1);
-                shell->feedDialogText(ch.ToUTF8().data());
-            }
+        } else if (shell != nullptr) {
+            shell->feedDialogText(utf8);
         }
-        return 1;
+        return;
     }
     if (menuState().dropdownOpen) {
-        return 1;
+        return;
     }
 #if ENABLE_DIGITAL_LAB
     if (digitalConsoleFocused()) {
-        return 1;
+        return;
     }
 #endif
 
-
     if (modemProps && (modemProps->hasFocus() || modemProps->isMouseInView() || modemProps->capturesKeys())) {
-        if (!event.ctrl && !event.alt) {
-            int uni = event.unicode;
-            if (uni >= 32 && uni != SHELL_KEY_NONE) {
-                wxString ch((wxChar)uni, 1);
-                modemProps->queueText(ch.ToUTF8().data());
-            }
-        }
+        modemProps->queueText(utf8);
         modemProps->requestRefresh();
-        return 1;
+        return;
     }
 
     if (bookmarkView && (bookmarkView->isMouseInView() || bookmarkView->capturesKeys())) {
-        if (!event.ctrl && !event.alt) {
-            int uni = event.unicode;
-            if (uni >= 32 && uni != SHELL_KEY_NONE) {
-                wxString ch((wxChar)uni, 1);
-                bookmarkView->queueText(ch.ToUTF8().data());
-            }
-        }
+        bookmarkView->queueText(utf8);
         bookmarkView->requestRefresh();
-        return 1;
+        return;
     }
 
     // Translated characters only exist here: key down/up codes are
-    // untranslated, so layout-dependent brackets match on CHAR.
-    // Anything unhandled filters below.
-    int keyCode = event.code;
-    int snap = wxGetApp().getFrequencySnap();
-    DemodulatorInstancePtr actionDemod = wxGetApp().getDemodMgr().getCurrentModem();
+    // untranslated, so layout-dependent brackets match on text input.
+    int snap = GetCubicSDR().getFrequencySnap();
+    DemodulatorInstancePtr actionDemod = GetCubicSDR().getDemodMgr().getCurrentModem();
 
-    switch (keyCode) {
+    switch (utf8[0]) {
         case '[':
             gkNudge(actionDemod, -snap);
-            return 1;
+            break;
         case ']':
             gkNudge(actionDemod, snap);
-            return 1;
+            break;
         case '{':
             gkNudge(actionDemod, -(snap != 1 ? snap / 2 : snap));
-            return 1;
+            break;
         case '}':
             gkNudge(actionDemod, (snap != 1 ? snap / 2 : snap));
-            return 1;
+            break;
         default:
             break;
     }
-
-    // Unhandled characters filter here: reaching native focus unhandled
-    // beeps on macOS, and every text entry in the app is either modal
-    // or guarded above, so none of them need CHAR events.
-    return 1;
 }
 
 void AppFrame::updateRecordButtonState(ModeSelectorCanvas *recordButton) {
@@ -3024,7 +2940,7 @@ void AppFrame::updateRecordButtonState(ModeSelectorCanvas *recordButton) {
     }
     // No recording path means no recording: dim the button and swallow its
     // clicks. The tip still shows on hover and explains what is missing.
-    bool noPath = !wxGetApp().getConfig()->isRecordingPathValid();
+    bool noPath = !GetCubicSDR().getConfig()->isRecordingPathValid();
     int state = noPath ? 1 : 0;
     if (state == lastRecordPathState) {
         return;
@@ -3039,23 +2955,23 @@ void AppFrame::updateRecordButtonState(ModeSelectorCanvas *recordButton) {
 }
 
 void AppFrame::toggleDemodRecording(const DemodulatorInstancePtr& demod) {
-    if (!wxGetApp().getConfig()->verifyRecordingPath()) {
+    if (!GetCubicSDR().getConfig()->verifyRecordingPath()) {
         return;
     }
 
     if (demod) {
         demod->setRecording(!demod->isRecording());
-        wxGetApp().getBookmarkMgr().updateActiveList();
+        GetCubicSDR().getBookmarkMgr().updateActiveList();
     }
 }
 
 void AppFrame::toggleAllActiveDemodRecording() {
-    if (!wxGetApp().getConfig()->verifyRecordingPath()) {
+    if (!GetCubicSDR().getConfig()->verifyRecordingPath()) {
         return;
     }
 
     //In-range demods only; a partial set completes, all-recording clears.
-    auto activeDemods = wxGetApp().getDemodMgr().getOrderedDemodulators(true);
+    auto activeDemods = GetCubicSDR().getDemodMgr().getOrderedDemodulators(true);
     if (activeDemods.empty()) {
         return;
     }
@@ -3073,12 +2989,12 @@ void AppFrame::toggleAllActiveDemodRecording() {
         i->setRecording(!allRecording);
     }
     //this effectively refresh the BookmarkView buttons, including Recording buttons.
-    wxGetApp().getBookmarkMgr().updateActiveList();
+    GetCubicSDR().getBookmarkMgr().updateActiveList();
 }
 
 void AppFrame::toggleAllDemodMuted() {
     //In-range demods only; a partial set completes, all-muted clears.
-    auto activeDemods = wxGetApp().getDemodMgr().getOrderedDemodulators(true);
+    auto activeDemods = GetCubicSDR().getDemodMgr().getOrderedDemodulators(true);
     if (activeDemods.empty()) {
         return;
     }
@@ -3094,7 +3010,7 @@ void AppFrame::toggleAllDemodMuted() {
     for (const auto& i : activeDemods) {
         i->setMuted(!allMuted);
     }
-    wxGetApp().getBookmarkMgr().updateActiveList();
+    GetCubicSDR().getBookmarkMgr().updateActiveList();
 }
 
 void AppFrame::setWaterfallLinesPerSecond(int lps) {
@@ -3111,8 +3027,8 @@ void AppFrame::setViewState(long long center_freq, int bandwidth) {
 }
 
 void AppFrame::setViewState() {
-    spectrumCanvas->setCenterFrequency(wxGetApp().getFrequency());
-    waterfallCanvas->setCenterFrequency(wxGetApp().getFrequency());
+    spectrumCanvas->setCenterFrequency(GetCubicSDR().getFrequency());
+    waterfallCanvas->setCenterFrequency(GetCubicSDR().getFrequency());
     spectrumCanvas->disableView();
     waterfallCanvas->disableView();
 }
@@ -3129,21 +3045,15 @@ int AppFrame::getViewBandwidth() {
 }
 
 
-void AppFrame::setStatusText(const std::string& statusText, int value) {
-    menuState().statusText =
-        wxString::Format(statusText.c_str(), wxNumberFormatter::ToString((long)value, wxNumberFormatter::Style_WithThousandsSep))
-            .ToStdString();
-}
-
-wxString AppFrame::getSettingsLabel(const std::string& settingsName,
-                                    const std::string& settingsValue,
-                                    const std::string& settingsSuffix) {
+std::string AppFrame::getSettingsLabel(const std::string& settingsName,
+                                       const std::string& settingsValue,
+                                       const std::string& settingsSuffix) {
 
     size_t itemStringSize = 40;
     int justifValueSize = itemStringSize - settingsName.length() - 1;
 
     std::stringstream full_label;
-    
+
     full_label << settingsName + " : ";
     full_label << std::right << std::setw(justifValueSize);
 
@@ -3153,5 +3063,5 @@ wxString AppFrame::getSettingsLabel(const std::string& settingsName,
         full_label << settingsValue + " " + settingsSuffix;
     }
 
-    return wxString(full_label.str());
+    return full_label.str();
 }

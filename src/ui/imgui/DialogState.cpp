@@ -11,6 +11,7 @@
 
 #include "CubicSDR.h"
 #include "Frequency.h"
+#include "StringUtil.h"
 
 namespace {
 
@@ -394,18 +395,17 @@ void applyDialogSubmit(const DialogState &ds) {
         if (activeDemod == nullptr) {
             return;
         }
-        wxString value = wxString::FromUTF8(strValue.c_str());
-        if (value != wxString(activeDemod->getDemodulatorType())) {
-            activeDemod->setDemodulatorUserLabel(value.ToStdWstring());
+        if (strValue != activeDemod->getDemodulatorType()) {
+            activeDemod->setDemodulatorUserLabel(utf8ToWstring(strValue));
         } else {
             activeDemod->setDemodulatorUserLabel(L"");
         }
-        wxGetApp().getBookmarkMgr().updateActiveList();
+        GetCubicSDR().getBookmarkMgr().updateActiveList();
         return;
     }
 
     std::string lastDemodType = activeDemod ? activeDemod->getDemodulatorType()
-                                           : wxGetApp().getDemodMgr().getLastDemodulatorType();
+                                           : GetCubicSDR().getDemodMgr().getLastDemodulatorType();
     long long freq, freq2, freq_ctr, range_bw;
     double dblval;
 
@@ -435,11 +435,11 @@ void applyDialogSubmit(const DialogState &ds) {
             activeDemod->setFrequency(freq);
             activeDemod->updateLabel(freq);
 
-            freq_ctr = wxGetApp().getFrequency();
-            range_bw = wxGetApp().getSampleRate();
+            freq_ctr = GetCubicSDR().getFrequency();
+            range_bw = GetCubicSDR().getSampleRate();
 
             if (freq_ctr - (range_bw / 2) > freq || freq_ctr + (range_bw / 2) < freq) {
-                wxGetApp().setFrequency(freq);
+                GetCubicSDR().setFrequency(freq);
             }
         } else {
             if (ranged && (freq || freq2)) {
@@ -448,25 +448,25 @@ void applyDialogSubmit(const DialogState &ds) {
                 }
                 range_bw = (freq2 - freq);
                 freq_ctr = freq + (range_bw / 2);
-                if (range_bw > wxGetApp().getSampleRate()) {
-                    range_bw = wxGetApp().getSampleRate();
+                if (range_bw > GetCubicSDR().getSampleRate()) {
+                    range_bw = GetCubicSDR().getSampleRate();
                 }
                 if (range_bw < 30000) {
                     range_bw = 30000;
                 }
                 if (freq == freq2) {
-                    wxGetApp().setFrequency(freq_ctr);
-                    wxGetApp().getAppFrame()->setViewState();
+                    GetCubicSDR().setFrequency(freq_ctr);
+                    GetCubicSDR().getAppFrame()->setViewState();
                 } else {
-                    if (wxGetApp().getSampleRate() / 4 > range_bw) {
-                        wxGetApp().setFrequency(freq_ctr + wxGetApp().getSampleRate() / 4);
+                    if (GetCubicSDR().getSampleRate() / 4 > range_bw) {
+                        GetCubicSDR().setFrequency(freq_ctr + GetCubicSDR().getSampleRate() / 4);
                     } else {
-                        wxGetApp().setFrequency(freq_ctr);
+                        GetCubicSDR().setFrequency(freq_ctr);
                     }
-                    wxGetApp().getAppFrame()->setViewState(freq_ctr, range_bw);
+                    GetCubicSDR().getAppFrame()->setViewState(freq_ctr, range_bw);
                 }
             } else {
-                wxGetApp().setFrequency(freq);
+                GetCubicSDR().setFrequency(freq);
             }
         }
     }
@@ -481,7 +481,7 @@ void applyDialogSubmit(const DialogState &ds) {
         if (activeDemod) {
             activeDemod->setBandwidth(freq);
         } else {
-            wxGetApp().getDemodMgr().setLastBandwidth(freq);
+            GetCubicSDR().getDemodMgr().setLastBandwidth(freq);
         }
     }
     if (ds.target == FDIALOG_TARGET_WATERFALL_LPS) {
@@ -496,7 +496,7 @@ void applyDialogSubmit(const DialogState &ds) {
         if (freq < 1) {
             freq = 1;
         }
-        wxGetApp().getAppFrame()->setWaterfallLinesPerSecond(freq);
+        GetCubicSDR().getAppFrame()->setWaterfallLinesPerSecond(freq);
     }
     if (ds.target == FDIALOG_TARGET_SPECTRUM_AVG) {
         try {
@@ -510,7 +510,7 @@ void applyDialogSubmit(const DialogState &ds) {
         if (dblval < 0.1) {
             dblval = 0.1;
         }
-        wxGetApp().getAppFrame()->setSpectrumAvgSpeed(dblval);
+        GetCubicSDR().getAppFrame()->setSpectrumAvgSpeed(dblval);
     }
     if (ds.target == FDIALOG_TARGET_GAIN) {
         try {
@@ -518,8 +518,8 @@ void applyDialogSubmit(const DialogState &ds) {
         } catch (const std::exception &) {
             return;
         }
-        SDRDeviceInfo *devInfo = wxGetApp().getDevice();
-        std::string gainName = wxGetApp().getActiveGainEntry();
+        SDRDeviceInfo *devInfo = GetCubicSDR().getDevice();
+        std::string gainName = GetCubicSDR().getActiveGainEntry();
         if (gainName.empty()) {
             return;
         }
@@ -530,7 +530,7 @@ void applyDialogSubmit(const DialogState &ds) {
         if (freq < gains[gainName].minimum()) {
             freq = gains[gainName].minimum();
         }
-        wxGetApp().setGain(gainName, freq);
-        wxGetApp().getAppFrame()->refreshGainUI();
+        GetCubicSDR().setGain(gainName, freq);
+        GetCubicSDR().getAppFrame()->refreshGainUI();
     }
 }

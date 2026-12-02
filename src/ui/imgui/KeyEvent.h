@@ -73,9 +73,7 @@ enum ShellKey : int {
 
 struct KeyEvent {
     int code = SHELL_KEY_NONE;
-    int unicode = 0;
     bool shift = false;
     bool ctrl = false;
     bool alt = false;
-    bool charHook = false;
 };

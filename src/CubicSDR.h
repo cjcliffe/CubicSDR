@@ -5,8 +5,7 @@
 
 #include <thread>
 
-#include <wx/app.h>
-#include <wx/cmdline.h>
+#include <SDL3/SDL.h>
 
 #include "ThreadBlockingQueue.h"
 #include "SoapySDRThread.h"
@@ -58,19 +57,15 @@
 class RigThread;
 #endif
 
-#include <wx/cmdline.h>
-
 #define NUM_DEMODULATORS 1
 
-class CubicSDR : public wxApp, public AppServices, public CoreState {
+class CubicSDR : public AppServices, public CoreState {
 public:
     CubicSDR();
 
-    bool OnInit() override;
-    int OnExit() override;
-
-    void OnInitCmdLine(wxCmdLineParser& parser) override;
-    bool OnCmdLineParsed(wxCmdLineParser& parser) override;
+    bool init(int argc, char **argv);
+    int run();
+    void shutdown();
 
     void deviceSelector(bool dismissOnStart = false);
     void sdrThreadNotify(SDRThread::SDRThreadState state, const std::string& message) override;
@@ -198,8 +193,9 @@ public:
 #endif
     
 private:
-    int FilterEvent(wxEvent& event) override;
-    
+    bool parseArgs(int argc, char **argv);
+    void pumpEvents(bool &running);
+
     AppFrame *appframe = nullptr;
     AppConfig config;
 
@@ -264,15 +260,4 @@ private:
     void initAudioDevices() const;
 };
 
-static const wxCmdLineEntryDesc commandLineInfo [] =
-{
-    { wxCMD_LINE_SWITCH, "h", "help", "Command line parameter help", wxCMD_LINE_VAL_NONE, wxCMD_LINE_OPTION_HELP },
-    { wxCMD_LINE_OPTION, "c", "config", "Specify a named configuration to use, i.e. '-c ham'", wxCMD_LINE_VAL_STRING, 0 },
-    { wxCMD_LINE_OPTION, "m", "modpath", "Load modules from supplied path, i.e. '-m ~/SoapyMods/'", wxCMD_LINE_VAL_STRING, 0 },
-#ifdef BUNDLE_SOAPY_MODS
-    { wxCMD_LINE_SWITCH, "b", "bundled", "Use bundled SoapySDR modules first instead of local.", wxCMD_LINE_VAL_NONE, 0 },
-#endif
-    { wxCMD_LINE_NONE, nullptr, nullptr, nullptr, wxCMD_LINE_VAL_NONE, 0 }
-};
-
-DECLARE_APP(CubicSDR)
+CubicSDR &GetCubicSDR();

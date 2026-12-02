@@ -12,7 +12,6 @@
 #include "AppFrame.h"
 #include "SquelchState.h"
 
-#include <wx/cursor.h>
 
 #include <algorithm>
 #include <string>
@@ -235,10 +234,10 @@ void MeterCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
 }
 
 void MeterCanvas::onEnterView() {
-    requestCursor(wxCURSOR_CROSS);
+    requestCursor(SHELL_CURSOR_CROSS);
     requestFocus();
 }
 
 void MeterCanvas::onLeaveView() {
-    requestCursor(wxCURSOR_CROSS);
+    requestCursor(SHELL_CURSOR_CROSS);
 }
