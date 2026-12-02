@@ -392,8 +392,8 @@ bool DemodulatorThread::isSquelchEnabled() {
 void DemodulatorThread::setSquelchLevel(float signal_level_in) {
     if (!squelchEnabled) {
         squelchEnabled = true;
+        squelch.reset();
     }
-    squelch.reset();
     squelchLevel = signal_level_in;
 }
 
