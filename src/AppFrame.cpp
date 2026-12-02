@@ -186,10 +186,6 @@ AppFrame::AppFrame() : lastHandledDemod(nullptr) {
     restoreShellSplits();
 
     updateTitle();
-
-    // Pop up the device selector; the startup-shown dialog dismisses on
-    // Start while manual re-opens stay up for further tweaks.
-    GetCubicSDR().deviceSelector(true);
 }
 
 SDL_Window *AppFrame::getWindow() {
@@ -2422,23 +2418,8 @@ void AppFrame::gkNudge(const DemodulatorInstancePtr& demod, int snap) {
     }
 }
 
-static bool modemPropKey(int code, EditKey &key) {
+static bool panelNavKey(int code, EditKey &key) {
     switch (code) {
-    case SHELL_KEY_LEFT:
-        key = EditKey::Left;
-        return true;
-    case SHELL_KEY_RIGHT:
-        key = EditKey::Right;
-        return true;
-    case SHELL_KEY_HOME:
-        key = EditKey::Home;
-        return true;
-    case SHELL_KEY_END:
-        key = EditKey::End;
-        return true;
-    case SHELL_KEY_BACK:
-        key = EditKey::Backspace;
-        return true;
     case SHELL_KEY_DELETE:
         key = EditKey::Delete;
         return true;
@@ -2449,33 +2430,16 @@ static bool modemPropKey(int code, EditKey &key) {
     case SHELL_KEY_ESCAPE:
         key = EditKey::Escape;
         return true;
-    case SHELL_KEY_TAB:
-        key = EditKey::Tab;
-        return true;
     default:
         break;
     }
     return false;
 }
 
-static void forwardEditKey(KeyEvent &event, PanelView *target) {
-    int code = event.code;
-    if (event.ctrl && !event.alt) {
-        if (code == 'C' || code == 'c' || code == 3) {
-            target->editCopy();
-        } else if (code == 'X' || code == 'x' || code == 24) {
-            target->editCut();
-        } else if (code == 'V' || code == 'v' || code == 22) {
-            target->editPaste();
-        } else if (code == 'A' || code == 'a' || code == 1) {
-            target->editSelectAll();
-        }
-        target->requestRefresh();
-        return;
-    }
-    EditKey editKey;
-    if (modemPropKey(code, editKey)) {
-        target->queueKey(editKey);
+static void forwardNavKey(KeyEvent &event, PanelView *target) {
+    EditKey navKey;
+    if (panelNavKey(event.code, navKey)) {
+        target->queueKey(navKey);
         target->requestRefresh();
     }
 }
@@ -2486,7 +2450,7 @@ int AppFrame::OnGlobalKeyDown(KeyEvent &event) {
     }
 
     if (shell != nullptr) {
-        shell->feedDialogKey(event, true);
+        shell->feedBackendKey(event, true);
     }
     if (anyOverlayOpen()) {
         if (!event.ctrl && !event.alt) {
@@ -2545,12 +2509,12 @@ int AppFrame::OnGlobalKeyDown(KeyEvent &event) {
     
     if (modemProps && (modemProps->hasFocus() || modemProps->isMouseInView() || modemProps->capturesKeys())) {
         bool ctrlChord = event.ctrl && !event.alt;
-        forwardEditKey(event, modemProps);
+        forwardNavKey(event, modemProps);
         return ctrlChord ? 1 : -1;
     }
 
     if (bookmarkView && (bookmarkView->isMouseInView() || bookmarkView->capturesKeys())) {
-        forwardEditKey(event, bookmarkView);
+        forwardNavKey(event, bookmarkView);
         return -1;
     }
 
@@ -2681,7 +2645,7 @@ int AppFrame::OnGlobalKeyUp(KeyEvent &event) {
     }
 
     if (shell != nullptr) {
-        shell->feedDialogKey(event, false);
+        shell->feedBackendKey(event, false);
     }
     if (anyOverlayOpen()) {
         return 1;
@@ -2883,7 +2847,7 @@ void AppFrame::OnGlobalTextInput(const char *utf8) {
         if (dialogState().suppressCharOnce) {
             dialogState().suppressCharOnce = false;
         } else if (shell != nullptr) {
-            shell->feedDialogText(utf8);
+            shell->feedBackendText(utf8);
         }
         return;
     }
@@ -2896,15 +2860,13 @@ void AppFrame::OnGlobalTextInput(const char *utf8) {
     }
 #endif
 
-    if (modemProps && (modemProps->hasFocus() || modemProps->isMouseInView() || modemProps->capturesKeys())) {
-        modemProps->queueText(utf8);
-        modemProps->requestRefresh();
-        return;
-    }
-
-    if (bookmarkView && (bookmarkView->isMouseInView() || bookmarkView->capturesKeys())) {
-        bookmarkView->queueText(utf8);
-        bookmarkView->requestRefresh();
+    if (shell != nullptr
+        && ((modemProps
+                && (modemProps->hasFocus() || modemProps->isMouseInView()
+                    || modemProps->capturesKeys()))
+            || (bookmarkView
+                && (bookmarkView->isMouseInView() || bookmarkView->capturesKeys())))) {
+        shell->feedBackendText(utf8);
         return;
     }
 

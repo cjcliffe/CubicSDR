@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstring>
 
 namespace {
 
@@ -47,6 +48,18 @@ const char *allowedFor(ModemProps::ArgKind kind) {
         return "0123456789.+-eE";
     }
     return nullptr;
+}
+
+int editCharFilter(ImGuiInputTextCallbackData *data) {
+    if (data->EventFlag == ImGuiInputTextFlags_CallbackCharFilter) {
+        const char *allowed = (const char *)data->UserData;
+        if (allowed != nullptr
+            && (data->EventChar >= 256
+                || std::strchr(allowed, (char)data->EventChar) == nullptr)) {
+            return 1;
+        }
+    }
+    return 0;
 }
 
 } // namespace
@@ -166,42 +179,15 @@ int ModemPropsCanvas::expandedWidth() const {
     return 320 + 80 * steps;
 }
 
-void ModemPropsCanvas::editCopy() {
-    if (editRow < 0 || !edit.selectAll) {
+void ModemPropsCanvas::beginEditRow(int row) {
+    if (row < 0 || row >= (int)rows.size()) {
+        editRow = -1;
         return;
     }
-    GetAppServices().setClipboardText(edit.text);
-    requestRefresh();
-}
-
-void ModemPropsCanvas::editCut() {
-    if (editRow < 0 || !edit.selectAll) {
-        return;
-    }
-    GetAppServices().setClipboardText(edit.text);
-    edit.text.clear();
-    edit.cursor = 0;
-    edit.selectAll = false;
-    requestRefresh();
-}
-
-void ModemPropsCanvas::editPaste() {
-    if (editRow < 0 || editRow >= (int)rows.size()) {
-        return;
-    }
-    std::string clip = GetAppServices().getClipboardText();
-    if (!clip.empty()) {
-        ModemProps::editInsertText(edit, clip.c_str(), allowedFor(rows[(size_t)editRow].kind));
-    }
-    requestRefresh();
-}
-
-void ModemPropsCanvas::editSelectAll() {
-    if (editRow < 0) {
-        return;
-    }
-    ModemProps::editSelectAll(edit);
-    requestRefresh();
+    std::strncpy(editBuf, rows[(size_t)row].value.c_str(), sizeof(editBuf) - 1);
+    editBuf[sizeof(editBuf) - 1] = '\0';
+    editRow = row;
+    editEpoch++;
 }
 
 void ModemPropsCanvas::commitEditRow() {
@@ -210,7 +196,7 @@ void ModemPropsCanvas::commitEditRow() {
         return;
     }
     ModemProps::GridRow &row = rows[(size_t)editRow];
-    ModemProps::CommitResult r = ModemProps::commitValue(row, edit.text);
+    ModemProps::CommitResult r = ModemProps::commitValue(row, editBuf);
     if (r.ok) {
         row.value = r.value;
         applyWrite(row.key, r.value);
@@ -273,6 +259,7 @@ void ModemPropsCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
     ImU32 textCol = packColor(text.r, text.g, text.b);
     ImU32 dimCol = packColor(text.r * 0.65f, text.g * 0.65f, text.b * 0.65f);
     ImU32 darkCol = packColor(bg.r, bg.g, bg.b);
+    ImU32 fieldCol = packColor(bg.r * 0.6f, bg.g * 0.6f, bg.b * 0.6f);
     ImU32 bandCol = IM_COL32(51, 102, 168, 255);
 
     float fs = (float)FontScale::getScaleFactor();
@@ -371,8 +358,7 @@ void ModemPropsCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
                 } else if (r.kind == ArgKind::Int || r.kind == ArgKind::Float || r.kind == ArgKind::Text) {
                     if (editRow != row) {
                         commitEdit();
-                        editBegin(edit, r.value);
-                        editRow = row;
+                        beginEditRow(row);
                     }
                 } else {
                     commitEdit();
@@ -404,59 +390,20 @@ void ModemPropsCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
         }
     }
 
-    if (editRow >= 0 && editRow < n) {
-        GridRow &row = rows[(size_t)editRow];
-        for (int i = 0; i < edges.numKeys; i++) {
-            switch (edges.keys[i]) {
-            case EditKey::Left:
-                editMoveLeft(edit);
-                break;
-            case EditKey::Right:
-                editMoveRight(edit);
-                break;
-            case EditKey::Home:
-                editMoveHome(edit);
-                break;
-            case EditKey::End:
-                editMoveEnd(edit);
-                break;
-            case EditKey::Backspace:
-                editBackspace(edit);
-                break;
-            case EditKey::Delete:
-                editDelete(edit);
-                break;
-            case EditKey::Enter:
-                commitEdit();
-                break;
-            case EditKey::Escape:
-                editRow = -1;
-                break;
-            case EditKey::Tab: {
-                int from = editRow;
-                commitEdit();
-                int next = -1;
-                for (int step = 1; step <= n; step++) {
-                    int cand = (from + step) % n;
-                    ArgKind k = rows[(size_t)cand].kind;
-                    if (k == ArgKind::Int || k == ArgKind::Float || k == ArgKind::Text) {
-                        next = cand;
-                        break;
-                    }
-                }
-                if (next >= 0) {
-                    editBegin(edit, rows[(size_t)next].value);
-                    editRow = next;
-                }
-                break;
-            }
-            }
-            if (editRow < 0) {
+    if (editRow >= 0 && editRow < n && !anyOverlayOpen() && ImGui::IsKeyPressed(ImGuiKey_Tab)) {
+        int from = editRow;
+        commitEdit();
+        int next = -1;
+        for (int step = 1; step <= n; step++) {
+            int cand = (from + step) % n;
+            ArgKind k = rows[(size_t)cand].kind;
+            if (k == ArgKind::Int || k == ArgKind::Float || k == ArgKind::Text) {
+                next = cand;
                 break;
             }
         }
-        if (editRow >= 0 && edges.text[0] != '\0') {
-            editInsertText(edit, edges.text, allowedFor(row.kind));
+        if (next >= 0) {
+            beginEditRow(next);
         }
     }
 
@@ -484,10 +431,6 @@ void ModemPropsCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
     } else {
         requestCursor(SHELL_CURSOR_ARROW);
     }
-
-    double nowS =
-        std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
-    bool blink = std::fmod(nowS * 2.0, 1.0) < 0.6;
 
     dl->AddRectFilled(ImVec2(ox, oy), ImVec2(ox + w, oy + h), bgCol);
     dl->PushClipRect(ImVec2(ox, oy), ImVec2(ox + w, oy + h), true);
@@ -541,24 +484,44 @@ void ModemPropsCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
                     ImVec2(ax, ay + 4.0f), dimCol);
             } else {
                 bool editing = (i == editRow);
-                const std::string &shown = editing ? edit.text : row.value;
                 if (editing) {
-                    dl->AddRectFilled(ImVec2(splitX, ry), ImVec2(ox + w, ry + rowH), selectCol);
-                    ImU32 editTextCol = darkCol;
-                    if (edit.selectAll) {
-                        float tw = (float)utf8CountChars(shown.c_str(), shown.size()) * fontPx * 0.5f;
-                        dl->AddRectFilled(ImVec2(vx, ry + 3.0f), ImVec2(vx + tw, ry + rowH - 3.0f), bandCol);
-                        editTextCol = textCol;
+                    if (!anyOverlayOpen()) {
+                        ImGui::SetKeyboardFocusHere();
                     }
-                    drawTrackedText(dl, shown.c_str(), vx, ry + rowH * 0.5f, fontPx, editTextCol,
-                        TextAlign::Left);
-                    if (blink && !edit.selectAll) {
-                        float cx = vx + (float)utf8CountChars(shown.c_str(), edit.cursor) * fontPx * 0.5f;
-                        dl->AddLine(ImVec2(cx, ry + 3.0f), ImVec2(cx, ry + rowH - 3.0f), darkCol);
+                    ImGui::SetCursorPos(ImVec2(vx - ox, ry - oy));
+                    ImGui::SetNextItemWidth(ox + w - vx - 4.0f * fs);
+                    ImGui::PushFont(imguiMonoFont(), fontPx);
+                    ImGui::PushStyleColor(ImGuiCol_FrameBg, fieldCol);
+                    ImGui::PushStyleColor(ImGuiCol_Text, textCol);
+                    ImGui::PushStyleColor(ImGuiCol_TextSelectedBg, bandCol);
+                    ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.0f);
+                    ImGui::PushStyleVar(
+                        ImGuiStyleVar_FramePadding, ImVec2(0.0f, (rowH - fontPx) * 0.5f));
+                    ImGuiInputTextFlags editFlags = ImGuiInputTextFlags_EnterReturnsTrue
+                        | ImGuiInputTextFlags_AutoSelectAll;
+                    const char *allowed = allowedFor(row.kind);
+                    ImGuiInputTextCallback filter = nullptr;
+                    if (allowed != nullptr) {
+                        editFlags |= ImGuiInputTextFlags_CallbackCharFilter;
+                        filter = editCharFilter;
+                    }
+                    ImGui::PushID(i);
+                    ImGui::PushID(editEpoch);
+                    bool done = ImGui::InputText(
+                        "##edit", editBuf, sizeof(editBuf), editFlags, filter, (void *)allowed);
+                    ImGui::PopID();
+                    ImGui::PopID();
+                    ImGui::PopStyleVar(2);
+                    ImGui::PopStyleColor(3);
+                    ImGui::PopFont();
+                    if (done) {
+                        commitEdit();
+                    } else if (!anyOverlayOpen() && ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
+                        editRow = -1;
                     }
                 } else {
                     drawTrackedText(
-                        dl, shown.c_str(), vx, ry + rowH * 0.5f, fontPx, textCol, TextAlign::Left);
+                        dl, row.value.c_str(), vx, ry + rowH * 0.5f, fontPx, textCol, TextAlign::Left);
                 }
             }
             dl->AddLine(ImVec2(ox, ry + rowH), ImVec2(ox + w, ry + rowH), lineCol);

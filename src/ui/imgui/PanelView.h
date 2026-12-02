@@ -10,7 +10,7 @@
 #include <functional>
 #include <string>
 
-enum class EditKey { Left, Right, Home, End, Backspace, Delete, Enter, Escape, Tab };
+enum class EditKey { Delete, Enter, Escape };
 
 enum ShellCursor : int {
     SHELL_CURSOR_ARROW = 0,
@@ -35,7 +35,6 @@ struct BgfxEdges {
     bool mouseLeft = false;
     EditKey keys[8] = {};
     int numKeys = 0;
-    char text[48] = {0};
 };
 
 struct ViewSize {
@@ -65,11 +64,6 @@ public:
     virtual bool isMiddleDown() const;
 
     virtual void queueKey(EditKey key);
-    virtual void queueText(const char *utf8);
-    virtual void editCopy();
-    virtual void editCut();
-    virtual void editPaste();
-    virtual void editSelectAll();
 
     ViewSize viewSize() const;
     ImVec2 viewOrigin() const;
@@ -187,32 +181,6 @@ inline void PanelView::queueKey(EditKey key) {
     if (pending.numKeys < 8) {
         pending.keys[pending.numKeys++] = key;
     }
-}
-
-inline void PanelView::queueText(const char *utf8) {
-    if (utf8 == nullptr) {
-        return;
-    }
-    size_t used = std::strlen(pending.text);
-    size_t avail = sizeof(pending.text) - used - 1;
-    size_t n = std::strlen(utf8);
-    if (n > avail) {
-        n = avail;
-    }
-    std::memcpy(pending.text + used, utf8, n);
-    pending.text[used + n] = '\0';
-}
-
-inline void PanelView::editCopy() {
-}
-
-inline void PanelView::editCut() {
-}
-
-inline void PanelView::editPaste() {
-}
-
-inline void PanelView::editSelectAll() {
 }
 
 inline ViewSize PanelView::viewSize() const {

@@ -1363,7 +1363,16 @@ int CubicSDR::run() {
         appframe->runFrame();
         if (!shown) {
             shown = true;
-            SDL_ShowWindow(appframe->getWindow());
+            SDL_Window *window = appframe->getWindow();
+            SDL_ShowWindow(window);
+            // A hidden window reports its restored size; the true (possibly
+            // maximized) geometry only exists after showing, so sync here and
+            // open the startup dialog now so it centers correctly.
+            int cw = 0;
+            int ch = 0;
+            SDL_GetWindowSize(window, &cw, &ch);
+            appframe->getShell()->onResize(cw, ch);
+            deviceSelector(true);
         }
         uint64_t elapsedNs = SDL_GetTicksNS() - frameStartNs;
         uint64_t budgetNs = (uint64_t)appframe->getFrameIntervalMs() * 1000000ULL;

@@ -25,14 +25,11 @@ public:
     void updateTheme();
     int collapsedWidth() const;
     int expandedWidth() const;
-    void editCopy() override;
-    void editCut() override;
-    void editPaste() override;
-    void editSelectAll() override;
 
 private:
     void drawView(const BgfxEdges &edges, float mx, float my) override;
     void applyWrite(const std::string &key, const std::string &value);
+    void beginEditRow(int row);
     void commitEditRow();
     void commitEditors() override;
 
@@ -43,7 +40,8 @@ private:
     float scrollY = 0.0f;
     float labelFrac = 0.45f;
     int editRow = -1;
-    ModemProps::EditState edit;
+    char editBuf[512] = {0};
+    int editEpoch = 0;
     int dropRow = -1;
     float dropScroll = 0.0f;
     bool dragScroll = false;

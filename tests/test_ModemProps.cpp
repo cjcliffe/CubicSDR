@@ -138,47 +138,6 @@ TEST_SUITE("ModemProps") {
         CHECK(!commitValue(b, "true").ok);
     }
 
-    TEST_CASE("edit buffer inserts and filters text") {
-        EditState ed;
-        editBegin(ed, "12");
-        CHECK(ed.selectAll);
-        editInsertText(ed, "34", "0123456789");
-        CHECK(ed.text == "34");
-        CHECK(ed.cursor == 2);
-        editInsertText(ed, "a5", "0123456789");
-        CHECK(ed.text == "345");
-    }
-
-    TEST_CASE("edit buffer moves and deletes across utf8") {
-        EditState ed;
-        editBegin(ed, "a\xC3\xA9");
-        editClearSelection(ed);
-        editMoveLeft(ed);
-        CHECK(ed.cursor == 1);
-        editMoveLeft(ed);
-        CHECK(ed.cursor == 0);
-        editMoveRight(ed);
-        CHECK(ed.cursor == 1);
-        editMoveEnd(ed);
-        CHECK(ed.cursor == 3);
-        editBackspace(ed);
-        CHECK(ed.text == "a");
-        editMoveHome(ed);
-        editDelete(ed);
-        CHECK(ed.text == "");
-    }
-
-    TEST_CASE("edit select-all replaces on next input") {
-        EditState ed;
-        editBegin(ed, "hello");
-        editBackspace(ed);
-        CHECK(ed.text == "");
-        editBegin(ed, "hello");
-        editMoveRight(ed);
-        CHECK(!ed.selectAll);
-        CHECK(ed.cursor == 5);
-    }
-
     TEST_CASE("hit rows and header") {
         CHECK(hitRow(10.0f, 0.0f, 24.0f, 22.0f, 4, 0.0f, false) == -1);
         CHECK(hitHeader(10.0f, 0.0f, 24.0f, 0.0f));

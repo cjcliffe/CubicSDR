@@ -147,7 +147,6 @@ bool imguiInitBackend() {
     g_ctx = ImGui::CreateContext();
     ImGui::SetCurrentContext(g_ctx);
     ImGuiIO &io = ImGui::GetIO();
-    io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
     io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
     io.BackendRendererName = "cubic_bgfx";
     io.IniFilename = nullptr;
