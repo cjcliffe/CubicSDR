@@ -292,6 +292,11 @@ def selected_modules(spec):
     return selected
 
 
+def digital_lab_flag(args):
+    """Extra configure define enabling the digital-lab modems and console."""
+    return ["-DENABLE_DIGITAL_LAB=ON"] if args.digital_lab else []
+
+
 def find_prefix_file(prefix, pattern):
     """Find a built file under the prefix, preferring installed copies.
 
@@ -532,6 +537,8 @@ def parse_args(argv):
                         "with shaderc (spike builds)")
     parser.add_argument("--build-deps", action="store_true",
                         help="build all dependencies from source instead of using system packages (Linux)")
+    parser.add_argument("--digital-lab", action="store_true",
+                        help="enable the experimental digital-lab modems and console")
     parser.add_argument("--package", default="none",
                         choices=["none", "deb", "nsis", "dmg", "appimage"])
     parser.add_argument("--clean", action="store_true")
@@ -2052,7 +2059,8 @@ def build_linux(args, dry_run=False, preset=None):
         sys.exit("error: %s missing; run without --skip-deps first" % wx_config)
     if preset is None:
         preset = "linux-deb" if args.package == "deb" else "linux"
-    run(["cmake", "--preset", preset, "-DCMAKE_BUILD_TYPE=%s" % args.config],
+    run(["cmake", "--preset", preset, "-DCMAKE_BUILD_TYPE=%s" % args.config]
+        + digital_lab_flag(args),
         dry_run=dry_run,
         env={"CUBICSDR_WXCONFIG": wx_config, "CMAKE_PREFIX_PATH": prefix})
     run(["cmake", "--build", "--preset", preset, "-j", str(args.jobs)], dry_run=dry_run)
@@ -2099,7 +2107,7 @@ def build_windows(args, dry_run=False):
                           selected_modules(args.modules), args.dry_run)
     preset = "windows-x86" if args.arch == "Win32" else "windows"
     if not args.skip_app:
-        run(["cmake", "--preset", preset] + extra, dry_run=dry_run,
+        run(["cmake", "--preset", preset] + extra + digital_lab_flag(args), dry_run=dry_run,
             env={"CUBICSDR_WXWIN": wx_root, "CUBICSDR_SOAPY": prefix})
         run(["cmake", "--build", "--preset", preset, "--config", args.config,
              "-j", str(args.jobs)], dry_run=dry_run)
@@ -2693,7 +2701,8 @@ def build_macos(args, dry_run=False):
                "CUBICSDR_SOAPY_CMAKE": soapy_cmake,
                "CMAKE_PREFIX_PATH": prefix}
     app_env.update(arch_env)
-    run(["cmake", "--preset", "macos", "-DCMAKE_BUILD_TYPE=%s" % args.config],
+    run(["cmake", "--preset", "macos", "-DCMAKE_BUILD_TYPE=%s" % args.config]
+        + digital_lab_flag(args),
         dry_run=dry_run, env=app_env)
     run(["cmake", "--build", "--preset", "macos", "-j", str(args.jobs)],
         dry_run=dry_run, env=arch_env)

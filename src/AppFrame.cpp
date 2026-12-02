@@ -36,6 +36,10 @@
 #include "ui/imgui/DeviceDialogState.h"
 #include "ui/imgui/DialogState.h"
 #include "ui/imgui/MenuState.h"
+
+#if ENABLE_DIGITAL_LAB
+#include "ui/imgui/DigitalConsoleState.h"
+#endif
 #include "TuneRange.h"
 #include "SpectrumDsp.h"
 #include "WaterfallLps.h"
@@ -1902,9 +1906,8 @@ void AppFrame::handleModemProperties() {
 #if ENABLE_DIGITAL_LAB
         if (demod->getModemType() == "digital") {
             auto *outp = (ModemDigitalOutputConsole *) demod->getOutput();
-            if (!outp->getDialog()) {
+            if (!outp->isShown()) {
                 outp->setTitle(demod->getDemodulatorType() + ": " + frequencyToStr(demod->getFrequency()));
-                outp->setDialog(new DigitalConsole(this, outp));
             }
             demod->showOutput();
         }
@@ -2598,6 +2601,11 @@ int AppFrame::OnGlobalKeyDown(wxKeyEvent &event) {
     if (menuState().dropdownOpen) {
         return 1;
     }
+#if ENABLE_DIGITAL_LAB
+    if (digitalConsoleFocused()) {
+        return 1;
+    }
+#endif
 
     
     if (modemProps && (modemProps->hasFocus() || modemProps->isMouseInView() || modemProps->capturesKeys())) {
@@ -2742,6 +2750,11 @@ int AppFrame::OnGlobalKeyUp(wxKeyEvent &event) {
     if (menuState().dropdownOpen) {
         return 1;
     }
+#if ENABLE_DIGITAL_LAB
+    if (digitalConsoleFocused()) {
+        return 1;
+    }
+#endif
     
     
     if (modemProps && (modemProps->hasFocus() || modemProps->isMouseInView() || modemProps->capturesKeys())) {
@@ -2942,6 +2955,11 @@ int AppFrame::OnGlobalChar(wxKeyEvent &event) {
     if (menuState().dropdownOpen) {
         return 1;
     }
+#if ENABLE_DIGITAL_LAB
+    if (digitalConsoleFocused()) {
+        return 1;
+    }
+#endif
 
 
     if (modemProps && (modemProps->hasFocus() || modemProps->isMouseInView() || modemProps->capturesKeys())) {

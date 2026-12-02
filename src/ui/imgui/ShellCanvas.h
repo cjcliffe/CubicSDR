@@ -86,6 +86,7 @@ private:
     bool dialogShift;
     bool dialogAlt;
     void queueDialogKey(ImGuiKey key, bool down);
+    bool inputCaptured(float x, float y);
 
     void transferFocus(PanelView *target);
     void drainActions();

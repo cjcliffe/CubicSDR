@@ -450,8 +450,7 @@ SET (cubicsdr_sources
 IF(ENABLE_DIGITAL_LAB)
     SET (cubicsdr_sources
         ${cubicsdr_sources}
-        src/forms/DigitalConsole/DigitalConsole.cpp
-        src/forms/DigitalConsole/DigitalConsoleFrame.cpp
+        src/ui/imgui/DigitalConsoleState.cpp
         src/modules/modem/digital/ModemASK.cpp
         src/modules/modem/digital/ModemAPSK.cpp
         src/modules/modem/digital/ModemBPSK.cpp
@@ -558,8 +557,7 @@ SET (cubicsdr_headers
 IF(ENABLE_DIGITAL_LAB)
 SET (cubicsdr_headers
     ${cubicsdr_headers}
-    src/forms/DigitalConsole/DigitalConsole.h
-    src/forms/DigitalConsole/DigitalConsoleFrame.h
+    src/ui/imgui/DigitalConsoleState.h
     src/modules/modem/digital/ModemASK.h
     src/modules/modem/digital/ModemAPSK.h
     src/modules/modem/digital/ModemBPSK.h

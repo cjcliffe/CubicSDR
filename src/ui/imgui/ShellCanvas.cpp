@@ -8,6 +8,10 @@
 #include "ui/imgui/DialogState.h"
 #include "ui/imgui/MenuState.h"
 
+#if ENABLE_DIGITAL_LAB
+#include "ui/imgui/DigitalConsoleState.h"
+#endif
+
 #ifdef USE_HAMLIB
 #include "ui/imgui/PortDialogState.h"
 #endif
@@ -231,6 +235,17 @@ void ShellCanvas::feedDialogText(const char *utf8) {
     Refresh();
 }
 
+bool ShellCanvas::inputCaptured(float x, float y) {
+    if (anyOverlayOpen() || menuState().dropdownOpen) {
+        return true;
+    }
+#if ENABLE_DIGITAL_LAB
+    return digitalConsoleHit(x, y);
+#else
+    return false;
+#endif
+}
+
 void ShellCanvas::transferFocus(PanelView *target) {
     for (auto &kv : panels) {
         if (kv.second != nullptr && kv.second != target && kv.second->hasFocus()) {
@@ -376,7 +391,7 @@ void ShellCanvas::OnPaint(wxPaintEvent &WXUNUSED(event)) {
     }
     ImDrawList *fg = ImGui::GetForegroundDrawList();
     bool overlaysOpen = anyOverlayOpen() || menuState().dropdownOpen;
-    if (overlaysOpen) {
+    if (overlaysOpen || inputCaptured(lastMouseX, lastMouseY)) {
         applyCursor(-1);
     }
     std::vector<int> allSplits = overlaysOpen ? std::vector<int>() : tree.splitIds();
@@ -414,6 +429,9 @@ void ShellCanvas::OnPaint(wxPaintEvent &WXUNUSED(event)) {
     drawMenuStrip(0.0f, 0.0f, (float)size.x, kMenuStripH,
         [this](std::function<void()> action) { deferred.push_back(action); });
     drawStatusStrip(0.0f, (float)size.y - kStatusStripH, (float)size.x, kStatusStripH);
+#if ENABLE_DIGITAL_LAB
+    drawDigitalConsoles((float)size.x, (float)size.y);
+#endif
     if (deviceDialogState().open) {
         drawDeviceOverlay(deviceDialogState(), (float)size.x, (float)size.y,
             [this](std::function<void()> action) { deferred.push_back(action); });
@@ -501,7 +519,7 @@ void ShellCanvas::OnMotion(wxMouseEvent &event) {
     lastMouseX = (float)event.GetX();
     lastMouseY = (float)event.GetY();
     mouseIn = true;
-    if (anyOverlayOpen() || menuState().dropdownOpen) {
+    if (inputCaptured(lastMouseX, lastMouseY)) {
         Refresh();
         return;
     }
@@ -534,7 +552,7 @@ void ShellCanvas::OnButton(wxMouseEvent &event) {
     lastMouseX = (float)event.GetX();
     lastMouseY = (float)event.GetY();
     wxEventType type = event.GetEventType();
-    if (anyOverlayOpen() || menuState().dropdownOpen) {
+    if (inputCaptured(lastMouseX, lastMouseY)) {
         if (type == wxEVT_LEFT_DOWN || type == wxEVT_LEFT_DCLICK) {
             leftDown = true;
         } else if (type == wxEVT_LEFT_UP) {
@@ -638,7 +656,9 @@ void ShellCanvas::OnButton(wxMouseEvent &event) {
 void ShellCanvas::OnWheel(wxMouseEvent &event) {
     shiftDown = event.ShiftDown();
     altDown = event.AltDown();
-    if (anyOverlayOpen() || menuState().dropdownOpen) {
+    lastMouseX = (float)event.GetX();
+    lastMouseY = (float)event.GetY();
+    if (inputCaptured(lastMouseX, lastMouseY)) {
         int delta = event.GetWheelDelta();
         if (delta == 0) {
             delta = 120;
