@@ -115,8 +115,8 @@ static void showBookmarkReset() {
 
 
 AppFrame::AppFrame() : lastHandledDemod(nullptr) {
-    window = SDL_CreateWindow(
-        CUBICSDR_TITLE, 1280, 600, SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
+    window = SDL_CreateWindow(CUBICSDR_TITLE, 1280, 600,
+        SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_HIDDEN);
     if (window == nullptr) {
         std::cerr << "window: " << SDL_GetError() << std::endl;
         return;

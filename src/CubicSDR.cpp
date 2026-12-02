@@ -1353,6 +1353,7 @@ void sdlMouseMods(bool &shift, bool &alt) {
 
 int CubicSDR::run() {
     bool running = true;
+    bool shown = false;
     while (running) {
         uint64_t frameStartNs = SDL_GetTicksNS();
         pumpEvents(running);
@@ -1360,6 +1361,10 @@ int CubicSDR::run() {
             break;
         }
         appframe->runFrame();
+        if (!shown) {
+            shown = true;
+            SDL_ShowWindow(appframe->getWindow());
+        }
         uint64_t elapsedNs = SDL_GetTicksNS() - frameStartNs;
         uint64_t budgetNs = (uint64_t)appframe->getFrameIntervalMs() * 1000000ULL;
         if (elapsedNs < budgetNs) {
