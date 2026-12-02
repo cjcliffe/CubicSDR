@@ -1,7 +1,7 @@
 // Copyright (c) Charles J. Cliffe
 // SPDX-License-Identifier: GPL-2.0+
 
-// Pure property-grid state for modem settings: row model, edit buffer,
+// Pure property-grid state for modem settings: row model, value parsing,
 // hit-testing, and scroll math. No shell, no imgui, no modem dependencies.
 
 #pragma once
@@ -12,8 +12,6 @@
 #include <cstring>
 #include <string>
 #include <vector>
-
-#include "Utf8.h"
 
 namespace ModemProps {
 
@@ -177,117 +175,6 @@ inline CommitResult commitValue(const GridRow &row, const std::string &text) {
         return result;
     }
     return result;
-}
-
-struct EditState {
-    std::string text;
-    size_t cursor = 0;
-    bool selectAll = false;
-};
-
-inline void editBegin(EditState &ed, const std::string &initial) {
-    ed.text = initial;
-    ed.cursor = initial.size();
-    ed.selectAll = true;
-}
-
-inline void editClearSelection(EditState &ed) {
-    ed.selectAll = false;
-}
-
-inline void editSelectAll(EditState &ed) {
-    ed.selectAll = true;
-    ed.cursor = ed.text.size();
-}
-
-inline void editInsertText(EditState &ed, const char *utf8, const char *allowed) {
-    if (utf8 == nullptr) {
-        return;
-    }
-    if (ed.selectAll) {
-        ed.text.clear();
-        ed.cursor = 0;
-        ed.selectAll = false;
-    }
-    const char *end = utf8 + std::strlen(utf8);
-    std::string filtered;
-    for (const char *p = utf8; p < end;) {
-        int bytes = utf8CharBytes(p, end);
-        if (allowed == nullptr) {
-            filtered.append(p, (size_t)bytes);
-        } else if (bytes == 1 && std::strchr(allowed, *p) != nullptr) {
-            filtered.push_back(*p);
-        }
-        p += bytes;
-    }
-    if (ed.cursor > ed.text.size()) {
-        ed.cursor = ed.text.size();
-    }
-    ed.text.insert(ed.cursor, filtered);
-    ed.cursor += filtered.size();
-}
-
-inline void editBackspace(EditState &ed) {
-    if (ed.selectAll) {
-        ed.text.clear();
-        ed.cursor = 0;
-        ed.selectAll = false;
-        return;
-    }
-    if (ed.cursor == 0 || ed.text.empty()) {
-        return;
-    }
-    size_t pos = ed.cursor - 1;
-    while (pos > 0 && ((unsigned char)ed.text[pos] & 0xC0) == 0x80) {
-        pos--;
-    }
-    ed.text.erase(pos, ed.cursor - pos);
-    ed.cursor = pos;
-}
-
-inline void editDelete(EditState &ed) {
-    if (ed.selectAll) {
-        ed.text.clear();
-        ed.cursor = 0;
-        ed.selectAll = false;
-        return;
-    }
-    if (ed.cursor >= ed.text.size()) {
-        return;
-    }
-    int bytes = utf8CharBytes(ed.text.c_str() + ed.cursor, ed.text.c_str() + ed.text.size());
-    ed.text.erase(ed.cursor, (size_t)bytes);
-}
-
-inline void editMoveLeft(EditState &ed) {
-    ed.selectAll = false;
-    if (ed.cursor == 0) {
-        return;
-    }
-    size_t pos = ed.cursor - 1;
-    while (pos > 0 && ((unsigned char)ed.text[pos] & 0xC0) == 0x80) {
-        pos--;
-    }
-    ed.cursor = pos;
-}
-
-inline void editMoveRight(EditState &ed) {
-    ed.selectAll = false;
-    if (ed.cursor >= ed.text.size()) {
-        return;
-    }
-    int bytes = utf8CharBytes(ed.text.c_str() + ed.cursor, ed.text.c_str() + ed.text.size());
-    ed.cursor += (size_t)bytes;
-}
-
-inline void editMoveHome(EditState &ed) {
-    ed.selectAll = false;
-    ed.cursor = 0;
-}
-
-inline void editMoveEnd(EditState &ed) {
-    ed.selectAll = false;
-    ed.cursor = ed.text.size();
 }
 
 inline float contentHeight(int numRows, float rowH, float headerH, bool collapsed) {

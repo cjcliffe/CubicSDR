@@ -35,8 +35,8 @@ public:
     void feedEnter();
     void feedLeave();
     void feedFocus(bool focused);
-    void feedDialogKey(const KeyEvent &event, bool down);
-    void feedDialogText(const char *utf8);
+    void feedBackendKey(const KeyEvent &event, bool down);
+    void feedBackendText(const char *utf8);
 
     std::function<void(int, float)> onSplitChanged;
     std::function<void(int)> onSplitDoubleClick;

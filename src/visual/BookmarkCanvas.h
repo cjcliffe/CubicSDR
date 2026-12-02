@@ -29,10 +29,6 @@ public:
     void pollUpdates();
     bool capturesKeys() const;
     void commitEditors() override;
-    void editCopy() override;
-    void editCut() override;
-    void editPaste() override;
-    void editSelectAll() override;
 
 private:
     void drawView(const BgfxEdges &edges, float mx, float my) override;
@@ -62,11 +58,13 @@ private:
 
     int sel = -1;
     float scrollY = 0.0f;
-    ModemProps::EditState searchEdit;
+    char searchBuf[256] = {0};
     bool searchFocused = false;
+    int searchEpoch = 0;
     std::string lastSearch;
-    ModemProps::EditState labelEdit;
+    char labelBuf[256] = {0};
     bool labelEditing = false;
+    int labelEpoch = 0;
     bool groupDropOpen = false;
     float groupDropScroll = 0.0f;
     bool dragging = false;

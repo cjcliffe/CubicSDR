@@ -49,7 +49,7 @@ void dialogClipboardSet(void * /*userData*/, const char *text) {
     GetAppServices().setClipboardText(text);
 }
 
-ImGuiKey mapDialogKey(int code) {
+ImGuiKey mapBackendKey(int code) {
     switch (code) {
     case SHELL_KEY_LEFT:
     case SHELL_KEY_NUMPAD_LEFT:
@@ -180,7 +180,7 @@ void ShellCanvas::queueDialogKey(ImGuiKey key, bool down) {
     numDialogKeys++;
 }
 
-void ShellCanvas::feedDialogKey(const KeyEvent &event, bool down) {
+void ShellCanvas::feedBackendKey(const KeyEvent &event, bool down) {
     bool ctrl = event.ctrl;
     bool shift = event.shift;
     bool alt = event.alt;
@@ -196,10 +196,10 @@ void ShellCanvas::feedDialogKey(const KeyEvent &event, bool down) {
         queueDialogKey(ImGuiMod_Alt, alt);
         dialogAlt = alt;
     }
-    queueDialogKey(mapDialogKey(event.code), down);
+    queueDialogKey(mapBackendKey(event.code), down);
 }
 
-void ShellCanvas::feedDialogText(const char *utf8) {
+void ShellCanvas::feedBackendText(const char *utf8) {
     if (utf8 != nullptr) {
         size_t have = std::strlen(dialogText);
         size_t add = std::strlen(utf8);
@@ -312,10 +312,13 @@ void ShellCanvas::tick() {
 
 void ShellCanvas::render() {
     if (!ensureBackend()) {
-        static bool logged = false;
-        if (!logged) {
-            logged = true;
-            std::fprintf(stderr, "bgfx backend unavailable; rendering disabled\n");
+        // A hidden window may report no pixels yet; only warn once visible.
+        if ((SDL_GetWindowFlags(window) & SDL_WINDOW_HIDDEN) == 0) {
+            static bool logged = false;
+            if (!logged) {
+                logged = true;
+                std::fprintf(stderr, "bgfx backend unavailable; rendering disabled\n");
+            }
         }
         return;
     }

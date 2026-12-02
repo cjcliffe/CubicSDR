@@ -18,6 +18,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 
 namespace {
 
@@ -137,54 +138,6 @@ void BookmarkCanvas::commitEditors() {
     searchFocused = false;
 }
 
-void BookmarkCanvas::editCopy() {
-    ModemProps::EditState *ed = labelEditing ? &labelEdit : (searchFocused ? &searchEdit : nullptr);
-    if (ed == nullptr || !ed->selectAll) {
-        return;
-    }
-    GetAppServices().setClipboardText(ed->text);
-    requestRefresh();
-}
-
-void BookmarkCanvas::editCut() {
-    ModemProps::EditState *ed = labelEditing ? &labelEdit : (searchFocused ? &searchEdit : nullptr);
-    if (ed == nullptr || !ed->selectAll) {
-        return;
-    }
-    GetAppServices().setClipboardText(ed->text);
-    ed->text.clear();
-    ed->cursor = 0;
-    ed->selectAll = false;
-    if (ed == &searchEdit) {
-        rebuild();
-    }
-    requestRefresh();
-}
-
-void BookmarkCanvas::editPaste() {
-    ModemProps::EditState *ed = labelEditing ? &labelEdit : (searchFocused ? &searchEdit : nullptr);
-    if (ed == nullptr) {
-        return;
-    }
-    std::string clip = GetAppServices().getClipboardText();
-    if (!clip.empty()) {
-        ModemProps::editInsertText(*ed, clip.c_str(), nullptr);
-    }
-    if (ed == &searchEdit) {
-        rebuild();
-    }
-    requestRefresh();
-}
-
-void BookmarkCanvas::editSelectAll() {
-    ModemProps::EditState *ed = labelEditing ? &labelEdit : (searchFocused ? &searchEdit : nullptr);
-    if (ed == nullptr) {
-        return;
-    }
-    ModemProps::editSelectAll(*ed);
-    requestRefresh();
-}
-
 void BookmarkCanvas::rebuild() {
     using namespace BookmarkTree;
     input = TreeInput();
@@ -266,7 +219,7 @@ void BookmarkCanvas::rebuild() {
     for (int i = 0; i < 4; i++) {
         input.branchExpanded[i] = branchExpanded[i];
     }
-    std::string searchUtf8 = searchEdit.text;
+    std::string searchUtf8 = searchBuf;
     input.keywords = parseKeywords(std::wstring(searchUtf8.begin(), searchUtf8.end()));
     if (sel >= 0 && sel < (int)rows.size()) {
         hints.prevToken = rows[(size_t)sel].token;
@@ -382,9 +335,9 @@ void BookmarkCanvas::selectRow(int row) {
         } else if (r.type != ItemType::Branch) {
             initial = labelFor(r.token, r.type);
         }
-        labelEdit.text = wstringToUtf8(initial);
-        labelEdit.cursor = labelEdit.text.size();
-        labelEdit.selectAll = false;
+        std::string seeded = wstringToUtf8(initial);
+        std::strncpy(labelBuf, seeded.c_str(), sizeof(labelBuf) - 1);
+        labelBuf[sizeof(labelBuf) - 1] = '\0';
     }
 }
 
@@ -518,7 +471,7 @@ void BookmarkCanvas::commitLabel() {
         labelEditing = false;
         return;
     }
-    std::wstring value = utf8ToWstring(labelEdit.text);
+    std::wstring value = utf8ToWstring(labelBuf);
     if (r.type == ItemType::Active) {
         auto it = demods.find(r.token);
         if (it != demods.end()) {
@@ -544,9 +497,9 @@ void BookmarkCanvas::commitLabel() {
             GetCubicSDR().getBookmarkMgr().updateActiveList();
         }
     } else if (r.type == ItemType::Group) {
-        if (!labelEdit.text.empty() && labelEdit.text != r.group) {
-            GetCubicSDR().getBookmarkMgr().renameGroup(r.group, labelEdit.text);
-            hints.focusToken = "group:" + labelEdit.text;
+        if (labelBuf[0] != '\0' && labelBuf != r.group) {
+            GetCubicSDR().getBookmarkMgr().renameGroup(r.group, labelBuf);
+            hints.focusToken = "group:" + std::string(labelBuf);
             GetCubicSDR().getBookmarkMgr().updateBookmarks();
         }
     }
@@ -621,7 +574,7 @@ void BookmarkCanvas::pressButton(BookmarkTree::PropButton id) {
     }
     case PropButton::AddRange: {
         BookmarkRangeEntryPtr re = makeActiveRangeEntry();
-        std::string name = labelEdit.text.empty() ? "Unnamed" : labelEdit.text;
+        std::string name = labelBuf[0] != '\0' ? labelBuf : "Unnamed";
         re->label = std::wstring(name.begin(), name.end());
         GetCubicSDR().getBookmarkMgr().addRange(re);
         hints.focusToken = ptrToken(re.get(), 'g');
@@ -679,8 +632,9 @@ void BookmarkCanvas::addGroupHere(const std::string &name) {
     GetCubicSDR().getBookmarkMgr().updateBookmarks();
     GetCubicSDR().getBookmarkMgr().updateActiveList();
     rebuild();
+    labelBuf[0] = '\0';
     labelEditing = true;
-    ModemProps::editSelectAll(labelEdit);
+    labelEpoch++;
 }
 
 void BookmarkCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
@@ -732,65 +686,28 @@ void BookmarkCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
     bool inTree = inPanel && ly >= treeY - oy && ly < treeY - oy + treeH;
     int n = (int)rows.size();
 
-    bool searchHasText = !searchEdit.text.empty();
+    bool searchHasText = searchBuf[0] != '\0';
     if (edges.leftPressed && inPanel && ly < searchH) {
         float dx = lx - (w - 14.0f * fs);
         float dy = ly - searchH * 0.5f;
         float rr = 10.0f * fs;
         if (searchHasText && dx * dx + dy * dy <= rr * rr) {
-            searchEdit.text.clear();
-            searchEdit.cursor = 0;
-            searchEdit.selectAll = false;
-            rebuild();
-            n = (int)rows.size();
+            searchBuf[0] = '\0';
+            searchFocused = false;
         } else {
             commitLabel();
             labelEditing = false;
-            searchFocused = true;
-            ModemProps::editSelectAll(searchEdit);
+            if (!searchFocused) {
+                searchFocused = true;
+                searchEpoch++;
+            }
         }
     }
 
-    auto editKeys = [&](ModemProps::EditState &ed, bool &focused) {
-        for (int i = 0; i < edges.numKeys; i++) {
-            switch (edges.keys[i]) {
-            case EditKey::Left:
-                ModemProps::editMoveLeft(ed);
-                break;
-            case EditKey::Right:
-                ModemProps::editMoveRight(ed);
-                break;
-            case EditKey::Home:
-                ModemProps::editMoveHome(ed);
-                break;
-            case EditKey::End:
-                ModemProps::editMoveEnd(ed);
-                break;
-            case EditKey::Backspace:
-                ModemProps::editBackspace(ed);
-                break;
-            case EditKey::Delete:
-                ModemProps::editDelete(ed);
-                break;
-            case EditKey::Escape:
-                focused = false;
-                break;
-            default:
-                break;
-            }
-        }
-        if (focused && edges.text[0] != '\0') {
-            ModemProps::editInsertText(ed, edges.text, nullptr);
-        }
-    };
-
-    if (searchFocused) {
-        editKeys(searchEdit, searchFocused);
-        if (searchEdit.text != lastSearch) {
-            lastSearch = searchEdit.text;
-            rebuild();
-            n = (int)rows.size();
-        }
+    if (searchBuf != lastSearch) {
+        lastSearch = searchBuf;
+        rebuild();
+        n = (int)rows.size();
     }
 
     bool showLabel = false;
@@ -805,53 +722,16 @@ void BookmarkCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
     if (showLabel && edges.leftPressed && inPanel && ly >= labelY - oy && ly < labelY - oy + labelH
         && lx >= labelX) {
         searchFocused = false;
-        labelEditing = true;
-        labelEdit.cursor = labelEdit.text.size();
-        labelEdit.selectAll = false;
+        if (!labelEditing) {
+            labelEditing = true;
+            labelEpoch++;
+        }
     } else if (labelEditing && edges.leftPressed && inPanel) {
         commitLabel();
     }
 
     bool labelWasEditing = labelEditing;
     bool searchWasFocused = searchFocused;
-    if (labelEditing) {
-        for (int i = 0; i < edges.numKeys; i++) {
-            switch (edges.keys[i]) {
-            case EditKey::Left:
-                ModemProps::editMoveLeft(labelEdit);
-                break;
-            case EditKey::Right:
-                ModemProps::editMoveRight(labelEdit);
-                break;
-            case EditKey::Home:
-                ModemProps::editMoveHome(labelEdit);
-                break;
-            case EditKey::End:
-                ModemProps::editMoveEnd(labelEdit);
-                break;
-            case EditKey::Backspace:
-                ModemProps::editBackspace(labelEdit);
-                break;
-            case EditKey::Delete:
-                ModemProps::editDelete(labelEdit);
-                break;
-            case EditKey::Enter:
-                commitLabel();
-                break;
-            case EditKey::Escape:
-                labelEditing = false;
-                break;
-            default:
-                break;
-            }
-            if (!labelEditing) {
-                break;
-            }
-        }
-        if (labelEditing && edges.text[0] != '\0') {
-            ModemProps::editInsertText(labelEdit, edges.text, nullptr);
-        }
-    }
 
     ButtonRect rects[4];
     int nBtn = 0;
@@ -1148,10 +1028,6 @@ void BookmarkCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
         }
     }
 
-    double nowS =
-        std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
-    bool blink = std::fmod(nowS * 2.0, 1.0) < 0.6;
-
     dl->AddRectFilled(ImVec2(ox, oy), ImVec2(ox + w, oy + h), bgCol);
     dl->PushClipRect(ImVec2(ox, oy), ImVec2(ox + w, oy + h), true);
 
@@ -1160,31 +1036,45 @@ void BookmarkCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
     dl->AddRectFilled(ImVec2(ox, oy + 2.0f * fs), ImVec2(ox + w, oy + searchH - 2.0f * fs), fieldCol);
     dl->AddRect(ImVec2(ox, oy + 2.0f * fs), ImVec2(ox + w, oy + searchH - 2.0f * fs), lineCol);
     float textRight = searchHasText ? clearX - 12.0f * fs : ox + w;
-    dl->PushClipRect(ImVec2(ox, oy), ImVec2(textRight, oy + searchH), true);
     if (searchFocused) {
-        float tx = ox + 6.0f * fs;
-        if (searchEdit.selectAll && !searchEdit.text.empty()) {
-            float tw = (float)utf8CountChars(searchEdit.text.c_str(), searchEdit.text.size()) * fontPx * 0.5f;
-            dl->AddRectFilled(
-                ImVec2(tx, oy + 5.0f * fs), ImVec2(tx + tw, oy + searchH - 5.0f * fs), selectCol);
-            drawTrackedText(
-                dl, searchEdit.text.c_str(), tx, clearY, fontPx, IM_COL32_WHITE, TextAlign::Left);
-        } else {
-            drawTrackedText(
-                dl, searchEdit.text.c_str(), tx, clearY, fontPx, textCol, TextAlign::Left);
-            if (blink) {
-                float cx = tx
-                    + (float)utf8CountChars(searchEdit.text.c_str(), searchEdit.cursor) * fontPx * 0.5f;
-                dl->AddLine(ImVec2(cx, oy + 5.0f * fs), ImVec2(cx, oy + searchH - 5.0f * fs), textCol);
-            }
+        if (!anyOverlayOpen()) {
+            ImGui::SetKeyboardFocusHere();
         }
-    } else if (searchHasText) {
-        drawTrackedText(
-            dl, searchEdit.text.c_str(), ox + 6.0f * fs, clearY, fontPx, textCol, TextAlign::Left);
+        ImGui::SetCursorPos(ImVec2(6.0f * fs, 2.0f * fs));
+        ImGui::SetNextItemWidth(textRight - ox - 6.0f * fs);
+        ImGui::PushFont(imguiMonoFont(), fontPx);
+        ImGui::PushStyleColor(ImGuiCol_FrameBg, IM_COL32(0, 0, 0, 0));
+        ImGui::PushStyleColor(ImGuiCol_Text, textCol);
+        ImGui::PushStyleColor(ImGuiCol_TextDisabled, dimCol);
+        ImGui::PushStyleColor(ImGuiCol_TextSelectedBg, selectCol);
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.0f);
+        ImGui::PushStyleVar(
+            ImGuiStyleVar_FramePadding, ImVec2(0.0f, (searchH - 4.0f * fs - fontPx) * 0.5f));
+        ImGui::PushID(searchEpoch);
+        ImGui::InputTextWithHint(
+            "##search", "Search..", searchBuf, sizeof(searchBuf), ImGuiInputTextFlags_AutoSelectAll);
+        bool escOut = !anyOverlayOpen() && ImGui::IsKeyPressed(ImGuiKey_Escape, false)
+            && ImGui::IsItemDeactivated();
+        ImGui::PopID();
+        ImGui::PopStyleVar(2);
+        ImGui::PopStyleColor(4);
+        ImGui::PopFont();
+        if (escOut) {
+            std::strncpy(searchBuf, lastSearch.c_str(), sizeof(searchBuf) - 1);
+            searchBuf[sizeof(searchBuf) - 1] = '\0';
+            searchFocused = false;
+            searchEpoch++;
+        }
     } else {
-        drawTrackedText(dl, "Search..", ox + 6.0f * fs, clearY, fontPx, dimCol, TextAlign::Left);
+        dl->PushClipRect(ImVec2(ox, oy), ImVec2(textRight, oy + searchH), true);
+        if (searchHasText) {
+            drawTrackedText(
+                dl, searchBuf, ox + 6.0f * fs, clearY, fontPx, textCol, TextAlign::Left);
+        } else {
+            drawTrackedText(dl, "Search..", ox + 6.0f * fs, clearY, fontPx, dimCol, TextAlign::Left);
+        }
+        dl->PopClipRect();
     }
-    dl->PopClipRect();
     if (searchHasText) {
         float dx = lx + ox - clearX;
         float dy = ly + oy - clearY;
@@ -1269,27 +1159,33 @@ void BookmarkCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
             ImVec2(ox + 68.0f * fs, labelY), ImVec2(ox + w - 8.0f * fs, labelY + labelH), fieldCol);
         dl->AddRect(ImVec2(ox + 68.0f * fs, labelY), ImVec2(ox + w - 8.0f * fs, labelY + labelH), lineCol);
         if (labelEditing) {
-            float tx = ox + 74.0f * fs;
-            if (labelEdit.selectAll && !labelEdit.text.empty()) {
-                float tw =
-                    (float)utf8CountChars(labelEdit.text.c_str(), labelEdit.text.size()) * fontPx * 0.5f;
-                dl->AddRectFilled(
-                    ImVec2(tx, labelY + 3.0f * fs), ImVec2(tx + tw, labelY + labelH - 3.0f * fs), selectCol);
-                drawTrackedText(dl, labelEdit.text.c_str(), tx, labelY + labelH * 0.5f, fontPx,
-                    IM_COL32_WHITE, TextAlign::Left);
-            } else {
-                drawTrackedText(dl, labelEdit.text.c_str(), tx, labelY + labelH * 0.5f, fontPx, textCol,
-                    TextAlign::Left);
-                if (blink) {
-                    float cx = tx
-                        + (float)utf8CountChars(labelEdit.text.c_str(), labelEdit.cursor) * fontPx * 0.5f;
-                    dl->AddLine(ImVec2(cx, labelY + 3.0f * fs), ImVec2(cx, labelY + labelH - 3.0f * fs),
-                        textCol);
-                }
+            if (!anyOverlayOpen()) {
+                ImGui::SetKeyboardFocusHere();
+            }
+            ImGui::SetCursorPos(ImVec2(74.0f * fs, labelY - oy));
+            ImGui::SetNextItemWidth(ox + w - 8.0f * fs - (ox + 74.0f * fs));
+            ImGui::PushFont(imguiMonoFont(), fontPx);
+            ImGui::PushStyleColor(ImGuiCol_FrameBg, IM_COL32(0, 0, 0, 0));
+            ImGui::PushStyleColor(ImGuiCol_Text, textCol);
+            ImGui::PushStyleColor(ImGuiCol_TextSelectedBg, selectCol);
+            ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.0f);
+            ImGui::PushStyleVar(
+                ImGuiStyleVar_FramePadding, ImVec2(0.0f, (labelH - fontPx) * 0.5f));
+            ImGui::PushID(labelEpoch);
+            bool done = ImGui::InputText(
+                "##label", labelBuf, sizeof(labelBuf), ImGuiInputTextFlags_EnterReturnsTrue);
+            ImGui::PopID();
+            ImGui::PopStyleVar(2);
+            ImGui::PopStyleColor(3);
+            ImGui::PopFont();
+            if (done) {
+                commitLabel();
+            } else if (!anyOverlayOpen() && ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
+                labelEditing = false;
             }
         } else {
-            drawTrackedText(dl, labelEdit.text.c_str(), ox + 74.0f * fs, labelY + labelH * 0.5f, fontPx,
-                textCol, TextAlign::Left);
+            drawTrackedText(dl, labelBuf, ox + 74.0f * fs, labelY + labelH * 0.5f, fontPx, textCol,
+                TextAlign::Left);
         }
     }
     bool anyBtnHover = false;
