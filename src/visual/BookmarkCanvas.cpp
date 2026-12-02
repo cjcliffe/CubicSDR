@@ -13,7 +13,6 @@
 #include "StringUtil.h"
 #include "ui/imgui/DialogState.h"
 
-#include "wx/clipbrd.h"
 #include "wx/cursor.h"
 
 #include <chrono>
@@ -146,10 +145,7 @@ void BookmarkCanvas::editCopy() {
     if (ed == nullptr || !ed->selectAll) {
         return;
     }
-    if (wxTheClipboard->Open()) {
-        wxTheClipboard->SetData(new wxTextDataObject(wxString::FromUTF8(ed->text.c_str())));
-        wxTheClipboard->Close();
-    }
+    GetAppServices().setClipboardText(ed->text);
     requestRefresh();
 }
 
@@ -158,10 +154,7 @@ void BookmarkCanvas::editCut() {
     if (ed == nullptr || !ed->selectAll) {
         return;
     }
-    if (wxTheClipboard->Open()) {
-        wxTheClipboard->SetData(new wxTextDataObject(wxString::FromUTF8(ed->text.c_str())));
-        wxTheClipboard->Close();
-    }
+    GetAppServices().setClipboardText(ed->text);
     ed->text.clear();
     ed->cursor = 0;
     ed->selectAll = false;
@@ -176,14 +169,9 @@ void BookmarkCanvas::editPaste() {
     if (ed == nullptr) {
         return;
     }
-    if (wxTheClipboard->Open()) {
-        if (wxTheClipboard->IsSupported(wxDF_UNICODETEXT)) {
-            wxTextDataObject data;
-            wxTheClipboard->GetData(data);
-            std::string clip = data.GetText().ToStdString();
-            ModemProps::editInsertText(*ed, clip.c_str(), nullptr);
-        }
-        wxTheClipboard->Close();
+    std::string clip = GetAppServices().getClipboardText();
+    if (!clip.empty()) {
+        ModemProps::editInsertText(*ed, clip.c_str(), nullptr);
     }
     if (ed == &searchEdit) {
         rebuild();

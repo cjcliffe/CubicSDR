@@ -20,7 +20,6 @@
 #include "ui/imgui/BgfxBackend.h"
 
 #include <wx/cursor.h>
-#include <wx/event.h>
 
 #include <algorithm>
 #include <cmath>
@@ -413,47 +412,47 @@ void WaterfallCanvas::setMouseZoom(float mouseZoom_in) {
     mouseZoom = mouseZoom_in;
 }
 
-void WaterfallCanvas::OnKeyUp(wxKeyEvent& event) {
-    shiftDown = event.ShiftDown();
-    altDown = event.AltDown();
-    ctrlDown = event.ControlDown();
-    switch (event.GetKeyCode()) {
-    case WXK_UP:
-    case WXK_NUMPAD_UP:
+void WaterfallCanvas::OnKeyUp(KeyEvent& event) {
+    shiftDown = event.shift;
+    altDown = event.alt;
+    ctrlDown = event.ctrl;
+    switch (event.code) {
+    case SHELL_KEY_UP:
+    case SHELL_KEY_NUMPAD_UP:
         scaleMove = 0.0;
         zoom = 1.0;
         if (mouseZoom != 1.0) {
             mouseZoom = 0.95f;
         }
         break;
-    case WXK_DOWN:
-    case WXK_NUMPAD_DOWN:
+    case SHELL_KEY_DOWN:
+    case SHELL_KEY_NUMPAD_DOWN:
         scaleMove = 0.0;
         zoom = 1.0;
         if (mouseZoom != 1.0) {
             mouseZoom = 1.05f;
         }
         break;
-    case WXK_LEFT:
-    case WXK_NUMPAD_LEFT:
-    case WXK_RIGHT:
-    case WXK_NUMPAD_RIGHT:
+    case SHELL_KEY_LEFT:
+    case SHELL_KEY_NUMPAD_LEFT:
+    case SHELL_KEY_RIGHT:
+    case SHELL_KEY_NUMPAD_RIGHT:
         freqMoving = false;
         break;
     }
 }
 
-void WaterfallCanvas::OnKeyDown(wxKeyEvent& event) {
-    shiftDown = event.ShiftDown();
-    altDown = event.AltDown();
-    ctrlDown = event.ControlDown();
+void WaterfallCanvas::OnKeyDown(KeyEvent& event) {
+    shiftDown = event.shift;
+    altDown = event.alt;
+    ctrlDown = event.ctrl;
 
     long long originalFreq = getCenterFrequency();
     long long freq = originalFreq;
 
-    switch (event.GetKeyCode()) {
-    case WXK_UP:
-    case WXK_NUMPAD_UP:
+    switch (event.code) {
+    case SHELL_KEY_UP:
+    case SHELL_KEY_NUMPAD_UP:
         if (!shiftDown) {
             mouseZoom = 1.0;
             zoom = 0.95f;
@@ -461,8 +460,8 @@ void WaterfallCanvas::OnKeyDown(wxKeyEvent& event) {
             scaleMove = 1.0;
         }
         break;
-    case WXK_DOWN:
-    case WXK_NUMPAD_DOWN:
+    case SHELL_KEY_DOWN:
+    case SHELL_KEY_NUMPAD_DOWN:
         if (!shiftDown) {
             mouseZoom = 1.0;
             zoom = 1.05f;
@@ -470,8 +469,8 @@ void WaterfallCanvas::OnKeyDown(wxKeyEvent& event) {
             scaleMove = -1.0;
         }
         break;
-    case WXK_RIGHT:
-    case WXK_NUMPAD_RIGHT:
+    case SHELL_KEY_RIGHT:
+    case SHELL_KEY_NUMPAD_RIGHT:
         if (isView) {
             freqMove = shiftDown ? 5.0 : 1.0;
             freqMoving = true;
@@ -479,8 +478,8 @@ void WaterfallCanvas::OnKeyDown(wxKeyEvent& event) {
             freq += shiftDown ? (getBandwidth() * 10) : (getBandwidth() / 2);
         }
         break;
-    case WXK_LEFT:
-    case WXK_NUMPAD_LEFT:
+    case SHELL_KEY_LEFT:
+    case SHELL_KEY_NUMPAD_LEFT:
         if (isView) {
             freqMove = shiftDown ? -5.0 : -1.0;
             freqMoving = true;
@@ -488,7 +487,7 @@ void WaterfallCanvas::OnKeyDown(wxKeyEvent& event) {
             freq -= shiftDown ? (getBandwidth() * 10) : (getBandwidth() / 2);
         }
         break;
-    case WXK_SPACE:
+    case SHELL_KEY_SPACE:
         if (hoverDemod) {
             wxGetApp().showFrequencyInput(FDIALOG_TARGET_DEFAULT, hoverDemod);
         } else if (isView) {
@@ -526,7 +525,6 @@ void WaterfallCanvas::OnKeyDown(wxKeyEvent& event) {
 #endif
         break;
     default:
-        event.Skip();
         return;
     }
 

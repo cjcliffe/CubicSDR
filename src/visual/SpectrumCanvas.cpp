@@ -20,7 +20,6 @@
 #include "WaterfallCanvas.h"
 
 #include <wx/cursor.h>
-#include <wx/event.h>
 
 #include <algorithm>
 #include <cfloat>
@@ -258,24 +257,24 @@ void SpectrumCanvas::onLeaveView() {
     rightDown = false;
 }
 
-void SpectrumCanvas::OnKeyDown(wxKeyEvent& event) {
-    shiftDown = event.ShiftDown();
-    altDown = event.AltDown();
-    ctrlDown = event.ControlDown();
+void SpectrumCanvas::OnKeyDown(KeyEvent& event) {
+    shiftDown = event.shift;
+    altDown = event.alt;
+    ctrlDown = event.ctrl;
 
-    switch (event.GetKeyCode()) {
+    switch (event.code) {
     case 'B':
         setShowDb(!getShowDb());
         break;
     default:
-        event.Skip();
+        break;
     }
 }
 
-void SpectrumCanvas::OnKeyUp(wxKeyEvent& event) {
-    shiftDown = event.ShiftDown();
-    altDown = event.AltDown();
-    ctrlDown = event.ControlDown();
+void SpectrumCanvas::OnKeyUp(KeyEvent& event) {
+    shiftDown = event.shift;
+    altDown = event.alt;
+    ctrlDown = event.ctrl;
 }
 
 void SpectrumCanvas::drawView(const BgfxEdges &edges, float mx, float my) {

@@ -11,9 +11,9 @@
 #include <wx/sizer.h>
 #include <wx/bitmap.h>
 #include <wx/statbmp.h>
-#include <wx/tooltip.h>
 #include <wx/timer.h>
 
+#include "ui/imgui/KeyEvent.h"
 #include "ui/imgui/ShellCanvas.h"
 #include "ScopeCanvas.h"
 #include "SpectrumCanvas.h"
@@ -58,9 +58,9 @@ public:
     void setMainWaterfallFFTSize(int fftSize);
     void setScopeDeviceName(std::string deviceName);
 
-    int OnGlobalKeyDown(wxKeyEvent &event);
-    int OnGlobalKeyUp(wxKeyEvent &event);
-    int OnGlobalChar(wxKeyEvent &event);
+    int OnGlobalKeyDown(KeyEvent &event);
+    int OnGlobalKeyUp(KeyEvent &event);
+    int OnGlobalChar(KeyEvent &event);
 
     void setWaterfallLinesPerSecond(int lps);
     void setSpectrumAvgSpeed(double avg);
@@ -87,8 +87,6 @@ public:
 #ifdef _WIN32
 	bool canFocus();
 #endif
-    //set tooltip to window
-    void setStatusText(wxWindow* window, const std::string& statusText);
     void setStatusText(const std::string& statusText, int value);
     bool dispatchMenuAction(int id);
     wxString getSettingsLabel(const std::string& settingsName,
@@ -195,8 +193,6 @@ private:
 
 	std::vector<std::string> antennaNames;
 
-
-    std::string lastToolTip;
 
 #ifdef ENABLE_DIGITAL_LAB
     ModeSelectorCanvas *demodModeSelectorAdv;

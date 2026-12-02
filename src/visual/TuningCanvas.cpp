@@ -17,7 +17,6 @@
 #include "ui/imgui/DialogState.h"
 
 #include <wx/cursor.h>
-#include <wx/event.h>
 
 #include <cmath>
 #include <string>
@@ -186,10 +185,10 @@ void TuningCanvas::setHalfBand(bool hb) {
     requestRefresh();
 }
 
-void TuningCanvas::OnKeyDown(wxKeyEvent &event) {
-    view.shiftDown = event.ShiftDown();
-    view.altDown = event.AltDown();
-    if (event.GetKeyCode() == WXK_SPACE) {
+void TuningCanvas::OnKeyDown(KeyEvent &event) {
+    view.shiftDown = event.shift;
+    view.altDown = event.alt;
+    if (event.code == SHELL_KEY_SPACE) {
         if (view.hoverState == TUNING_HOVER_CENTER) {
             wxGetApp().showFrequencyInput(FDIALOG_TARGET_CENTERFREQ);
         } else if (view.hoverState == TUNING_HOVER_FREQ) {
@@ -202,9 +201,9 @@ void TuningCanvas::OnKeyDown(wxKeyEvent &event) {
     }
 }
 
-void TuningCanvas::OnKeyUp(wxKeyEvent &event) {
-    view.shiftDown = event.ShiftDown();
-    view.altDown = event.AltDown();
+void TuningCanvas::OnKeyUp(KeyEvent &event) {
+    view.shiftDown = event.shift;
+    view.altDown = event.alt;
 }
 
 TuningCanvas::ActiveState TuningCanvas::getHoverState() {

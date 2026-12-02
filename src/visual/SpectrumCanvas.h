@@ -7,11 +7,10 @@
 #include <string>
 #include <vector>
 
-#include "wx/event.h"
 
 #include "ui/imgui/PanelView.h"
 
-class wxKeyEvent;
+#include "ui/imgui/KeyEvent.h"
 #include "SpectrumVisualProcessor.h"
 
 class WaterfallCanvas;
@@ -22,8 +21,8 @@ public:
     ~SpectrumCanvas() override;
 
     // Public because AppFrame::OnGlobalKeyDown/OnGlobalKeyUp forward here.
-    void OnKeyDown(wxKeyEvent& event);
-    void OnKeyUp(wxKeyEvent& event);
+    void OnKeyDown(KeyEvent& event);
+    void OnKeyUp(KeyEvent& event);
 
     void attachWaterfallCanvas(WaterfallCanvas *canvas_in);
     void moveCenterFrequency(long long freqChange);

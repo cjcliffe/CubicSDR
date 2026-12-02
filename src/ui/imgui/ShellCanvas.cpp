@@ -21,7 +21,6 @@
 #include "ColorTheme.h"
 #include "CubicSDR.h"
 #include "AppFrame.h"
-#include "wx/clipbrd.h"
 #include "wx/cursor.h"
 #include "wx/dcclient.h"
 #include "wx/image.h"
@@ -40,14 +39,7 @@ namespace {
 std::string g_dialogClipboardText;
 
 const char *dialogClipboardGet(void * /*userData*/) {
-    if (wxTheClipboard->Open()) {
-        if (wxTheClipboard->IsSupported(wxDF_TEXT)) {
-            wxTextDataObject data;
-            wxTheClipboard->GetData(data);
-            g_dialogClipboardText = data.GetText().ToStdString();
-        }
-        wxTheClipboard->Close();
-    }
+    g_dialogClipboardText = GetAppServices().getClipboardText();
     return g_dialogClipboardText.c_str();
 }
 
@@ -55,54 +47,51 @@ void dialogClipboardSet(void * /*userData*/, const char *text) {
     if (text == nullptr) {
         return;
     }
-    if (wxTheClipboard->Open()) {
-        wxTheClipboard->SetData(new wxTextDataObject(wxString::FromUTF8(text)));
-        wxTheClipboard->Close();
-    }
+    GetAppServices().setClipboardText(text);
 }
 
 ImGuiKey mapDialogKey(int code) {
     switch (code) {
-    case WXK_LEFT:
-    case WXK_NUMPAD_LEFT:
+    case SHELL_KEY_LEFT:
+    case SHELL_KEY_NUMPAD_LEFT:
         return ImGuiKey_LeftArrow;
-    case WXK_RIGHT:
-    case WXK_NUMPAD_RIGHT:
+    case SHELL_KEY_RIGHT:
+    case SHELL_KEY_NUMPAD_RIGHT:
         return ImGuiKey_RightArrow;
-    case WXK_UP:
-    case WXK_NUMPAD_UP:
+    case SHELL_KEY_UP:
+    case SHELL_KEY_NUMPAD_UP:
         return ImGuiKey_UpArrow;
-    case WXK_DOWN:
-    case WXK_NUMPAD_DOWN:
+    case SHELL_KEY_DOWN:
+    case SHELL_KEY_NUMPAD_DOWN:
         return ImGuiKey_DownArrow;
-    case WXK_HOME:
-    case WXK_NUMPAD_HOME:
+    case SHELL_KEY_HOME:
+    case SHELL_KEY_NUMPAD_HOME:
         return ImGuiKey_Home;
-    case WXK_END:
-    case WXK_NUMPAD_END:
+    case SHELL_KEY_END:
+    case SHELL_KEY_NUMPAD_END:
         return ImGuiKey_End;
-    case WXK_PAGEUP:
-    case WXK_NUMPAD_PAGEUP:
+    case SHELL_KEY_PAGEUP:
+    case SHELL_KEY_NUMPAD_PAGEUP:
         return ImGuiKey_PageUp;
-    case WXK_PAGEDOWN:
-    case WXK_NUMPAD_PAGEDOWN:
+    case SHELL_KEY_PAGEDOWN:
+    case SHELL_KEY_NUMPAD_PAGEDOWN:
         return ImGuiKey_PageDown;
-    case WXK_INSERT:
-    case WXK_NUMPAD_INSERT:
+    case SHELL_KEY_INSERT:
+    case SHELL_KEY_NUMPAD_INSERT:
         return ImGuiKey_Insert;
-    case WXK_DELETE:
-    case WXK_NUMPAD_DELETE:
+    case SHELL_KEY_DELETE:
+    case SHELL_KEY_NUMPAD_DELETE:
         return ImGuiKey_Delete;
-    case WXK_BACK:
+    case SHELL_KEY_BACK:
         return ImGuiKey_Backspace;
-    case WXK_TAB:
+    case SHELL_KEY_TAB:
         return ImGuiKey_Tab;
-    case WXK_RETURN:
-    case WXK_NUMPAD_ENTER:
+    case SHELL_KEY_RETURN:
+    case SHELL_KEY_NUMPAD_ENTER:
         return ImGuiKey_Enter;
-    case WXK_ESCAPE:
+    case SHELL_KEY_ESCAPE:
         return ImGuiKey_Escape;
-    case WXK_SPACE:
+    case SHELL_KEY_SPACE:
         return ImGuiKey_Space;
     default:
         break;
@@ -113,8 +102,8 @@ ImGuiKey mapDialogKey(int code) {
     if (code >= '0' && code <= '9') {
         return (ImGuiKey)(ImGuiKey_0 + code - '0');
     }
-    if (code >= WXK_NUMPAD0 && code <= WXK_NUMPAD9) {
-        return (ImGuiKey)(ImGuiKey_Keypad0 + code - WXK_NUMPAD0);
+    if (code >= SHELL_KEY_NUMPAD0 && code <= SHELL_KEY_NUMPAD9) {
+        return (ImGuiKey)(ImGuiKey_Keypad0 + code - SHELL_KEY_NUMPAD0);
     }
     return ImGuiKey_None;
 }
@@ -183,9 +172,7 @@ void ShellCanvas::attachPanel(int panelId, PanelView *panel) {
             }
         };
         panel->onFocusRequest = [panel]() { panel->setFocused(true); };
-        panel->onHelpTip = [this](const std::string &tip) {
-            wxGetApp().getAppFrame()->setStatusText(this, tip);
-        };
+        panel->onHelpTip = [this](const std::string &tip) { menuState().statusText = tip; };
         panel->onDeferAction = [this](std::function<void()> action) { deferred.push_back(action); };
     }
     Refresh();
@@ -200,10 +187,10 @@ void ShellCanvas::queueDialogKey(ImGuiKey key, bool down) {
     numDialogKeys++;
 }
 
-void ShellCanvas::feedDialogKey(const wxKeyEvent &event, bool down) {
-    bool ctrl = event.ControlDown();
-    bool shift = event.ShiftDown();
-    bool alt = event.AltDown();
+void ShellCanvas::feedDialogKey(const KeyEvent &event, bool down) {
+    bool ctrl = event.ctrl;
+    bool shift = event.shift;
+    bool alt = event.alt;
     if (ctrl != dialogCtrl) {
         queueDialogKey(ImGuiMod_Ctrl, ctrl);
         dialogCtrl = ctrl;
@@ -216,7 +203,7 @@ void ShellCanvas::feedDialogKey(const wxKeyEvent &event, bool down) {
         queueDialogKey(ImGuiMod_Alt, alt);
         dialogAlt = alt;
     }
-    queueDialogKey(mapDialogKey(event.GetKeyCode()), down);
+    queueDialogKey(mapDialogKey(event.code), down);
     Refresh();
 }
 

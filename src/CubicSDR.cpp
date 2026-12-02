@@ -16,10 +16,12 @@
 #endif
 
 #include "CubicSDR.h"
+#include "ui/imgui/KeyEvent.h"
 #include "Frequency.h"
 #include <wx/stdpaths.h>
 #include <wx/filename.h>
 #include <wx/msgdlg.h>
+#include <wx/clipbrd.h>
 #include "TuneRange.h"
 
 #ifdef _WIN32
@@ -549,12 +551,7 @@ void CubicSDR::sdrThreadNotify(SDRThread::SDRThreadState state, const std::strin
     }
     if (state == SDRThread::SDR_THREAD_FAILED) {
         notifyMessage = message;
-//        wxMessageDialog *info;
-//        info = new wxMessageDialog(NULL, message, wxT("Error initializing device"), wxOK | wxICON_ERROR);
-//        info->ShowModal();
     }
-    //if (appframe) { appframe->SetStatusText(message); }
-  
 }
 
 
@@ -1045,8 +1042,24 @@ void CubicSDR::showMessage(const std::string &title, const std::string &message)
     wxMessageBox(message, title, wxICON_INFORMATION);
 }
 
-void CubicSDR::showStatusText(const std::string &text) {
-    getAppFrame()->GetStatusBar()->SetStatusText(text);
+std::string CubicSDR::getClipboardText() {
+    std::string text;
+    if (wxTheClipboard->Open()) {
+        if (wxTheClipboard->IsSupported(wxDF_UNICODETEXT) || wxTheClipboard->IsSupported(wxDF_TEXT)) {
+            wxTextDataObject data;
+            wxTheClipboard->GetData(data);
+            text = data.GetText().ToStdString();
+        }
+        wxTheClipboard->Close();
+    }
+    return text;
+}
+
+void CubicSDR::setClipboardText(const std::string &text) {
+    if (wxTheClipboard->Open()) {
+        wxTheClipboard->SetData(new wxTextDataObject(wxString::FromUTF8(text.c_str())));
+        wxTheClipboard->Close();
+    }
 }
 
 bool CubicSDR::getBookmarkBranchExpandState(const std::string &branch) {
@@ -1203,6 +1216,94 @@ bool CubicSDR::isShuttingDown()
     return shuttingDown.load();
 }
 
+namespace {
+
+int translateKeyCode(int code) {
+    if (code >= WXK_NUMPAD0 && code <= WXK_NUMPAD9) {
+        return SHELL_KEY_NUMPAD0 + (code - WXK_NUMPAD0);
+    }
+    if (code >= WXK_F1 && code <= WXK_F24) {
+        return SHELL_KEY_F1 + (code - WXK_F1);
+    }
+    switch (code) {
+    case WXK_BACK:
+        return SHELL_KEY_BACK;
+    case WXK_TAB:
+        return SHELL_KEY_TAB;
+    case WXK_RETURN:
+        return SHELL_KEY_RETURN;
+    case WXK_ESCAPE:
+        return SHELL_KEY_ESCAPE;
+    case WXK_SPACE:
+        return SHELL_KEY_SPACE;
+    case WXK_DELETE:
+        return SHELL_KEY_DELETE;
+    case WXK_INSERT:
+        return SHELL_KEY_INSERT;
+    case WXK_HOME:
+        return SHELL_KEY_HOME;
+    case WXK_END:
+        return SHELL_KEY_END;
+    case WXK_PAGEUP:
+        return SHELL_KEY_PAGEUP;
+    case WXK_PAGEDOWN:
+        return SHELL_KEY_PAGEDOWN;
+    case WXK_LEFT:
+        return SHELL_KEY_LEFT;
+    case WXK_UP:
+        return SHELL_KEY_UP;
+    case WXK_RIGHT:
+        return SHELL_KEY_RIGHT;
+    case WXK_DOWN:
+        return SHELL_KEY_DOWN;
+    case WXK_SHIFT:
+        return SHELL_KEY_SHIFT;
+    case WXK_CONTROL:
+        return SHELL_KEY_CONTROL;
+    case WXK_MENU:
+        return SHELL_KEY_MENU;
+    case WXK_WINDOWS_MENU:
+        return SHELL_KEY_WINDOWS_MENU;
+    case WXK_NUMPAD_ENTER:
+        return SHELL_KEY_NUMPAD_ENTER;
+    case WXK_NUMPAD_LEFT:
+        return SHELL_KEY_NUMPAD_LEFT;
+    case WXK_NUMPAD_UP:
+        return SHELL_KEY_NUMPAD_UP;
+    case WXK_NUMPAD_RIGHT:
+        return SHELL_KEY_NUMPAD_RIGHT;
+    case WXK_NUMPAD_DOWN:
+        return SHELL_KEY_NUMPAD_DOWN;
+    case WXK_NUMPAD_INSERT:
+        return SHELL_KEY_NUMPAD_INSERT;
+    case WXK_NUMPAD_DELETE:
+        return SHELL_KEY_NUMPAD_DELETE;
+    case WXK_NUMPAD_HOME:
+        return SHELL_KEY_NUMPAD_HOME;
+    case WXK_NUMPAD_END:
+        return SHELL_KEY_NUMPAD_END;
+    case WXK_NUMPAD_PAGEUP:
+        return SHELL_KEY_NUMPAD_PAGEUP;
+    case WXK_NUMPAD_PAGEDOWN:
+        return SHELL_KEY_NUMPAD_PAGEDOWN;
+    default:
+        return code;
+    }
+}
+
+KeyEvent translateKeyEvent(const wxKeyEvent &event, bool charHook) {
+    KeyEvent key;
+    key.code = translateKeyCode(event.GetKeyCode());
+    key.unicode = event.GetUnicodeKey();
+    key.shift = event.ShiftDown();
+    key.ctrl = event.ControlDown();
+    key.alt = event.AltDown();
+    key.charHook = charHook;
+    return key;
+}
+
+} // namespace
+
 int CubicSDR::FilterEvent(wxEvent& event) {
     if (!appframe) {
         return -1;
@@ -1210,21 +1311,24 @@ int CubicSDR::FilterEvent(wxEvent& event) {
 
     if (event.GetEventType() == wxEVT_KEY_DOWN || event.GetEventType() == wxEVT_CHAR_HOOK) {
         bool wasOpen = dialogState().open;
-        int result = appframe->OnGlobalKeyDown((wxKeyEvent&)event);
+        KeyEvent key = translateKeyEvent((wxKeyEvent&)event, event.GetEventType() == wxEVT_CHAR_HOOK);
+        int result = appframe->OnGlobalKeyDown(key);
         if (!wasOpen && dialogState().open) {
             dialogState().suppressCharOnce = true;
         }
         return result;
     }
-    
+
     if (event.GetEventType() == wxEVT_KEY_UP || event.GetEventType() == wxEVT_CHAR_HOOK) {
-        return appframe->OnGlobalKeyUp((wxKeyEvent&)event);
+        KeyEvent key = translateKeyEvent((wxKeyEvent&)event, event.GetEventType() == wxEVT_CHAR_HOOK);
+        return appframe->OnGlobalKeyUp(key);
     }
 
     if (event.GetEventType() == wxEVT_CHAR) {
-        return appframe->OnGlobalChar((wxKeyEvent&)event);
+        KeyEvent key = translateKeyEvent((wxKeyEvent&)event, false);
+        return appframe->OnGlobalChar(key);
     }
-    
+
     return -1;  // process normally
 }
 

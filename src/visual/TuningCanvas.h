@@ -7,7 +7,7 @@
 
 #include <string>
 
-class wxKeyEvent;
+#include "ui/imgui/KeyEvent.h"
 
 class TuningCanvas : public PanelView {
 public:
@@ -29,8 +29,8 @@ public:
 
     void setHelpTip(std::string tip);
     void setHalfBand(bool hb);
-    void OnKeyDown(wxKeyEvent &event);
-    void OnKeyUp(wxKeyEvent &event);
+    void OnKeyDown(KeyEvent &event);
+    void OnKeyUp(KeyEvent &event);
     ActiveState getHoverState();
 
     void frameUpdate() override;

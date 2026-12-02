@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include "ui/imgui/KeyEvent.h"
 #include "ui/imgui/PanelView.h"
 #include "ui/imgui/imgui_bgfx.h"
 
@@ -27,7 +28,7 @@ public:
     PanelView *panelAt(float x, float y);
     bool panelContainsScreen(int panelId, const wxPoint &screenPt);
     void tick();
-    void feedDialogKey(const wxKeyEvent &event, bool down);
+    void feedDialogKey(const KeyEvent &event, bool down);
     void feedDialogText(const char *utf8);
 
     std::function<void(int, float)> onSplitChanged;

@@ -10,11 +10,10 @@
 #include <string>
 #include <vector>
 
-#include "wx/event.h"
 
 #include "ui/imgui/PanelView.h"
 
-class wxKeyEvent;
+#include "ui/imgui/KeyEvent.h"
 #include "ui/imgui/imgui_bgfx.h"
 #include "ColorTheme.h"
 #include "DemodulatorMgr.h"
@@ -61,8 +60,8 @@ public:
     long long getBandwidth() const;
 
     // Public because AppFrame::OnGlobalKeyDown/OnGlobalKeyUp forward here.
-    void OnKeyDown(wxKeyEvent& event);
-    void OnKeyUp(wxKeyEvent& event);
+    void OnKeyDown(KeyEvent& event);
+    void OnKeyUp(KeyEvent& event);
 
     // Public because called by SpectrumCanvas.
     void setMouseZoom(float mouseZoom_in);

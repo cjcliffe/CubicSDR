@@ -11,7 +11,6 @@
 #include "wx/wx.h"
 #endif
 
-#include "wx/numdlg.h"
 #include "wx/filedlg.h"
 
 #if !wxUSE_GLCANVAS
@@ -2486,32 +2485,32 @@ void AppFrame::gkNudge(const DemodulatorInstancePtr& demod, int snap) {
 
 static bool modemPropKey(int code, EditKey &key) {
     switch (code) {
-    case WXK_LEFT:
+    case SHELL_KEY_LEFT:
         key = EditKey::Left;
         return true;
-    case WXK_RIGHT:
+    case SHELL_KEY_RIGHT:
         key = EditKey::Right;
         return true;
-    case WXK_HOME:
+    case SHELL_KEY_HOME:
         key = EditKey::Home;
         return true;
-    case WXK_END:
+    case SHELL_KEY_END:
         key = EditKey::End;
         return true;
-    case WXK_BACK:
+    case SHELL_KEY_BACK:
         key = EditKey::Backspace;
         return true;
-    case WXK_DELETE:
+    case SHELL_KEY_DELETE:
         key = EditKey::Delete;
         return true;
-    case WXK_RETURN:
-    case WXK_NUMPAD_ENTER:
+    case SHELL_KEY_RETURN:
+    case SHELL_KEY_NUMPAD_ENTER:
         key = EditKey::Enter;
         return true;
-    case WXK_ESCAPE:
+    case SHELL_KEY_ESCAPE:
         key = EditKey::Escape;
         return true;
-    case WXK_TAB:
+    case SHELL_KEY_TAB:
         key = EditKey::Tab;
         return true;
     default:
@@ -2520,12 +2519,12 @@ static bool modemPropKey(int code, EditKey &key) {
     return false;
 }
 
-static void forwardEditKey(wxKeyEvent &event, PanelView *target) {
-    if (event.GetEventType() != wxEVT_KEY_DOWN) {
+static void forwardEditKey(KeyEvent &event, PanelView *target) {
+    if (event.charHook) {
         return;
     }
-    int code = event.GetKeyCode();
-    if (event.ControlDown() && !event.AltDown()) {
+    int code = event.code;
+    if (event.ctrl && !event.alt) {
         if (code == 'C' || code == 'c' || code == 3) {
             target->editCopy();
         } else if (code == 'X' || code == 'x' || code == 24) {
@@ -2545,7 +2544,7 @@ static void forwardEditKey(wxKeyEvent &event, PanelView *target) {
     }
 }
 
-int AppFrame::OnGlobalKeyDown(wxKeyEvent &event) {
+int AppFrame::OnGlobalKeyDown(KeyEvent &event) {
     if (!this->IsActive()) {
         return -1;
     }
@@ -2554,39 +2553,39 @@ int AppFrame::OnGlobalKeyDown(wxKeyEvent &event) {
         shell->feedDialogKey(event, true);
     }
     if (anyOverlayOpen()) {
-        if (!event.ControlDown() && !event.AltDown()) {
-            int code = event.GetKeyCode();
-            bool controlKey = (code >= WXK_F1 && code <= WXK_F24);
+        if (!event.ctrl && !event.alt) {
+            int code = event.code;
+            bool controlKey = (code >= SHELL_KEY_F1 && code <= SHELL_KEY_F24);
             switch (code) {
-            case WXK_BACK:
-            case WXK_TAB:
-            case WXK_RETURN:
-            case WXK_ESCAPE:
-            case WXK_DELETE:
-            case WXK_INSERT:
-            case WXK_HOME:
-            case WXK_END:
-            case WXK_PAGEUP:
-            case WXK_PAGEDOWN:
-            case WXK_LEFT:
-            case WXK_RIGHT:
-            case WXK_UP:
-            case WXK_DOWN:
-            case WXK_SHIFT:
-            case WXK_CONTROL:
-            case WXK_MENU:
-            case WXK_WINDOWS_MENU:
-            case WXK_NUMPAD_ENTER:
-            case WXK_NUMPAD_LEFT:
-            case WXK_NUMPAD_RIGHT:
-            case WXK_NUMPAD_UP:
-            case WXK_NUMPAD_DOWN:
-            case WXK_NUMPAD_INSERT:
-            case WXK_NUMPAD_DELETE:
-            case WXK_NUMPAD_HOME:
-            case WXK_NUMPAD_END:
-            case WXK_NUMPAD_PAGEUP:
-            case WXK_NUMPAD_PAGEDOWN:
+            case SHELL_KEY_BACK:
+            case SHELL_KEY_TAB:
+            case SHELL_KEY_RETURN:
+            case SHELL_KEY_ESCAPE:
+            case SHELL_KEY_DELETE:
+            case SHELL_KEY_INSERT:
+            case SHELL_KEY_HOME:
+            case SHELL_KEY_END:
+            case SHELL_KEY_PAGEUP:
+            case SHELL_KEY_PAGEDOWN:
+            case SHELL_KEY_LEFT:
+            case SHELL_KEY_RIGHT:
+            case SHELL_KEY_UP:
+            case SHELL_KEY_DOWN:
+            case SHELL_KEY_SHIFT:
+            case SHELL_KEY_CONTROL:
+            case SHELL_KEY_MENU:
+            case SHELL_KEY_WINDOWS_MENU:
+            case SHELL_KEY_NUMPAD_ENTER:
+            case SHELL_KEY_NUMPAD_LEFT:
+            case SHELL_KEY_NUMPAD_RIGHT:
+            case SHELL_KEY_NUMPAD_UP:
+            case SHELL_KEY_NUMPAD_DOWN:
+            case SHELL_KEY_NUMPAD_INSERT:
+            case SHELL_KEY_NUMPAD_DELETE:
+            case SHELL_KEY_NUMPAD_HOME:
+            case SHELL_KEY_NUMPAD_END:
+            case SHELL_KEY_NUMPAD_PAGEUP:
+            case SHELL_KEY_NUMPAD_PAGEDOWN:
                 controlKey = true;
                 break;
             default:
@@ -2609,7 +2608,7 @@ int AppFrame::OnGlobalKeyDown(wxKeyEvent &event) {
 
     
     if (modemProps && (modemProps->hasFocus() || modemProps->isMouseInView() || modemProps->capturesKeys())) {
-        bool ctrlChord = event.ControlDown() && !event.AltDown();
+        bool ctrlChord = event.ctrl && !event.alt;
         forwardEditKey(event, modemProps);
         return ctrlChord ? 1 : -1;
     }
@@ -2622,8 +2621,8 @@ int AppFrame::OnGlobalKeyDown(wxKeyEvent &event) {
     // Ctrl+B shares the bookmark menu toggle path, Ctrl+D the device
     // selector path. Only B and D are claimed here; every other Ctrl
     // combination keeps its previous behavior below.
-    if (event.ControlDown() && !event.AltDown()) {
-        int keyCode = event.GetKeyCode();
+    if (event.ctrl && !event.alt) {
+        int keyCode = event.code;
         if (keyCode == 'B' || keyCode == 'b' || keyCode == 2) {
             toggleBookmarks();
             return 1;
@@ -2644,29 +2643,29 @@ int AppFrame::OnGlobalKeyDown(wxKeyEvent &event) {
 
     // AltGr chords pass through: filtering them would swallow the
     // translated CHAR they produce.
-    if (event.ControlDown() && event.AltDown()) {
+    if (event.ctrl && event.alt) {
         return -1;
     }
     
-    if (event.ControlDown()) {
+    if (event.ctrl) {
         return 1;
     }
     
-    if (event.ShiftDown()) {
+    if (event.shift) {
         if (snap != 1) {
             snap /= 2;
         }
     }
     
-    switch (event.GetKeyCode()) {
-        case WXK_UP:
-        case WXK_NUMPAD_UP:
-        case WXK_DOWN:
-        case WXK_NUMPAD_DOWN:
-        case WXK_LEFT:
-        case WXK_NUMPAD_LEFT:
-        case WXK_RIGHT:
-        case WXK_NUMPAD_RIGHT:
+    switch (event.code) {
+        case SHELL_KEY_UP:
+        case SHELL_KEY_NUMPAD_UP:
+        case SHELL_KEY_DOWN:
+        case SHELL_KEY_NUMPAD_DOWN:
+        case SHELL_KEY_LEFT:
+        case SHELL_KEY_NUMPAD_LEFT:
+        case SHELL_KEY_RIGHT:
+        case SHELL_KEY_NUMPAD_RIGHT:
             waterfallCanvas->OnKeyDown(event);  // TODO: Move the stuff from there to here
             return 1;
         case 'V':
@@ -2684,9 +2683,9 @@ int AppFrame::OnGlobalKeyDown(wxKeyEvent &event) {
         case 'N':
         case 'W':
             return 1;
-        case WXK_TAB:
+        case SHELL_KEY_TAB:
             lastDemod = wxGetApp().getDemodMgr().getCurrentModem();
-            if (event.ShiftDown()) {
+            if (event.shift) {
                 demod = wxGetApp().getDemodMgr().getPreviousDemodulator(lastDemod);
             } else if (wxGetApp().getSoloMode()) {
                 demod = wxGetApp().getDemodMgr().takeMostRecentBreaker(lastDemod);
@@ -2706,7 +2705,7 @@ int AppFrame::OnGlobalKeyDown(wxKeyEvent &event) {
     
     // The hook passes through untouched so CHAR still generates;
     // redispatching here as well would fire canvas shortcuts twice.
-    if (event.GetEventType() == wxEVT_CHAR_HOOK) {
+    if (event.charHook) {
         return -1;
     }
 
@@ -2736,7 +2735,7 @@ int AppFrame::OnGlobalKeyDown(wxKeyEvent &event) {
     return -1;
 }
 
-int AppFrame::OnGlobalKeyUp(wxKeyEvent &event) {
+int AppFrame::OnGlobalKeyUp(KeyEvent &event) {
     if (!this->IsActive()) {
         return -1;
     }
@@ -2765,7 +2764,7 @@ int AppFrame::OnGlobalKeyUp(wxKeyEvent &event) {
         return -1;
     }
 
-    if (event.ControlDown()) {
+    if (event.ctrl) {
         return 1;
     }
 
@@ -2780,21 +2779,21 @@ int AppFrame::OnGlobalKeyUp(wxKeyEvent &event) {
     // pressed in streak, otherwise it homes straight to DSB.
     static char lastModeKey = 0;
     
-    switch (event.GetKeyCode()) {
-        case WXK_SPACE:
+    switch (event.code) {
+        case SHELL_KEY_SPACE:
             if (!demodTuner->isMouseInView()) {
                 wxGetApp().showFrequencyInput(getFrequencyDialogTarget());
                 return 1;
             }
             break;
-        case WXK_UP:
-        case WXK_NUMPAD_UP:
-        case WXK_DOWN:
-        case WXK_NUMPAD_DOWN:
-        case WXK_LEFT:
-        case WXK_NUMPAD_LEFT:
-        case WXK_RIGHT:
-        case WXK_NUMPAD_RIGHT:
+        case SHELL_KEY_UP:
+        case SHELL_KEY_NUMPAD_UP:
+        case SHELL_KEY_DOWN:
+        case SHELL_KEY_NUMPAD_DOWN:
+        case SHELL_KEY_LEFT:
+        case SHELL_KEY_NUMPAD_LEFT:
+        case SHELL_KEY_RIGHT:
+        case SHELL_KEY_NUMPAD_RIGHT:
             waterfallCanvas->OnKeyUp(event);
             return 1;
         case 'V':
@@ -2868,7 +2867,7 @@ int AppFrame::OnGlobalKeyUp(wxKeyEvent &event) {
             return 1;
             break;
         case 'R':
-            if (event.ShiftDown()) {
+            if (event.shift) {
                 toggleAllActiveDemodRecording();
             } else {
                 toggleDemodRecording(actionDemod);
@@ -2883,7 +2882,7 @@ int AppFrame::OnGlobalKeyUp(wxKeyEvent &event) {
             peakHoldButton->clearModeChanged();
             break;
         case 'M':
-            if (event.ShiftDown()) {
+            if (event.shift) {
                 toggleAllDemodMuted();
             } else if (actionDemod) {
                 actionDemod->setMuted(!actionDemod->isMuted());
@@ -2893,9 +2892,9 @@ int AppFrame::OnGlobalKeyUp(wxKeyEvent &event) {
                 demodMuteButton->setSelection(muted ? 1 : -1);
             }
             break;
-        case WXK_DELETE:
-        case WXK_BACK:
-        case WXK_NUMPAD_DELETE:
+        case SHELL_KEY_DELETE:
+        case SHELL_KEY_BACK:
+        case SHELL_KEY_NUMPAD_DELETE:
             if (actionDemod) {
                 wxGetApp().removeDemodulator(actionDemod);
                 wxGetApp().getDemodMgr().deleteThread(actionDemod);
@@ -2935,7 +2934,7 @@ int AppFrame::OnGlobalKeyUp(wxKeyEvent &event) {
     return 1;
 }
 
-int AppFrame::OnGlobalChar(wxKeyEvent &event) {
+int AppFrame::OnGlobalChar(KeyEvent &event) {
     if (!this->IsActive()) {
         return -1;
     }
@@ -2943,9 +2942,9 @@ int AppFrame::OnGlobalChar(wxKeyEvent &event) {
     if (anyOverlayOpen()) {
         if (dialogState().suppressCharOnce) {
             dialogState().suppressCharOnce = false;
-        } else if (shell != nullptr && !event.ControlDown() && !event.AltDown()) {
-            int uni = event.GetUnicodeKey();
-            if (uni >= 32 && uni != WXK_NONE) {
+        } else if (shell != nullptr && !event.ctrl && !event.alt) {
+            int uni = event.unicode;
+            if (uni >= 32 && uni != SHELL_KEY_NONE) {
                 wxString ch((wxChar)uni, 1);
                 shell->feedDialogText(ch.ToUTF8().data());
             }
@@ -2963,9 +2962,9 @@ int AppFrame::OnGlobalChar(wxKeyEvent &event) {
 
 
     if (modemProps && (modemProps->hasFocus() || modemProps->isMouseInView() || modemProps->capturesKeys())) {
-        if (!event.ControlDown() && !event.AltDown()) {
-            int uni = event.GetUnicodeKey();
-            if (uni >= 32 && uni != WXK_NONE) {
+        if (!event.ctrl && !event.alt) {
+            int uni = event.unicode;
+            if (uni >= 32 && uni != SHELL_KEY_NONE) {
                 wxString ch((wxChar)uni, 1);
                 modemProps->queueText(ch.ToUTF8().data());
             }
@@ -2975,9 +2974,9 @@ int AppFrame::OnGlobalChar(wxKeyEvent &event) {
     }
 
     if (bookmarkView && (bookmarkView->isMouseInView() || bookmarkView->capturesKeys())) {
-        if (!event.ControlDown() && !event.AltDown()) {
-            int uni = event.GetUnicodeKey();
-            if (uni >= 32 && uni != WXK_NONE) {
+        if (!event.ctrl && !event.alt) {
+            int uni = event.unicode;
+            if (uni >= 32 && uni != SHELL_KEY_NONE) {
                 wxString ch((wxChar)uni, 1);
                 bookmarkView->queueText(ch.ToUTF8().data());
             }
@@ -2989,7 +2988,7 @@ int AppFrame::OnGlobalChar(wxKeyEvent &event) {
     // Translated characters only exist here: key down/up codes are
     // untranslated, so layout-dependent brackets match on CHAR.
     // Anything unhandled filters below.
-    int keyCode = event.GetKeyCode();
+    int keyCode = event.code;
     int snap = wxGetApp().getFrequencySnap();
     DemodulatorInstancePtr actionDemod = wxGetApp().getDemodMgr().getCurrentModem();
 
@@ -3129,23 +3128,6 @@ int AppFrame::getViewBandwidth() {
     return waterfallCanvas->getBandwidth();
 }
 
-
-void AppFrame::setStatusText(wxWindow* window, const std::string& statusText) {
-    menuState().statusText = statusText;
-    if (wxGetApp().getConfig()->getShowTips()) {
-        if (statusText != lastToolTip) {
-            wxToolTip::Enable(false);
-            window->SetToolTip(statusText);
-            lastToolTip = statusText;
-            wxToolTip::SetDelay(1000);
-            wxToolTip::Enable(true);
-        }
-    }
-    else {
-        window->SetToolTip("");
-        lastToolTip = "";
-    }
-}
 
 void AppFrame::setStatusText(const std::string& statusText, int value) {
     menuState().statusText =

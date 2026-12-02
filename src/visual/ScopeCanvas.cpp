@@ -18,7 +18,6 @@
 #include "AppFrame.h"
 
 #include <wx/cursor.h>
-#include <wx/event.h>
 
 #include <cmath>
 #include <cstring>
@@ -335,17 +334,17 @@ void ScopeCanvas::onEnterView() {
 void ScopeCanvas::onLeaveView() {
 }
 
-void ScopeCanvas::OnKeyDown(wxKeyEvent& event) {
-    switch (event.GetKeyCode()) {
+void ScopeCanvas::OnKeyDown(KeyEvent& event) {
+    switch (event.code) {
     case 'B':
         setShowDb(!getShowDb());
         break;
     default:
-        event.Skip();
+        break;
     }
 }
 
-void ScopeCanvas::OnKeyUp(wxKeyEvent& event) {
+void ScopeCanvas::OnKeyUp(KeyEvent& event) {
     (void)event;
 }
 

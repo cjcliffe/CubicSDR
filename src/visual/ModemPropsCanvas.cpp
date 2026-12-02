@@ -11,7 +11,6 @@
 #include "AudioThread.h"
 #include "FontScale.h"
 
-#include "wx/clipbrd.h"
 #include "wx/cursor.h"
 
 #include <algorithm>
@@ -172,10 +171,7 @@ void ModemPropsCanvas::editCopy() {
     if (editRow < 0 || !edit.selectAll) {
         return;
     }
-    if (wxTheClipboard->Open()) {
-        wxTheClipboard->SetData(new wxTextDataObject(wxString::FromUTF8(edit.text.c_str())));
-        wxTheClipboard->Close();
-    }
+    GetAppServices().setClipboardText(edit.text);
     requestRefresh();
 }
 
@@ -183,10 +179,7 @@ void ModemPropsCanvas::editCut() {
     if (editRow < 0 || !edit.selectAll) {
         return;
     }
-    if (wxTheClipboard->Open()) {
-        wxTheClipboard->SetData(new wxTextDataObject(wxString::FromUTF8(edit.text.c_str())));
-        wxTheClipboard->Close();
-    }
+    GetAppServices().setClipboardText(edit.text);
     edit.text.clear();
     edit.cursor = 0;
     edit.selectAll = false;
@@ -197,14 +190,9 @@ void ModemPropsCanvas::editPaste() {
     if (editRow < 0 || editRow >= (int)rows.size()) {
         return;
     }
-    if (wxTheClipboard->Open()) {
-        if (wxTheClipboard->IsSupported(wxDF_UNICODETEXT)) {
-            wxTextDataObject data;
-            wxTheClipboard->GetData(data);
-            std::string clip = data.GetText().ToStdString();
-            ModemProps::editInsertText(edit, clip.c_str(), allowedFor(rows[(size_t)editRow].kind));
-        }
-        wxTheClipboard->Close();
+    std::string clip = GetAppServices().getClipboardText();
+    if (!clip.empty()) {
+        ModemProps::editInsertText(edit, clip.c_str(), allowedFor(rows[(size_t)editRow].kind));
     }
     requestRefresh();
 }

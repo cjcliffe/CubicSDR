@@ -469,6 +469,7 @@ SET (cubicsdr_headers
     src/CubicSDR.h
     src/AppFrame.h
     src/AppConfig.h
+    src/ui/imgui/KeyEvent.h
     src/ui/imgui/DialogState.h
     src/ui/imgui/DeviceDialogState.h
     src/ui/imgui/AboutDialogState.h
