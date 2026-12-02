@@ -1,6 +1,6 @@
 # Agent Instructions
 
-This is a C++ Software-Defined Radio application (CubicSDR) built with wxWidgets, OpenGL, liquid-dsp, and SoapySDR.
+This is a C++ Software-Defined Radio application (CubicSDR) built with SDL3, bgfx, Dear ImGui, liquid-dsp, and SoapySDR.
 
 ## Project Documentation
 
@@ -27,7 +27,7 @@ Built via `python build.py`, which drives the CMake presets, vendored dependenci
 ## Key Directories
 
 - `src/` — Application source (sdr/, demod/, audio/, visual/, modules/modem/, util/)
-- `external/` — Vendored third-party libraries (lodepng, tinyxml, rtaudio, hamlib, cubicvr2)
+- `external/` — Vendored third-party libraries (lodepng, tinyxml, rtaudio, hamlib)
 - `.circleci/` — CI configuration (the Linux build job runs the C++ unit tests; packaging jobs are tag-gated)
 - `font/` — Bitmap fonts
 - `cmake/` — CMake helper modules

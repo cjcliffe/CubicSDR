@@ -82,9 +82,9 @@ Global application configuration. Owned by the application object and reached th
 
 | Property | Type | Config Key | Default | Description |
 |----------|------|------------|---------|-------------|
-| `mainSplit` | `float` | `window/main_split` | -1 | Main splitter position as a fraction of the splitter size (-1 keeps the default; values over 1 migrate from legacy pixels) |
-| `visSplit` | `float` | `window/vis_split` | -1 | Visualization splitter position as a fraction of the splitter size (-1 keeps the default; values over 1 migrate from legacy pixels) |
-| `bookmarkSplit` | `float` | `window/bookmark_split` | 200 | Bookmark panel splitter position as a fraction of the splitter size (values over 1 migrate from legacy pixels) |
+| `mainSplit` | `float` | `window/main_split` | -1 | Main shell divider position as a fraction of the shell size (-1 keeps the default; values over 1 migrate from legacy pixels) |
+| `visSplit` | `float` | `window/vis_split` | -1 | Visualization shell divider position as a fraction of the shell size (-1 keeps the default; values over 1 migrate from legacy pixels) |
+| `bookmarkSplit` | `float` | `window/bookmark_split` | 200 | Bookmark panel shell divider position as a fraction of the shell size (values over 1 migrate from legacy pixels) |
 | `bookmarksVisible` | `bool` | `window/bookmark_visible` | true* | Bookmark panel visibility |
 
 \* Default is `false` when built with `CUBICSDR_DEFAULT_HIDE_BOOKMARKS` defined.
@@ -222,7 +222,7 @@ Note: `DeviceConfig::save()` writes the `antenna`, `streamOpts`, `settings`, `ri
 4. Parse each section: window, recording, audio, devices, manual_devices, rig
 5. Missing sections use defaults
 6. `frameRate`/`dspMode` default to `FRAME_NORMAL`/`DSP_NORMAL` within the window section (when a `<window>` node is present). A present `frame_rate` value is only applied if it equals `FRAME_LOW` or `FRAME_HIGH`, and `dsp_mode` only if it equals `DSP_ENHANCED`; anything else (or a missing node) leaves the default. When neither new key is present, a legacy `perf_mode` value migrates instead: low selects frame low, high selects frame high plus DSP enhanced.
-7. Splitter positions read as fractions of the live splitter size; values over 1 migrate from legacy pixel positions against the current size.
+7. Shell divider positions read as fractions of the live shell size; values over 1 migrate from legacy pixel positions against the current size.
 
 `AppConfig::reset()` is declared but is a no-op: it returns `true` without applying or reloading any state, and is not currently invoked.
 
@@ -370,6 +370,6 @@ Both `AppConfig` and `DeviceConfig` use `std::atomic` for scalar fields to allow
 
 ## Config Save Triggers
 
-- **On window close:** `AppFrame::OnClose()` snapshots selected UI state (window geometry, theme, font scale, snap, center frequency, spectrum/waterfall speeds, manual devices, modem properties collapsed, splitter positions, bookmarks visibility, and hamlib settings) into `AppConfig`, calls `config->save()`, then saves bookmarks via `BookmarkMgr::saveToFile()`. If the `saveDisabled` flag is set, the handler returns early without saving. Recording settings are not re-snapshotted here; they are already current in `AppConfig` from earlier menu handler calls.
+- **On window close:** `AppFrame::OnClose()` snapshots selected UI state (window geometry, theme, font scale, snap, center frequency, spectrum/waterfall speeds, manual devices, modem properties collapsed, shell divider positions, bookmarks visibility, and hamlib settings) into `AppConfig`, calls `config->save()`, then saves bookmarks via `BookmarkMgr::saveToFile()`. If the `saveDisabled` flag is set, the handler returns early without saving. Recording settings are not re-snapshotted here; they are already current in `AppConfig` from earlier menu handler calls.
 - **On setting change:** various UI actions update the in-memory config immediately (e.g., PPM changes in `TuningCanvas` → `CubicSDR::setPPM()` → `SDRThread::setPPM()` → `DeviceConfig::setPPM()`). The config file is written only on window close — there are no eager saves, so a crash reverts to the last saved state.
 - **Session save:** explicit user action via File menu

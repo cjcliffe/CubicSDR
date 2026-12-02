@@ -108,21 +108,6 @@ class NormalizeLiquidMacosTests(unittest.TestCase):
             self.assertEqual(sorted(os.listdir(lib)), sorted(before))
 
 
-class ScrubWxConfigTests(unittest.TestCase):
-    def test_replaces_egrep_placeholder(self):
-        with tempfile.TemporaryDirectory() as src:
-            confdir = os.path.join(src, "lib", "wx", "config")
-            os.makedirs(confdir)
-            script = os.path.join(confdir, "osx-test")
-            with open(script, "w") as handle:
-                handle.write('EGREP="@EGREP@"\nOTHER="@FOO@"\n')
-            build.scrub_wx_config(src)
-            with open(script) as handle:
-                text = handle.read()
-        self.assertIn('EGREP="grep -E"', text)
-        self.assertIn("@FOO@", text)
-
-
 class MacosModulesDryRunTests(unittest.TestCase):
     def test_default_modules_plan_runs(self):
         with tempfile.TemporaryDirectory() as prefix:
@@ -398,20 +383,6 @@ class MacosRestampTests(unittest.TestCase):
                                   env=env, host=host)
             out = buf.getvalue()
             self.assertIn("SoapySDR flags changed; rebuilding", out)
-            self.assertNotIn("already built; skipping", out)
-
-    def test_wx_rebuilds_when_floor_changes(self):
-        import io
-        from contextlib import redirect_stdout
-        with tempfile.TemporaryDirectory() as prefix:
-            build.mark_done(prefix, "wx")
-            env, host = build.macos_build_flags("x86_64", "11.0")
-            buf = io.StringIO()
-            with redirect_stdout(buf):
-                build.build_wx_macos(prefix, 2, dry_run=True,
-                                     env=env, host=host)
-            out = buf.getvalue()
-            self.assertIn("wxWidgets flags changed; rebuilding", out)
             self.assertNotIn("already built; skipping", out)
 
     def test_module_key_covers_floor(self):

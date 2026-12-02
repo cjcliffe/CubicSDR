@@ -89,19 +89,19 @@ void DemodulatorPreThread::run() {
             }
         }
         
-        if (!newAudioSampleRate) {
+        if (newAudioSampleRate <= 0) {
             newAudioSampleRate = parent->getAudioSampleRate();
-            if (newAudioSampleRate) {
+            if (newAudioSampleRate > 0) {
                 audioSampleRateChanged.store(true);
             }
         } else if (parent->getAudioSampleRate() != newAudioSampleRate) {
-            if (parent->getAudioSampleRate()) {
+            if (parent->getAudioSampleRate() > 0) {
                 newAudioSampleRate = parent->getAudioSampleRate();
                 audioSampleRateChanged.store(true);
             }
         }
-        
-        if (demodTypeChanged.load() && (newSampleRate && newAudioSampleRate && currentBandwidth)) {
+
+        if (demodTypeChanged.load() && (newSampleRate && newAudioSampleRate > 0 && currentBandwidth)) {
             DemodulatorWorkerThreadCommand command(DemodulatorWorkerThreadCommand::Type::DEMOD_WORKER_THREAD_CMD_MAKE_DEMOD);
             command.frequency = newFrequency;
             command.sampleRate = newSampleRate;
@@ -134,7 +134,7 @@ void DemodulatorPreThread::run() {
         else if (
             cModemKit && cModem &&
             (bandwidthChanged.load() || sampleRateChanged.load() || audioSampleRateChanged.load() || cModem->shouldRebuildKit()) &&
-            (newSampleRate && newAudioSampleRate && currentBandwidth)
+            (newSampleRate && newAudioSampleRate > 0 && currentBandwidth)
         ) {
             DemodulatorWorkerThreadCommand command(DemodulatorWorkerThreadCommand::Type::DEMOD_WORKER_THREAD_CMD_BUILD_FILTERS);
             command.frequency = newFrequency;

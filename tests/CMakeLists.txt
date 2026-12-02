@@ -48,6 +48,10 @@ add_executable(cubicsdr_tests
     test_WaterfallDrag.cpp
     test_ScopeCarousel.cpp
     test_GainSlider.cpp
+    test_CoreState.cpp
+    test_ModemProps.cpp
+    test_BookmarkTree.cpp
+    test_SizerLayout.cpp
     ${PROJECT_SOURCE_DIR}/src/util/Gradient.cpp
     ${PROJECT_SOURCE_DIR}/src/util/DataTree.cpp
     ${PROJECT_SOURCE_DIR}/src/util/Timer.cpp
@@ -79,7 +83,7 @@ target_compile_features(cubicsdr_tests PRIVATE cxx_std_14)
 target_link_libraries(cubicsdr_tests PRIVATE Threads::Threads)
 
 IF(WIN32)
-    # windows.h min/max macros break std::max; the app inherits this define from wxWidgets.
+    # windows.h min/max macros break std::max.
     target_compile_definitions(cubicsdr_tests PRIVATE NOMINMAX)
 ENDIF()
 

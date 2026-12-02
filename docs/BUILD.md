@@ -25,10 +25,10 @@ Install these before the first run; everything else is built from source.
   clang-cl). NSIS is needed only for `--package nsis` and is picked up
   from its default install location.
 - Linux: `cmake`, `git`, `make`, plus the development packages (the
-  CI config lists the exact set: build tools, pulseaudio/GTK/OpenGL
-  headers, hamlib, wxWidgets, and SoapySDR). Install them yourself
+  CI config lists the exact set: build tools, pulseaudio/X11/Wayland/OpenGL
+  headers, hamlib, and SoapySDR). Install them yourself
   with apt; the script never installs system packages. Pass
-  `--build-deps` to build wxWidgets, liquid-dsp, and SoapySDR from
+  `--build-deps` to build liquid-dsp and SoapySDR from
   source instead (liquid-dsp is always built from source, since it is
   not packaged).
 - macOS: the script installs its dependencies itself via Homebrew.

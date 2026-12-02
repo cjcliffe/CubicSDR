@@ -271,6 +271,7 @@ void ModemFMStereo::demodulate(ModemKit *kit, ModemIQData *input, AudioThreadInp
     
     unsigned int numAudioWritten;
     bool haveResamplers = fmkit->audioResampler && fmkit->stereoResampler;
+    bool haveStereoFilters = fmkit->firStereoLeft && fmkit->firStereoRight;
 
     if (haveResamplers) {
         msresamp_rrrf_execute(fmkit->audioResampler, &monoDelayedData[0], (int)bufSize, &resampledOutputData[0], &numAudioWritten);
@@ -345,18 +346,31 @@ void ModemFMStereo::demodulate(ModemKit *kit, ModemIQData *input, AudioThreadInp
         if (fmkit->demph) {
             iirfilt_rrrf_execute(fmkit->iirDemphL, STEREO_OUT_GAIN * (resampledOutputData[i] + (resampledStereoData[i])), &ld);
             iirfilt_rrrf_execute(fmkit->iirDemphR, STEREO_OUT_GAIN * (resampledOutputData[i] - (resampledStereoData[i])), &rd);
-            
-            firfilt_rrrf_push(fmkit->firStereoLeft, ld);
-            firfilt_rrrf_execute(fmkit->firStereoLeft, &l);
-            
-            firfilt_rrrf_push(fmkit->firStereoRight, rd);
-            firfilt_rrrf_execute(fmkit->firStereoRight, &r);
+
+            if (haveStereoFilters) {
+                firfilt_rrrf_push(fmkit->firStereoLeft, ld);
+                firfilt_rrrf_execute(fmkit->firStereoLeft, &l);
+
+                firfilt_rrrf_push(fmkit->firStereoRight, rd);
+                firfilt_rrrf_execute(fmkit->firStereoRight, &r);
+            } else {
+                l = ld;
+                r = rd;
+            }
         } else {
-            firfilt_rrrf_push(fmkit->firStereoLeft, STEREO_OUT_GAIN * (resampledOutputData[i] + (resampledStereoData[i])));
-            firfilt_rrrf_execute(fmkit->firStereoLeft, &l);
-            
-            firfilt_rrrf_push(fmkit->firStereoRight, STEREO_OUT_GAIN * (resampledOutputData[i] - (resampledStereoData[i])));
-            firfilt_rrrf_execute(fmkit->firStereoRight, &r);
+            ld = STEREO_OUT_GAIN * (resampledOutputData[i] + (resampledStereoData[i]));
+            rd = STEREO_OUT_GAIN * (resampledOutputData[i] - (resampledStereoData[i]));
+
+            if (haveStereoFilters) {
+                firfilt_rrrf_push(fmkit->firStereoLeft, ld);
+                firfilt_rrrf_execute(fmkit->firStereoLeft, &l);
+
+                firfilt_rrrf_push(fmkit->firStereoRight, rd);
+                firfilt_rrrf_execute(fmkit->firStereoRight, &r);
+            } else {
+                l = ld;
+                r = rd;
+            }
         }
         
         audioOut->data[i * 2] = l;

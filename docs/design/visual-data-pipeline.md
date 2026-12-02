@@ -1,6 +1,6 @@
 # Visual Data Pipeline
 
-This document describes CubicSDR's visual data processing pipeline: the VisualProcessor template, distribution modes, FFT/scope processing, and the thread safety model for visual data. For the rendering/UI layer (canvases, GLPanel, fonts, themes), see [visual-rendering.md](visual-rendering.md).
+This document describes CubicSDR's visual data processing pipeline: the VisualProcessor template, distribution modes, FFT/scope processing, and the thread safety model for visual data. For the rendering/UI layer (panels, shell, fonts, themes), see [visual-rendering.md](visual-rendering.md).
 
 ## Pipeline Topology
 
@@ -130,7 +130,7 @@ Processes demodulated audio for scope/spectrum display.
 
 Uses `try_pop` (non-blocking) instead of blocking pop, since audio data arrives at a fixed rate and stale data should be dropped.
 
-`ScopeVisualProcessor` runs on the wxWidgets main thread via `AppFrame::handleScopeProcessor()` (see [threading.md](threading.md) Pattern 7), not on a dedicated IOThread.
+`ScopeVisualProcessor` runs on the SDL main thread via `AppFrame::handleScopeProcessor()` (see [threading.md](threading.md) Pattern 7), not on a dedicated IOThread.
 
 ## Thread Safety Summary
 

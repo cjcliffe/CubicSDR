@@ -17,7 +17,8 @@ Utilizes:
   - BMFont (http://www.angelcode.com/ -- http://www.angelcode.com/products/bmfont/)
   - Bitstream Vera font (http://en.wikipedia.org/wiki/Bitstream_Vera)
   - OpenGL (https://www.opengl.org/)
-  - wxWidgets (https://www.wxwidgets.org/)
+  - SDL (https://www.libsdl.org/)
+  - bgfx (https://github.com/bkaradzic/bgfx) with Dear ImGui (https://github.com/ocornut/imgui)
   - CMake (http://www.cmake.org/)
 
 Optional Libs:

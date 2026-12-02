@@ -21,7 +21,7 @@ Design documents covering the system architecture are in [docs/design/](design/)
 | Document | Description |
 |----------|-------------|
 | [Audio Subsystem](design/audio-subsystem.md) | Controller/bound mixing, WAV recording, device management |
-| [Visual Rendering](design/visual-rendering.md) | Canvas hierarchy, GLFont, ColorTheme, rendering flow |
+| [Visual Rendering](design/visual-rendering.md) | Shell hosting, panel views, overlays, ColorTheme, rendering flow |
 | [Visual Data Pipeline](design/visual-data-pipeline.md) | VisualProcessor, distribution modes, FFT/scope processing |
 | [Configuration System](design/configuration-system.md) | AppConfig/DeviceConfig, DataTree serialization, sessions |
 | [Bookmark System](design/bookmark-system.md) | BookmarkMgr, groups/ranges/recents, persistence |
