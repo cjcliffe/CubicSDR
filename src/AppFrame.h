@@ -174,7 +174,7 @@ public:
 
 #ifdef USE_HAMLIB
 	void setRigControlPort(const std::string& portName);
-    int getMenuRigModel();
+    rig_model_t getMenuRigModel();
     int getMenuRigSerialRate();
     const std::vector<int> &getMenuRigSerialRates();
     bool getMenuRigEnableWanted();

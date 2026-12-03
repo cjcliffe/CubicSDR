@@ -827,7 +827,7 @@ void AppFrame::disableRig() {
 }
 
 #ifdef USE_HAMLIB
-int AppFrame::getMenuRigModel() {
+rig_model_t AppFrame::getMenuRigModel() {
     return rigModel;
 }
 

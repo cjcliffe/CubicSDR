@@ -110,8 +110,9 @@ ImGuiKey mapBackendKey(int code) {
 } // namespace
 
 ShellCanvas::ShellCanvas(SDL_Window *windowIn)
-    : window(windowIn), viewId(bgfxBackendNextView()), fb(BGFX_INVALID_HANDLE), isMainWindow(false),
-      backendHeld(false), wheelX(0.0f), wheelY(0.0f), lastPaintS(0.0), lastMouseX(-1.0f),
+    : viewId(bgfxBackendNextView()), fb(BGFX_INVALID_HANDLE), isMainWindow(false),
+      backendHeld(false), window(windowIn), wheelX(0.0f), wheelY(0.0f), lastPaintS(0.0),
+      lastMouseX(-1.0f),
       lastMouseY(-1.0f), mouseIn(false), leftDown(false), rightDown(false), middleDown(false),
       shiftDown(false), altDown(false), hoverPanel(nullptr), dragSplit(-1), dragGrab(0.0f),
       appliedCursor(SHELL_CURSOR_ARROW), numDialogKeys(0), dialogCtrl(false), dialogShift(false),
@@ -220,6 +221,8 @@ bool ShellCanvas::inputCaptured(float x, float y) {
 #if ENABLE_DIGITAL_LAB
     return digitalConsoleHit(x, y);
 #else
+    (void)x;
+    (void)y;
     return false;
 #endif
 }

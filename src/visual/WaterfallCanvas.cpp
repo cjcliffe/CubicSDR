@@ -955,7 +955,6 @@ void WaterfallCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
         && ((hoverDemod && hoverDemod != selectedDemodulator) || (!hoverDemod && paintIsNew));
 
     int currentBandwidth = (int)getBandwidth();
-    long long currentCenterFreq = getCenterFrequency();
     std::string last_type = GetCubicSDR().getDemodMgr().getLastDemodulatorType();
     int viewW = (int)wsize.x;
     int viewH = (int)wsize.y;
