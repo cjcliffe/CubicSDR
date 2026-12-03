@@ -3,6 +3,7 @@
 
 #include "ui/imgui/DialogState.h"
 #include "ui/imgui/imgui_bgfx.h"
+#include "ui/imgui/imgui_draw_util.h"
 
 #include <imgui.h>
 
@@ -18,19 +19,7 @@ namespace {
 const char *kFreqAllowed = "0123456789.MKGHZmkghz";
 const char *kRangeAllowed = "0123456789.MKGHZmkghz-";
 
-int charFilter(ImGuiInputTextCallbackData *data) {
-    if (data->EventFlag == ImGuiInputTextFlags_CallbackCharFilter) {
-        const char *allowed = (const char *)data->UserData;
-        if (allowed == nullptr) {
-            return 0;
-        }
-        if (data->EventChar < 256 && std::strchr(allowed, (char)data->EventChar) != nullptr) {
-            return 0;
-        }
-        return 1;
-    }
-    return 0;
-}
+
 
 } // namespace
 
@@ -122,17 +111,6 @@ bool parsePromptInt(const char *text, long long minVal, long long maxVal, long l
     return true;
 }
 
-int intFilter(ImGuiInputTextCallbackData *data) {
-    if (data->EventFlag == ImGuiInputTextFlags_CallbackCharFilter) {
-        if (data->EventChar < 256
-            && (data->EventChar == '-' || (data->EventChar >= '0' && data->EventChar <= '9'))) {
-            return 0;
-        }
-        return 1;
-    }
-    return 0;
-}
-
 float maxLineWidth(const char *text) {
     float maxW = 0.0f;
     const char *p = text;
@@ -203,10 +181,11 @@ DialogAction drawPromptOverlay(PromptState &ps, float ww, float wh) {
         ImGuiInputTextCallback filter = nullptr;
         if (ps.intMode) {
             flags |= ImGuiInputTextFlags_CallbackCharFilter;
-            filter = intFilter;
+            filter = inputCharFilter;
         }
         ImGui::SetNextItemWidth(w - 16.0f);
-        bool done = ImGui::InputText("##in", ps.buf, sizeof(ps.buf), flags, filter);
+        bool done = ImGui::InputText(
+            "##in", ps.buf, sizeof(ps.buf), flags, filter, (void *)"0123456789+-");
         ImGui::TextDisabled("Enter applies, Escape cancels");
         if (done) {
             long long intVal = 0;
@@ -361,7 +340,7 @@ DialogAction drawDialogOverlay(DialogState &ds, float ww, float wh) {
         ImGuiInputTextFlags flags = ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll
             | ImGuiInputTextFlags_CallbackCharFilter;
         ImGui::SetNextItemWidth(w - 16.0f);
-        bool done = ImGui::InputText("##in", ds.buf, sizeof(ds.buf), flags, charFilter, (void *)allowed);
+        bool done = ImGui::InputText("##in", ds.buf, sizeof(ds.buf), flags, inputCharFilter, (void *)allowed);
         ImGui::TextDisabled("Enter applies, Escape cancels");
         if (done) {
             action = DialogAction::Submitted;

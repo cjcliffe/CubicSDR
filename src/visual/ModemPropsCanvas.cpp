@@ -50,18 +50,6 @@ const char *allowedFor(ModemProps::ArgKind kind) {
     return nullptr;
 }
 
-int editCharFilter(ImGuiInputTextCallbackData *data) {
-    if (data->EventFlag == ImGuiInputTextFlags_CallbackCharFilter) {
-        const char *allowed = (const char *)data->UserData;
-        if (allowed != nullptr
-            && (data->EventChar >= 256
-                || std::strchr(allowed, (char)data->EventChar) == nullptr)) {
-            return 1;
-        }
-    }
-    return 0;
-}
-
 } // namespace
 
 ModemPropsCanvas::ModemPropsCanvas() : PanelView() {
@@ -503,7 +491,7 @@ void ModemPropsCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
                     ImGuiInputTextCallback filter = nullptr;
                     if (allowed != nullptr) {
                         editFlags |= ImGuiInputTextFlags_CallbackCharFilter;
-                        filter = editCharFilter;
+                        filter = inputCharFilter;
                     }
                     ImGui::PushID(i);
                     ImGui::PushID(editEpoch);

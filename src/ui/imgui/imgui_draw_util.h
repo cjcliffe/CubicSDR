@@ -33,9 +33,18 @@ inline ImU32 packColor(float r, float g, float b, float a = 1.0f) {
     return IM_COL32(clampByte(r), clampByte(g), clampByte(b), clampByte(a));
 }
 
-inline uint32_t packClear(const ThemeColor &bg) {
-    return ((uint32_t)clampByte(bg.r) << 24) | ((uint32_t)clampByte(bg.g) << 16)
-        | ((uint32_t)clampByte(bg.b) << 8) | 0xFFu;
+inline int inputCharFilter(ImGuiInputTextCallbackData *data) {
+    if (data->EventFlag == ImGuiInputTextFlags_CallbackCharFilter) {
+        const char *allowed = (const char *)data->UserData;
+        if (allowed == nullptr) {
+            return 0;
+        }
+        if (data->EventChar < 256 && std::strchr(allowed, (char)data->EventChar) != nullptr) {
+            return 0;
+        }
+        return 1;
+    }
+    return 0;
 }
 
 enum class TextAlign { Left, Center, Right };
