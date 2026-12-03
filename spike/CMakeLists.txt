@@ -23,7 +23,7 @@ set(BGFX_INSTALL OFF CACHE BOOL "" FORCE)
 FetchContent_Declare(
     bgfx.cmake
     GIT_REPOSITORY https://github.com/bkaradzic/bgfx.cmake.git
-    GIT_TAG v1.168.9637-616
+    GIT_TAG v1.172.9657-622
     GIT_SHALLOW TRUE
 )
 FetchContent_MakeAvailable(bgfx.cmake)

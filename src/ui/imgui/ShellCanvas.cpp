@@ -123,7 +123,7 @@ ShellCanvas::ShellCanvas(SDL_Window *windowIn)
     cursors[SHELL_CURSOR_IBEAM] = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_TEXT);
     cursors[SHELL_CURSOR_SIZENS] = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_NS_RESIZE);
     cursors[SHELL_CURSOR_SIZEWE] = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_EW_RESIZE);
-    cursors[SHELL_CURSOR_SIZING] = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_NWSE_RESIZE);
+    cursors[SHELL_CURSOR_SIZING] = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_MOVE);
     SDL_GetWindowSize(window, &clientW, &clientH);
     imguiSetClipboardFns(dialogClipboardGet, dialogClipboardSet, nullptr);
 }

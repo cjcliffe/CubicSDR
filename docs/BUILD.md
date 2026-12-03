@@ -20,7 +20,7 @@ staged alongside it on Windows.
 Install these before the first run; everything else is built from source.
 
 - All platforms: Python 3, CMake, git.
-- Windows: Visual Studio 2022 with the C++ workload plus the "C++ Clang
+- Windows: Visual Studio 2026 with the C++ workload plus the "C++ Clang
   Compiler for Windows" component (liquid-dsp builds from source with
   clang-cl). NSIS is needed only for `--package nsis` and is picked up
   from its default install location.
@@ -59,6 +59,9 @@ Install these before the first run; everything else is built from source.
   using system packages; the slow, fully controlled variant.
 - `--skip-app` (Windows): rebuild modules and restage them without
   reconfiguring the application; the fast loop for module work.
+- `--run-tests`: configure a separate `build/tests` directory, build
+  the `cubicsdr_tests` target, and run it with `ctest` after the
+  platform build.
 - `--clean`: remove the `build/` tree. `--deps-prefix`: relocate
   `build/deps`. `--arch x64|Win32`, `--config Release|Debug`,
   `--jobs N` behave as expected.

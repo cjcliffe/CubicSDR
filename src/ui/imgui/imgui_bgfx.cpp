@@ -17,6 +17,8 @@
 #include <glsl/fs_imgui.sc.bin.h>
 #include <essl/vs_imgui.sc.bin.h>
 #include <essl/fs_imgui.sc.bin.h>
+#include <mtl/vs_imgui.sc.bin.h>
+#include <mtl/fs_imgui.sc.bin.h>
 
 #include <cstring>
 #include <vector>
@@ -33,8 +35,10 @@ struct EmbeddedShader {
 const EmbeddedShader kShaders[] = {
     {bgfx::RendererType::OpenGL, "vs_imgui", vs_imgui_glsl, (uint32_t)sizeof(vs_imgui_glsl)},
     {bgfx::RendererType::OpenGLES, "vs_imgui", vs_imgui_essl, (uint32_t)sizeof(vs_imgui_essl)},
+    {bgfx::RendererType::Metal, "vs_imgui", vs_imgui_metal, (uint32_t)sizeof(vs_imgui_metal)},
     {bgfx::RendererType::OpenGL, "fs_imgui", fs_imgui_glsl, (uint32_t)sizeof(fs_imgui_glsl)},
     {bgfx::RendererType::OpenGLES, "fs_imgui", fs_imgui_essl, (uint32_t)sizeof(fs_imgui_essl)},
+    {bgfx::RendererType::Metal, "fs_imgui", fs_imgui_metal, (uint32_t)sizeof(fs_imgui_metal)},
     {bgfx::RendererType::Count, nullptr, nullptr, 0},
 };
 
