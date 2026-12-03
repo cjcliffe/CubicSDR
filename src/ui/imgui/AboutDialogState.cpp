@@ -2,9 +2,15 @@
 // SPDX-License-Identifier: GPL-2.0+
 
 #include "ui/imgui/AboutDialogState.h"
+#include "ui/imgui/BgfxBackend.h"
+#include "ui/imgui/cubicsdr_icon_png.h"
 #include "ui/imgui/imgui_bgfx.h"
 
 #include <imgui.h>
+
+#include <vector>
+
+#include "lodepng.h"
 
 #include "CubicSDR.h"
 #include "CubicSDRDefs.h"
@@ -176,6 +182,47 @@ template <typename T, size_t N> constexpr size_t tableCount(const T (&)[N]) {
     return N;
 }
 
+bgfx::TextureHandle createIconTexture() {
+    std::vector<unsigned char> rgba;
+    unsigned w = 0;
+    unsigned h = 0;
+    if (lodepng::decode(rgba, w, h, s_cubicsdrIconPng, sizeof(s_cubicsdrIconPng)) != 0 || w == 0
+        || h == 0) {
+        return BGFX_INVALID_HANDLE;
+    }
+    unsigned sw = w / 4;
+    unsigned sh = h / 4;
+    if (sw < 1) {
+        sw = 1;
+    }
+    if (sh < 1) {
+        sh = 1;
+    }
+    std::vector<unsigned char> small(sw * sh * 4, 0);
+    for (unsigned y = 0; y < sh; y++) {
+        for (unsigned x = 0; x < sw; x++) {
+            unsigned r = 0, g = 0, b = 0, a = 0, n = 0;
+            for (unsigned yy = y * h / sh; yy < (y + 1) * h / sh; yy++) {
+                for (unsigned xx = x * w / sw; xx < (x + 1) * w / sw; xx++) {
+                    const unsigned char *px = &rgba[(yy * w + xx) * 4];
+                    r += px[0];
+                    g += px[1];
+                    b += px[2];
+                    a += px[3];
+                    n++;
+                }
+            }
+            unsigned char *out = &small[(y * sw + x) * 4];
+            out[0] = (unsigned char)(r / n);
+            out[1] = (unsigned char)(g / n);
+            out[2] = (unsigned char)(b / n);
+            out[3] = (unsigned char)(a / n);
+        }
+    }
+    return bgfx::createTexture2D((uint16_t)sw, (uint16_t)sh, false, 1, bgfx::TextureFormat::RGBA8,
+        0, bgfx::copy(small.data(), (uint32_t)small.size()));
+}
+
 void thanksSection(const char *title, const char *const *rows, size_t count) {
     ImGui::Separator();
     ImGui::TextDisabled("%s", title);
@@ -236,7 +283,17 @@ void drawAboutOverlay(AboutState &as, float ww, float wh) {
     if (begun) {
         modalPos = ImGui::GetWindowPos();
         modalSize = ImGui::GetWindowSize();
+        if (!as.iconAttempted && bgfxBackendIsReady()) {
+            as.iconAttempted = true;
+            as.iconTex = createIconTexture();
+        }
         ImGui::PushFont(imguiMonoFont(), 20.0f);
+        if (bgfx::isValid(as.iconTex)) {
+            float iconPx = 26.0f;
+            ImGui::Image(imguiTextureId(as.iconTex), ImVec2(iconPx, iconPx));
+            ImGui::SameLine();
+            ImGui::SetCursorPosY(ImGui::GetCursorPosY() + (iconPx - 20.0f) * 0.5f);
+        }
         ImGui::TextUnformatted(CUBICSDR_INSTALL_NAME " v" CUBICSDR_VERSION);
         ImGui::PopFont();
         ImGui::Separator();

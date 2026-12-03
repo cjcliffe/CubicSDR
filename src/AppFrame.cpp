@@ -3,7 +3,9 @@
 
 #include "AppFrame.h"
 #include "SplitUtil.h"
+#include "lodepng.h"
 #include "ui/imgui/ShellCanvas.h"
+#include "ui/imgui/cubicsdr_icon_png.h"
 
 #include <vector>
 #include <algorithm>
@@ -123,6 +125,18 @@ AppFrame::AppFrame() : lastHandledDemod(nullptr) {
     }
     SDL_StartTextInput(window);
     SDL_SetWindowMinimumSize(window, 512, 384);
+
+    std::vector<unsigned char> iconRgba;
+    unsigned iconW = 0, iconH = 0;
+    if (lodepng::decode(iconRgba, iconW, iconH, s_cubicsdrIconPng, sizeof(s_cubicsdrIconPng)) == 0
+        && iconW > 0 && iconH > 0) {
+        SDL_Surface *icon = SDL_CreateSurfaceFrom(
+            (int)iconW, (int)iconH, SDL_PIXELFORMAT_RGBA32, iconRgba.data(), (int)(iconW * 4));
+        if (icon != nullptr) {
+            SDL_SetWindowIcon(window, icon);
+            SDL_DestroySurface(icon);
+        }
+    }
 
     deviceChanged.store(false);
     modemPropertiesUpdated.store(false);

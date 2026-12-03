@@ -3,9 +3,13 @@
 
 #pragma once
 
+#include <bgfx/bgfx.h>
+
 struct AboutState {
     bool open = false;
     bool justOpened = false;
+    bgfx::TextureHandle iconTex = BGFX_INVALID_HANDLE;
+    bool iconAttempted = false;
 };
 
 AboutState &aboutState();
