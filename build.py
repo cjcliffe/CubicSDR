@@ -113,6 +113,31 @@ def msvc_lib_exe():
                     "lib.exe"), "lib.exe")
 
 
+def prefer_vs_cmake():
+    """Put Visual Studio's bundled CMake first on PATH (Windows).
+
+    A system CMake predates new VS generators; the copy bundled with
+    the newest VS install always matches the configured generator.
+    """
+    if os.name != "nt":
+        return
+    vswhere = os.path.join(os.environ.get("ProgramFiles(x86)", ""),
+                           "Microsoft Visual Studio", "Installer", "vswhere.exe")
+    if not os.path.exists(vswhere):
+        return
+    root = subprocess.run(
+        [vswhere, "-latest", "-property", "installationPath"],
+        capture_output=True, text=True).stdout.strip()
+    bindir = os.path.join(root, "Common7", "IDE", "CommonExtensions",
+                          "Microsoft", "CMake", "CMake", "bin")
+    if root and os.path.isfile(os.path.join(bindir, "cmake.exe")):
+        os.environ["PATH"] = bindir + os.pathsep + os.environ.get("PATH", "")
+        # Pinned third-party sources predate CMake 4 support; allow their
+        # old minimums instead of failing the configure.
+        os.environ.setdefault("CMAKE_POLICY_VERSION_MINIMUM", "3.5")
+        log("using Visual Studio CMake from %s" % bindir)
+
+
 def vsdevcmd_env(arch, dry_run=False):
     """Capture a Visual Studio Developer-shell environment for arch.
 
@@ -207,7 +232,7 @@ def cmake_build(src, build, config, jobs, prefix, arch=None, extra=None,
            "-DCMAKE_BUILD_TYPE=%s" % config,
            "-DCMAKE_INSTALL_PREFIX=%s" % prefix] + (extra or [])
     if arch:
-        cmd += ["-G", "Visual Studio 17 2022", "-A", arch]
+        cmd += ["-G", "Visual Studio 18 2026", "-A", arch]
     run(cmd, dry_run=dry_run, env=env)
     cmd = ["cmake", "--build", build]
     if arch:
@@ -344,7 +369,11 @@ def stage_runtime_windows(prefix, out, dry_run=False):
 
 
 def stage_dlls(libs, prefix, dry_run=False):
-    """Copy each library's sibling DLLs into the prefix bin directory."""
+    """Copy each library's sibling DLLs into the prefix bin directory.
+
+    Skips C runtime DLLs: stale copies beside the exe shadow the system
+    runtime and crash builds from a newer toolchain.
+    """
     dest = os.path.join(prefix, "bin")
     if dry_run:
         log("+ stage dependency DLLs to %s" % dest)
@@ -352,6 +381,9 @@ def stage_dlls(libs, prefix, dry_run=False):
     os.makedirs(dest, exist_ok=True)
     for lib in libs:
         for dll in glob.glob(os.path.join(os.path.dirname(lib), "*.dll")):
+            base = os.path.basename(dll).lower()
+            if base.startswith(("msvcp", "msvcr", "vcruntime", "concrt", "vcomp")):
+                continue
             target = os.path.join(dest, os.path.basename(dll))
             if os.path.abspath(dll) != os.path.abspath(target):
                 shutil.copy(dll, target)
@@ -537,6 +569,9 @@ def parse_args(argv):
                         help="build all dependencies from source instead of using system packages (Linux)")
     parser.add_argument("--digital-lab", action="store_true",
                         help="enable the experimental digital-lab modems and console")
+    parser.add_argument("--run-tests", action="store_true",
+                        help="configure, build, and run the C++ unit tests "
+                        "after the platform build")
     parser.add_argument("--package", default="none",
                         choices=["none", "deb", "nsis", "dmg", "appimage"])
     parser.add_argument("--clean", action="store_true")
@@ -794,7 +829,7 @@ def build_soapy(prefix, config, jobs, arch=None, dry_run=False, env=None,
            "-DCMAKE_BUILD_TYPE=%s" % config,
            "-DCMAKE_INSTALL_PREFIX=%s" % prefix]
     if arch:
-        cmd += ["-G", "Visual Studio 17 2022", "-A", arch]
+        cmd += ["-G", "Visual Studio 18 2026", "-A", arch]
     run(cmd, dry_run=dry_run, env=env)
     if arch:
         run(["cmake", "--build", soapy_build_dir(prefix), "--config", config,
@@ -900,7 +935,7 @@ def fetch_vc_redist(prefix, arch, dry_run=False):
     name = "vc_redist.%s.exe" % arch
     dest = os.path.join(prefix, name)
     if not os.path.exists(dest):
-        download("https://aka.ms/vs/17/release/%s" % name, dest, dry_run)
+        download("https://aka.ms/vs/18/release/%s" % name, dest, dry_run)
     return dest
 
 
@@ -1879,6 +1914,43 @@ def system_soapy_found():
                        "/usr/local/share/cmake/SoapySDR/SoapySDRConfig*.cmake"]) is not None
 
 
+def build_tests(args, target, dry_run=False):
+    """Configure a separate tests-only build dir, build and run the suite.
+
+    Assumes dependencies are already available (same as CI): the top-level
+    configure still needs SoapySDR and liquid-dsp findable even though the
+    test target itself links neither.
+    """
+    prefix = os.path.abspath(args.deps_prefix or default_prefix())
+    testdir = os.path.join(ROOT, "build", "tests")
+    cmd = ["cmake", "-S", ROOT, "-B", testdir, "-DBUILD_TESTING=ON",
+           "-DCMAKE_PREFIX_PATH=%s" % prefix]
+    if target == "windows":
+        liquid_lib = os.path.join(prefix, "lib", "liquid.lib")
+        if not os.path.exists(liquid_lib) and not dry_run:
+            sys.exit("error: liquid-dsp is not built; rerun without --skip-deps")
+        cmd += ["-G", "Visual Studio 18 2026", "-A", args.arch,
+                "-DSOAPY_SDR_ROOT=%s" % prefix,
+                "-DLIQUID_INCLUDES=%s" % os.path.join(prefix, "include"),
+                "-DLIQUID_LIBRARIES=%s" % liquid_lib,
+                "-DLIQUID_BUILTINS_LIB=%s" % os.path.join(prefix, "lib", "clang_rt.builtins.lib")]
+    else:
+        cmd += ["-DCMAKE_BUILD_TYPE=%s" % args.config]
+    if target == "macos":
+        cmd += ["-DSoapySDR_DIR=%s" % find_soapysdr_cmake(prefix, dry_run)]
+    run(cmd, dry_run=dry_run)
+    build_cmd = ["cmake", "--build", testdir, "--target", "cubicsdr_tests"]
+    if target == "windows":
+        build_cmd += ["--config", args.config]
+    else:
+        build_cmd += ["-j", str(args.jobs)]
+    run(build_cmd, dry_run=dry_run)
+    ctest_cmd = ["ctest", "--test-dir", testdir, "--output-on-failure"]
+    if target == "windows":
+        ctest_cmd += ["-C", args.config]
+    run(ctest_cmd, dry_run=dry_run)
+
+
 def build_linux(args, dry_run=False, preset=None):
     """Full Linux build: deps, Soapy modules, then the app preset.
 
@@ -2650,7 +2722,7 @@ def build_spike(args, target, dry_run=False):
     cmd = ["cmake", "-S", src, "-B", build]
     cmd += ["-DBGFXSPIKE_PREBUILT_SHADERS=%s" % ("ON" if args.shaders == "prebuilt" else "OFF")]
     if target == "windows":
-        cmd += ["-G", "Visual Studio 17 2022", "-A", args.arch]
+        cmd += ["-G", "Visual Studio 18 2026", "-A", args.arch]
     else:
         cmd += ["-DCMAKE_BUILD_TYPE=%s" % args.config]
     run(cmd, dry_run=dry_run)
@@ -2686,6 +2758,8 @@ def main(argv=None):
         sys.exit("error: --macos-arch is macOS-only")
     if args.macos_min_version is not None and target != "macos":
         sys.exit("error: --macos-min-version is macOS-only")
+    if target == "windows":
+        prefer_vs_cmake()
     pairs = {"deb": "linux", "nsis": "windows", "dmg": "macos", "appimage": "linux"}
     if args.package != "none" and pairs[args.package] != target:
         sys.exit("error: --package %s needs --platform %s"
@@ -2707,6 +2781,8 @@ def main(argv=None):
             build_linux(args, args.dry_run)
     elif target == "macos":
         build_macos(args, args.dry_run)
+    if args.run_tests:
+        build_tests(args, target, args.dry_run)
     log("done")
     return 0
 

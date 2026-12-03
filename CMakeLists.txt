@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.14...3.28)
+cmake_minimum_required(VERSION 3.21...3.28)
 
 project (CubicSDR)
 
@@ -326,7 +326,7 @@ set(BGFX_INSTALL OFF CACHE BOOL "" FORCE)
 FetchContent_Declare(
     bgfx.cmake
     GIT_REPOSITORY https://github.com/bkaradzic/bgfx.cmake.git
-    GIT_TAG v1.168.9637-616
+    GIT_TAG v1.172.9657-622
     GIT_SHALLOW TRUE
 )
 FetchContent_MakeAvailable(bgfx.cmake)

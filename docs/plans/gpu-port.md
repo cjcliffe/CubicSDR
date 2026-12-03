@@ -179,8 +179,9 @@ Hosting design, as built:
 - View state flows through `CoreState` and `DemodulatorMgr`; zoom
   stays canvas-local.
 - Where bgfx cannot start, the shell logs once and renders nothing.
-  macOS needs Metal shaders, which are blocked on the pinned
-  shaderc until the bgfx update.
+  Metal shaders ship prebuilt from the current shaderc; regenerate
+  them together with the desktop profiles after any bgfx update, since
+  the runtime rejects shaders built by other shaderc versions.
 
 Order: tuner, gain/meter, spectrum, waterfall, scope, mode selector (all
 done, with demod views), then modem properties, bookmarks, sizers, all

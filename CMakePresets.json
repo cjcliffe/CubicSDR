@@ -16,14 +16,14 @@
         },
         {
             "name": "windows",
-            "displayName": "Windows x64 (Visual Studio 2022)",
+            "displayName": "Windows x64 (Visual Studio 2026)",
             "inherits": "base",
             "condition": {
                 "type": "equals",
                 "lhs": "${hostSystemName}",
                 "rhs": "Windows"
             },
-            "generator": "Visual Studio 17 2022",
+            "generator": "Visual Studio 18 2026",
             "architecture": "x64",
             "cacheVariables": {
                 "CMAKE_PREFIX_PATH": "$env{CUBICSDR_SOAPY}",
@@ -34,7 +34,7 @@
         },
         {
             "name": "windows-x86",
-            "displayName": "Windows Win32 (Visual Studio 2022)",
+            "displayName": "Windows Win32 (Visual Studio 2026)",
             "inherits": "windows",
             "condition": {
                 "type": "equals",
