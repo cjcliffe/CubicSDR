@@ -44,67 +44,80 @@
 
 
 
-namespace {
-
-struct SdlFilePick {
-    std::string path;
-    bool done = false;
-    bool picked = false;
-};
-
-void SDLCALL sdlFilePickCallback(void *userdata, const char *const *filelist, int /*filter*/) {
-    SdlFilePick *pick = (SdlFilePick *)userdata;
-    if (filelist != nullptr && filelist[0] != nullptr) {
-        pick->path = filelist[0];
-        pick->picked = true;
-    }
-    pick->done = true;
-}
-
-bool sdlPumpPick(SdlFilePick &pick) {
-    SDL_Event ev;
-    while (!pick.done) {
-        while (SDL_PollEvent(&ev)) {
+void SDLCALL AppFrame::filePickCallback(void *userdata, const char *const *filelist, int /*filter*/) {
+    std::shared_ptr<FilePickState> *held = (std::shared_ptr<FilePickState> *)userdata;
+    {
+        std::lock_guard<std::mutex> lock((*held)->mutex);
+        if (filelist != nullptr && filelist[0] != nullptr) {
+            (*held)->path = filelist[0];
+            (*held)->picked = true;
         }
-        SDL_Delay(10);
+        (*held)->done = true;
     }
-    return pick.picked;
+    delete held;
 }
 
-bool sdlOpenFile(SDL_Window *win, const char *filterName, const char *filterExt, std::string &out) {
+void AppFrame::pollFilePick() {
+    if (pendingPick == nullptr) {
+        return;
+    }
+    std::string path;
+    bool ready = false;
+    {
+        std::lock_guard<std::mutex> lock(pendingPick->mutex);
+        if (pendingPick->done) {
+            ready = true;
+            if (pendingPick->picked) {
+                path = pendingPick->path;
+            }
+        }
+    }
+    if (!ready) {
+        return;
+    }
+    pendingPick.reset();
+    std::function<void(std::string)> handler;
+    handler.swap(pendingPickHandler);
+    handler(path);
+}
+
+void AppFrame::pickOpenFile(
+    const char *filterName, const char *filterExt, std::function<void(std::string)> handler) {
+    if (pendingPick != nullptr) {
+        return;
+    }
     SDL_DialogFileFilter filter{filterName, filterExt};
-    SdlFilePick pick;
-    SDL_ShowOpenFileDialog(sdlFilePickCallback, &pick, win, &filter, 1, nullptr, false);
-    if (!sdlPumpPick(pick)) {
-        return false;
-    }
-    out = pick.path;
-    return true;
+    std::shared_ptr<FilePickState> *held =
+        new std::shared_ptr<FilePickState>(std::make_shared<FilePickState>());
+    pendingPick = *held;
+    pendingPickHandler = handler;
+    SDL_ShowOpenFileDialog(filePickCallback, held, window, &filter, 1, nullptr, false);
 }
 
-bool sdlSaveFile(SDL_Window *win, const char *filterName, const char *filterExt, std::string &out) {
+void AppFrame::pickSaveFile(
+    const char *filterName, const char *filterExt, std::function<void(std::string)> handler) {
+    if (pendingPick != nullptr) {
+        return;
+    }
     SDL_DialogFileFilter filter{filterName, filterExt};
-    SdlFilePick pick;
-    SDL_ShowSaveFileDialog(sdlFilePickCallback, &pick, win, &filter, 1, nullptr);
-    if (!sdlPumpPick(pick)) {
-        return false;
-    }
-    out = pick.path;
-    return true;
+    std::shared_ptr<FilePickState> *held =
+        new std::shared_ptr<FilePickState>(std::make_shared<FilePickState>());
+    pendingPick = *held;
+    pendingPickHandler = handler;
+    SDL_ShowSaveFileDialog(filePickCallback, held, window, &filter, 1, nullptr);
 }
 
-bool sdlOpenFolder(SDL_Window *win, const std::string &start, std::string &out) {
-    SdlFilePick pick;
+void AppFrame::pickOpenFolder(const std::string &start, std::function<void(std::string)> handler) {
+    if (pendingPick != nullptr) {
+        return;
+    }
+    std::shared_ptr<FilePickState> *held =
+        new std::shared_ptr<FilePickState>(std::make_shared<FilePickState>());
+    pendingPick = *held;
+    pendingPickHandler = handler;
     SDL_ShowOpenFolderDialog(
-        sdlFilePickCallback, &pick, win, start.empty() ? nullptr : start.c_str(), false);
-    if (!sdlPumpPick(pick)) {
-        return false;
-    }
-    out = pick.path;
-    return true;
+        filePickCallback, held, window, start.empty() ? nullptr : start.c_str(), false);
 }
-
-} // namespace
 
 static void showBookmarkReset() {
     openConfirm("Reset Bookmarks?", "Resetting bookmarks will erase all current bookmarks; are you sure?",
@@ -1211,30 +1224,30 @@ bool AppFrame::actionOnMenuLoadSave(int id) {
             saveSession(currentSessionFile);
         }
         else {
-            std::string path;
-            if (!sdlSaveFile(window, "XML files", "xml", path)) {
-                return true;
-            }
-            saveSession(path);
+            pickSaveFile("XML files", "xml", [this](std::string path) {
+                if (!path.empty()) {
+                    saveSession(path);
+                }
+            });
         }
 
         return true;
     }
     else if (id == APP_ID_OPEN) {
-        std::string path;
-        if (!sdlOpenFile(window, "XML files", "xml", path)) {
-            return true;
-        }
-        loadSession(path);
+        pickOpenFile("XML files", "xml", [this](std::string path) {
+            if (!path.empty()) {
+                loadSession(path);
+            }
+        });
 
         return true;
     }
     else if (id == APP_ID_SAVEAS) {
-        std::string path;
-        if (!sdlSaveFile(window, "XML files", "xml", path)) {
-            return true;
-        }
-        saveSession(path);
+        pickSaveFile("XML files", "xml", [this](std::string path) {
+            if (!path.empty()) {
+                saveSession(path);
+            }
+        });
 
         return true;
     }
@@ -1246,9 +1259,54 @@ bool AppFrame::actionOnMenuLoadSave(int id) {
 			GetCubicSDR().getBookmarkMgr().saveToFile(currentBookmarkFile, false, true);
 		}
 		else {
-			std::string picked;
-			if (!sdlSaveFile(window, "XML files", "xml", picked)) {
-				return true;
+			pickSaveFile("XML files", "xml", [this](std::string picked) {
+				if (picked.empty()) {
+					return;
+				}
+
+				// Make sure the file name actually ends in .xml
+				std::string fileName = picked;
+				std::string lcFileName = fileName;
+
+				std::transform(lcFileName.begin(), lcFileName.end(), lcFileName.begin(), ::tolower);
+
+				if (lcFileName.find_last_of(".xml") != lcFileName.length() - 1) {
+					fileName.append(".xml");
+				}
+
+				GetCubicSDR().getBookmarkMgr().saveToFile(fileName, false, true);
+				currentBookmarkFile = fileName;
+			});
+		}
+
+		return true;
+	}
+    else if (id == APP_ID_OPEN_BOOKMARKS) {
+
+		pickOpenFile("XML files", "xml", [this](std::string picked) {
+			if (picked.empty()) {
+				return;
+			}
+			if (GetCubicSDR().getBookmarkMgr().loadFromFile(picked, false, true)) {
+
+				GetCubicSDR().getBookmarkMgr().updateBookmarks();
+				GetCubicSDR().getBookmarkMgr().updateActiveList();
+
+				currentBookmarkFile = picked;
+			}
+			else {
+				//failure at loading.
+				currentBookmarkFile = "";
+			}
+		});
+
+		return true;
+	}
+    else if (id == APP_ID_SAVEAS_BOOKMARKS) {
+
+		pickSaveFile("XML files", "xml", [this](std::string picked) {
+			if (picked.empty()) {
+				return;
 			}
 
 			// Make sure the file name actually ends in .xml
@@ -1263,49 +1321,7 @@ bool AppFrame::actionOnMenuLoadSave(int id) {
 
 			GetCubicSDR().getBookmarkMgr().saveToFile(fileName, false, true);
 			currentBookmarkFile = fileName;
-		}
-
-		return true;
-	}
-    else if (id == APP_ID_OPEN_BOOKMARKS) {
-
-		std::string picked;
-		if (!sdlOpenFile(window, "XML files", "xml", picked)) {
-			return true;
-		}
-		if (GetCubicSDR().getBookmarkMgr().loadFromFile(picked, false, true)) {
-
-			GetCubicSDR().getBookmarkMgr().updateBookmarks();
-			GetCubicSDR().getBookmarkMgr().updateActiveList();
-
-			currentBookmarkFile = picked;
-		}
-		else {
-			//failure at loading.
-			currentBookmarkFile = "";
-		}
-
-		return true;
-	}
-    else if (id == APP_ID_SAVEAS_BOOKMARKS) {
-
-		std::string picked;
-		if (!sdlSaveFile(window, "XML files", "xml", picked)) {
-			return true;
-		}
-
-		// Make sure the file name actually ends in .xml
-		std::string fileName = picked;
-		std::string lcFileName = fileName;
-
-		std::transform(lcFileName.begin(), lcFileName.end(), lcFileName.begin(), ::tolower);
-
-		if (lcFileName.find_last_of(".xml") != lcFileName.length() - 1) {
-			fileName.append(".xml");
-		}
-
-		GetCubicSDR().getBookmarkMgr().saveToFile(fileName, false, true);
-		currentBookmarkFile = fileName;
+		});
 
 		return true;
 	}
@@ -1325,14 +1341,15 @@ bool AppFrame::actionOnMenuRecording(int id) {
 
 		std::string recPath = GetCubicSDR().getConfig()->getRecordingPath();
 
-		std::string picked;
-		if (!sdlOpenFolder(window, recPath, picked)) {
-			return true;
-		}
+		pickOpenFolder(recPath, [this](std::string picked) {
+			if (picked.empty()) {
+				return;
+			}
 
-		GetCubicSDR().getConfig()->setRecordingPath(picked);
+			GetCubicSDR().getConfig()->setRecordingPath(picked);
 
-		updateRecordButtonState(demodRecordButton);
+			updateRecordButtonState(demodRecordButton);
+		});
 		return true;
 
 	}
@@ -1745,6 +1762,7 @@ void AppFrame::close() {
 }
 
 void AppFrame::tickFrame() {
+    pollFilePick();
     userDemodBusy.store(computeUserDemodBusy());
     // A menu owns keyboard input while open; yanking focus mid-menu would
     // fight menu navigation.

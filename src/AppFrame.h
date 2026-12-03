@@ -3,6 +3,9 @@
 
 #pragma once
 #include <atomic>
+#include <functional>
+#include <memory>
+#include <mutex>
 
 #include <SDL3/SDL.h>
 
@@ -133,6 +136,22 @@ private:
     // few dozen ticks, and the button only updates when the verdict flips.
     int lastRecordPathState = -1;
     unsigned recordPathCheckTick = 0;
+
+    struct FilePickState {
+        std::mutex mutex;
+        bool done = false;
+        bool picked = false;
+        std::string path;
+    };
+    std::shared_ptr<FilePickState> pendingPick;
+    std::function<void(std::string)> pendingPickHandler;
+    static void SDLCALL filePickCallback(void *userdata, const char *const *filelist, int filter);
+    void pollFilePick();
+    void pickOpenFile(
+        const char *filterName, const char *filterExt, std::function<void(std::string)> handler);
+    void pickSaveFile(
+        const char *filterName, const char *filterExt, std::function<void(std::string)> handler);
+    void pickOpenFolder(const std::string &start, std::function<void(std::string)> handler);
 
     void tickFrame();
     // Cached busy gate for the squelch steal: computed live on the UI tick
