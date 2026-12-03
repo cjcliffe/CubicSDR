@@ -28,6 +28,10 @@ MenuState &menuState() {
     return state;
 }
 
+namespace {
+
+using Kind = MenuActionKind;
+
 const unsigned int kLatencyFrameLevels[] = {512, 1024, 2048, 4096};
 const int kLatencyFrameCount = 4;
 
@@ -51,23 +55,21 @@ int latencyLabelRate() {
     return 48000;
 }
 
-namespace {
-
-void menuAction(int id, const std::function<void(std::function<void()>)> &defer) {
-    defer([id]() { GetCubicSDR().getAppFrame()->dispatchMenuAction(id); });
+void menuAction(MenuAction action, const std::function<void(std::function<void()>)> &defer) {
+    defer([action]() { GetCubicSDR().getAppFrame()->dispatchMenuAction(action); });
 }
 
-void menuItem(const char *label, const char *shortcut, int id,
+void menuItem(const char *label, const char *shortcut, MenuAction action,
     const std::function<void(std::function<void()>)> &defer) {
     if (ImGui::MenuItem(label, shortcut)) {
-        menuAction(id, defer);
+        menuAction(action, defer);
     }
 }
 
-void menuItemCheck(const char *label, const char *shortcut, int id, bool checked,
+void menuItemCheck(const char *label, const char *shortcut, MenuAction action, bool checked,
     const std::function<void(std::function<void()>)> &defer) {
     if (ImGui::MenuItem(label, shortcut, checked)) {
-        menuAction(id, defer);
+        menuAction(action, defer);
     }
 }
 
@@ -140,31 +142,31 @@ void drawMenuStrip(float x, float y, float w, float h,
             anyOpen = true;
 #ifdef CUBICSDR_ENABLE_ABOUT_DIALOG
             std::string aboutLabel = std::string("About ") + CUBICSDR_INSTALL_NAME;
-            menuItem(aboutLabel.c_str(), nullptr, APP_ID_ABOUT_CUBICSDR, defer);
+            menuItem(aboutLabel.c_str(), nullptr, MenuAction{Kind::About}, defer);
 #endif
-            menuItem("SDR Devices", "Ctrl+D", APP_ID_SDR_DEVICES, defer);
+            menuItem("SDR Devices", "Ctrl+D", MenuAction{Kind::SdrDevices}, defer);
             ImGui::Separator();
-            menuItem("Stop / Start Device", nullptr, APP_ID_SDR_START_STOP, defer);
+            menuItem("Stop / Start Device", nullptr, MenuAction{Kind::SdrStartStop}, defer);
             ImGui::Separator();
             if (ImGui::BeginMenu("Session")) {
-                menuItem("Open Session", "Ctrl+O", APP_ID_OPEN, defer);
-                menuItem("Save Session", "Ctrl+S", APP_ID_SAVE, defer);
-                menuItem("Save Session As..", "Ctrl+A", APP_ID_SAVEAS, defer);
+                menuItem("Open Session", "Ctrl+O", MenuAction{Kind::SessionOpen}, defer);
+                menuItem("Save Session", "Ctrl+S", MenuAction{Kind::SessionSave}, defer);
+                menuItem("Save Session As..", "Ctrl+A", MenuAction{Kind::SessionSaveAs}, defer);
                 ImGui::Separator();
-                menuItem("Reset Session", nullptr, APP_ID_RESET, defer);
+                menuItem("Reset Session", nullptr, MenuAction{Kind::SessionReset}, defer);
                 ImGui::EndMenu();
             }
             ImGui::Separator();
             if (ImGui::BeginMenu("Bookmarks")) {
-                menuItem("Open Bookmarks", nullptr, APP_ID_OPEN_BOOKMARKS, defer);
-                menuItem("Save Bookmarks", nullptr, APP_ID_SAVE_BOOKMARKS, defer);
-                menuItem("Save Bookmarks As..", nullptr, APP_ID_SAVEAS_BOOKMARKS, defer);
+                menuItem("Open Bookmarks", nullptr, MenuAction{Kind::BookmarksOpen}, defer);
+                menuItem("Save Bookmarks", nullptr, MenuAction{Kind::BookmarksSave}, defer);
+                menuItem("Save Bookmarks As..", nullptr, MenuAction{Kind::BookmarksSaveAs}, defer);
                 ImGui::Separator();
-                menuItem("Reset Bookmarks", nullptr, APP_ID_RESET_BOOKMARKS, defer);
+                menuItem("Reset Bookmarks", nullptr, MenuAction{Kind::BookmarksReset}, defer);
                 ImGui::EndMenu();
             }
             ImGui::Separator();
-            menuItem("Close", nullptr, APP_ID_CLOSE, defer);
+            menuItem("Close", nullptr, MenuAction{Kind::Close}, defer);
             ImGui::EndMenu();
         }
         if (ImGui::BeginMenu("Settings")) {
@@ -178,7 +180,7 @@ void drawMenuStrip(float x, float y, float w, float h,
                 menuState().settingsWasOpen = true;
             }
             DeviceMenuSnapshot &snap = menuState().settingsSnap;
-            menuItemCheck("Show Hover Tips", nullptr, APP_ID_SET_TIPS,
+            menuItemCheck("Show Hover Tips", nullptr, MenuAction{Kind::Tips},
                 GetCubicSDR().getConfig()->getShowTips(), defer);
             AppConfig::FrameRateEnum frameRate = GetCubicSDR().getConfig()->getFrameRate();
             std::string frameWord = frameRate == AppConfig::FRAME_HIGH
@@ -187,23 +189,27 @@ void drawMenuStrip(float x, float y, float w, float h,
             std::string frameLabel =
                 frame->getSettingsLabel("Frame Rate", frameWord);
             if (ImGui::BeginMenu(frameLabel.c_str())) {
-                menuItemCheck("High (60 fps)", nullptr, APP_ID_FRAME_BASE + (int)AppConfig::FRAME_HIGH,
+                menuItemCheck("High (60 fps)", nullptr,
+                    MenuAction{Kind::FrameRate, (int)AppConfig::FRAME_HIGH},
                     frameRate == AppConfig::FRAME_HIGH, defer);
                 menuItemCheck("Normal (30 fps)", nullptr,
-                    APP_ID_FRAME_BASE + (int)AppConfig::FRAME_NORMAL,
+                    MenuAction{Kind::FrameRate, (int)AppConfig::FRAME_NORMAL},
                     frameRate == AppConfig::FRAME_NORMAL, defer);
-                menuItemCheck("Low (15 fps)", nullptr, APP_ID_FRAME_BASE + (int)AppConfig::FRAME_LOW,
+                menuItemCheck("Low (15 fps)", nullptr,
+                    MenuAction{Kind::FrameRate, (int)AppConfig::FRAME_LOW},
                     frameRate == AppConfig::FRAME_LOW, defer);
                 ImGui::EndMenu();
             }
             int fftSize = GetCubicSDR().getConfig()->getSpectrumFFTSize();
             int fftChecked = fftSize == 8192 ? 3 : (fftSize == 4096 ? 2 : (fftSize == 1024 ? 0 : 1));
             const char *fftWords[] = {"1024", "2048", "4096", "8192"};
+            const int fftSizes[] = {1024, 2048, 4096, 8192};
             std::string fftLabel =
                 frame->getSettingsLabel("Spectrum FFT Size", fftWords[fftChecked]);
             if (ImGui::BeginMenu(fftLabel.c_str())) {
                 for (int i = 0; i < 4; i++) {
-                    menuItemCheck(fftWords[i], nullptr, APP_ID_FFT_BASE + i, i == fftChecked, defer);
+                    menuItemCheck(fftWords[i], nullptr, MenuAction{Kind::FftSize, fftSizes[i]},
+                        i == fftChecked, defer);
                 }
                 ImGui::EndMenu();
             }
@@ -211,9 +217,10 @@ void drawMenuStrip(float x, float y, float w, float h,
             std::string dspWord = dspMode == AppConfig::DSP_ENHANCED ? "Enhanced" : "Normal";
             std::string dspLabel = frame->getSettingsLabel("DSP", dspWord);
             if (ImGui::BeginMenu(dspLabel.c_str())) {
-                menuItemCheck("Enhanced", nullptr, APP_ID_DSP_BASE + (int)AppConfig::DSP_ENHANCED,
+                menuItemCheck("Enhanced", nullptr,
+                    MenuAction{Kind::DspMode, (int)AppConfig::DSP_ENHANCED},
                     dspMode == AppConfig::DSP_ENHANCED, defer);
-                menuItemCheck("Normal", nullptr, APP_ID_DSP_BASE + (int)AppConfig::DSP_NORMAL,
+                menuItemCheck("Normal", nullptr, MenuAction{Kind::DspMode, (int)AppConfig::DSP_NORMAL},
                     dspMode == AppConfig::DSP_NORMAL, defer);
                 ImGui::EndMenu();
             }
@@ -221,8 +228,10 @@ void drawMenuStrip(float x, float y, float w, float h,
             std::string pacingLabel =
                 frame->getSettingsLabel("Pacing", pacing ? "On" : "Off");
             if (ImGui::BeginMenu(pacingLabel.c_str())) {
-                menuItemCheck("On", nullptr, APP_ID_PACING_BASE + 1, pacing, defer);
-                menuItemCheck("Off", nullptr, APP_ID_PACING_BASE + 0, !pacing, defer);
+                menuItemCheck(
+                    "On", nullptr, MenuAction{Kind::Pacing, 1}, pacing, defer);
+                menuItemCheck(
+                    "Off", nullptr, MenuAction{Kind::Pacing, 0}, !pacing, defer);
                 ImGui::EndMenu();
             }
             int latencyRate = latencyLabelRate();
@@ -236,8 +245,9 @@ void drawMenuStrip(float x, float y, float w, float h,
                 for (int i = 0; i < kLatencyFrameCount; i++) {
                     std::string opt =
                         AudioMixer::formatLatencyLabel(kLatencyFrameLevels[i], latencyRate);
-                    menuItemCheck(
-                        opt.c_str(), nullptr, APP_ID_LATENCY_BASE + i, i == latencyIdx, defer);
+                    menuItemCheck(opt.c_str(), nullptr,
+                        MenuAction{Kind::LatencyFrames, (int)kLatencyFrameLevels[i]},
+                        i == latencyIdx, defer);
                 }
                 ImGui::EndMenu();
             }
@@ -248,28 +258,29 @@ void drawMenuStrip(float x, float y, float w, float h,
                                               std::to_string(GetCubicSDR().getConfig()->getDBOffset()),
                                               "dB")
                                           ;
-                menuItem(dbLabel.c_str(), nullptr, APP_ID_SET_DB_OFFSET, defer);
+                menuItem(dbLabel.c_str(), nullptr, MenuAction{Kind::DbOffset}, defer);
                 std::string freqLabel = frame
                                             ->getSettingsLabel("Frequency Offset",
                                                 std::to_string(GetCubicSDR().getOffset() / 1000), "kHz")
                                             ;
-                menuItem(freqLabel.c_str(), nullptr, APP_ID_SET_FREQ_OFFSET, defer);
+                menuItem(freqLabel.c_str(), nullptr, MenuAction{Kind::FreqOffset}, defer);
                 if (snap.hasCorr) {
                     std::string ppmLabel = frame
                                                ->getSettingsLabel(
                                                    "Device PPM", std::to_string(GetCubicSDR().getPPM()),
                                                    "ppm")
                                                ;
-                    menuItem(ppmLabel.c_str(), nullptr, APP_ID_SET_PPM, defer);
+                    menuItem(ppmLabel.c_str(), nullptr, MenuAction{Kind::SetPpm}, defer);
                 }
                 if (menuDev->getDriver() != "rtlsdr") {
-                    menuItemCheck("I/Q Swap", nullptr, APP_ID_SET_IQSWAP,
+                    menuItemCheck("I/Q Swap", nullptr, MenuAction{Kind::IqSwap},
                         GetCubicSDR().getSDRThread()->getIQSwap(), defer);
                 }
                 if (snap.hasGains) {
                     bool agcChecked =
                         GetCubicSDR().getDevice() == nullptr ? true : GetCubicSDR().getAGCMode();
-                    menuItemCheck("Automatic Gain", nullptr, APP_ID_AGC_CONTROL, agcChecked, defer);
+                    menuItemCheck(
+                        "Automatic Gain", nullptr, MenuAction{Kind::Agc}, agcChecked, defer);
                 }
                 const std::vector<std::string> &antennaNames = frame->getMenuAntennaNames();
                 if (antennaNames.size() > 1) {
@@ -288,8 +299,8 @@ void drawMenuStrip(float x, float y, float w, float h,
                     if (ImGui::BeginMenu(antennaLabel.c_str())) {
                         for (size_t i = 0; i < antennaNames.size(); i++) {
                             menuItemCheck(antennaNames[i].c_str(), nullptr,
-                                APP_ID_ANTENNAS_BASE + (int)i, antennaNames[i] == currentAntenna,
-                                defer);
+                                MenuAction::antenna(antennaNames[i]),
+                                antennaNames[i] == currentAntenna, defer);
                         }
                         ImGui::EndMenu();
                     }
@@ -304,7 +315,6 @@ void drawMenuStrip(float x, float y, float w, float h,
                 if (!settingArgs.empty()) {
                     ImGui::Separator();
                 }
-                int menuIdx = 0;
                 for (const SoapySDR::ArgInfo &arg : settingArgs) {
                     std::string currentVal;
                     auto found = snap.settingValues.find(arg.key);
@@ -312,17 +322,15 @@ void drawMenuStrip(float x, float y, float w, float h,
                         currentVal = found->second;
                     }
                     if (arg.type == SoapySDR::ArgInfo::BOOL) {
-                        menuItemCheck(arg.name.c_str(), nullptr, APP_ID_SETTINGS_BASE + menuIdx,
+                        menuItemCheck(arg.name.c_str(), nullptr, MenuAction::setting(arg.key),
                             currentVal == "true", defer);
                         menuHelp(arg.description.c_str());
-                        menuIdx++;
                     } else if (arg.type == SoapySDR::ArgInfo::INT
                         || arg.type == SoapySDR::ArgInfo::FLOAT) {
                         std::string itemLabel =
                             frame->getSettingsLabel(arg.name, currentVal, arg.units);
-                        menuItem(itemLabel.c_str(), nullptr, APP_ID_SETTINGS_BASE + menuIdx, defer);
+                        menuItem(itemLabel.c_str(), nullptr, MenuAction::setting(arg.key), defer);
                         menuHelp(arg.description.c_str());
-                        menuIdx++;
                     } else if (arg.type == SoapySDR::ArgInfo::STRING) {
                         if (!arg.options.empty()) {
                             std::string subLabel = frame
@@ -336,22 +344,20 @@ void drawMenuStrip(float x, float y, float w, float h,
                                         displayName = arg.optionNames[j];
                                     }
                                     menuItemCheck(displayName.c_str(), nullptr,
-                                        APP_ID_SETTINGS_BASE + menuIdx + (int)j,
+                                        MenuAction::setting(arg.key, (int)j),
                                         currentVal == arg.options[j], defer);
                                 }
                                 ImGui::EndMenu();
                             }
                             menuHelp(arg.description.c_str());
-                            menuIdx += (int)arg.options.size();
                         } else {
                             std::string itemLabel = frame
                                                         ->getSettingsLabel(
                                                             arg.name, currentVal, arg.units)
                                                         ;
-                            menuItem(
-                                itemLabel.c_str(), nullptr, APP_ID_SETTINGS_BASE + menuIdx, defer);
+                            menuItem(itemLabel.c_str(), nullptr, MenuAction::setting(arg.key),
+                                defer);
                             menuHelp(arg.description.c_str());
-                            menuIdx++;
                         }
                     }
                 }
@@ -373,17 +379,17 @@ void drawMenuStrip(float x, float y, float w, float h,
                     bool match = (current == rates[i]);
                     anyMatch = anyMatch || match;
                     menuItemCheck(frequencyToStr(rates[i]).c_str(), nullptr,
-                        APP_ID_BANDWIDTH_BASE + (int)i, match, defer);
+                        MenuAction{Kind::SampleRateIndex, (int)i}, match, defer);
                 }
                 long manual = frame->getMenuManualSampleRate();
                 std::string manualLabel =
                     manual <= 0 ? "Manual :  N/A" : "Manual :  " + frequencyToStr(manual);
                 ImGui::BeginDisabled(manual <= 0);
-                menuItemCheck(
-                    manualLabel.c_str(), nullptr, APP_ID_BANDWIDTH_MANUAL, !anyMatch, defer);
+                menuItemCheck(manualLabel.c_str(), nullptr,
+                    MenuAction{Kind::SampleRateManual}, !anyMatch, defer);
                 ImGui::EndDisabled();
                 ImGui::Separator();
-                menuItem("Manual Entry...", nullptr, APP_ID_BANDWIDTH_MANUAL_DIALOG, defer);
+                menuItem("Manual Entry...", nullptr, MenuAction{Kind::SampleRateManualDialog}, defer);
             }
             ImGui::EndMenu();
         }
@@ -391,16 +397,13 @@ void drawMenuStrip(float x, float y, float w, float h,
             anyOpen = true;
             auto outputDevices = GetCubicSDR().getDemodMgr().getOutputDevices();
             for (auto &outputDevice : outputDevices) {
-                int menu_id =
-                    APP_ID_AUDIO_BANDWIDTH_BASE + APP_ID_AUDIO_DEVICE_MULTIPLIER * outputDevice.first;
                 if (ImGui::BeginMenu(outputDevice.second.name.c_str())) {
-                    int j = 0;
                     for (auto srate : outputDevice.second.sampleRates) {
                         std::stringstream srateName;
                         srateName << ((float)srate / 1000.0f) << "kHz";
-                        menuItemCheck(srateName.str().c_str(), nullptr, menu_id + j,
+                        menuItemCheck(srateName.str().c_str(), nullptr,
+                            MenuAction{Kind::AudioRate, outputDevice.first, (int)srate},
                             (int)srate == AudioThread::deviceSampleRate[outputDevice.first], defer);
-                        j++;
                     }
                     ImGui::EndMenu();
                 }
@@ -418,7 +421,7 @@ void drawMenuStrip(float x, float y, float w, float h,
                                         ->getSettingsLabel(
                                             "Set Recording Path", recPath.empty() ? "<Not Set>" : recPath)
                                         ;
-            menuItem(pathLabel.c_str(), nullptr, APP_ID_RECORDING_PATH, defer);
+            menuItem(pathLabel.c_str(), nullptr, MenuAction{Kind::RecordingPath}, defer);
             ImGui::Separator();
             int squelchOpt = GetCubicSDR().getConfig()->getRecordingSquelchOption();
             std::string squelchWord = "Record Silence";
@@ -430,15 +433,15 @@ void drawMenuStrip(float x, float y, float w, float h,
             std::string squelchLabel =
                 frame->getSettingsLabel("Squelch", squelchWord);
             if (ImGui::BeginMenu(squelchLabel.c_str())) {
-                menuItemCheck("Record Silence", nullptr, APP_ID_RECORDING_SQUELCH_SILENCE,
+                menuItemCheck("Record Silence", nullptr, MenuAction{Kind::SquelchSilence},
                     squelchOpt == AudioSinkFileThread::SQUELCH_RECORD_SILENCE, defer);
                 menuHelp(
                     "Record below squelch-break audio as silence, i.e records as the user may hear.");
-                menuItemCheck("Skip Silence", nullptr, APP_ID_RECORDING_SQUELCH_SKIP,
+                menuItemCheck("Skip Silence", nullptr, MenuAction{Kind::SquelchSkip},
                     squelchOpt == AudioSinkFileThread::SQUELCH_SKIP_SILENCE, defer);
                 menuHelp("Do not record below squelch-break audio, i.e squelch-break audio parts are packed "
                          "together.");
-                menuItemCheck("Record Always", nullptr, APP_ID_RECORDING_SQUELCH_ALWAYS,
+                menuItemCheck("Record Always", nullptr, MenuAction{Kind::SquelchAlways},
                     squelchOpt == AudioSinkFileThread::SQUELCH_RECORD_ALWAYS, defer);
                 menuHelp("Record everything irrespective of the squelch level.");
                 ImGui::EndMenu();
@@ -451,7 +454,7 @@ void drawMenuStrip(float x, float y, float w, float h,
                 limitLabel =
                     frame->getSettingsLabel("File time limit", std::to_string(fileLimit), "s");
             }
-            menuItem(limitLabel.c_str(), nullptr, APP_ID_RECORDING_FILE_TIME_LIMIT, defer);
+            menuItem(limitLabel.c_str(), nullptr, MenuAction{Kind::FileTimeLimit}, defer);
             menuHelp("Creates a new file automatically, each time the recording lasts longer than the "
                      "limit, named according to the current time.");
             ImGui::EndMenu();
@@ -460,9 +463,9 @@ void drawMenuStrip(float x, float y, float w, float h,
         if (ImGui::BeginMenu("Rig Control")) {
             anyOpen = true;
             AppFrame *frame = GetCubicSDR().getAppFrame();
-            menuItemCheck("Enable Rig", nullptr, APP_ID_RIG_TOGGLE, frame->getMenuRigEnableWanted(),
-                defer);
-            menuItem("SDR-IF", nullptr, APP_ID_RIG_SDR_IF, defer);
+            menuItemCheck("Enable Rig", nullptr, MenuAction{Kind::RigToggle},
+                frame->getMenuRigEnableWanted(), defer);
+            menuItem("SDR-IF", nullptr, MenuAction{Kind::RigSdrIf}, defer);
             bool rigActive = GetCubicSDR().rigIsActive();
             bool controlMode = rigActive ? GetCubicSDR().getRigThread()->getControlMode()
                                          : GetCubicSDR().getConfig()->getRigControlMode();
@@ -472,10 +475,12 @@ void drawMenuStrip(float x, float y, float w, float h,
                                         : GetCubicSDR().getConfig()->getRigCenterLock();
             bool followModem = rigActive ? GetCubicSDR().getRigThread()->getFollowModem()
                                          : GetCubicSDR().getConfig()->getRigFollowModem();
-            menuItemCheck("Control Rig", nullptr, APP_ID_RIG_CONTROL, controlMode, defer);
-            menuItemCheck("Follow Rig", nullptr, APP_ID_RIG_FOLLOW, followMode, defer);
-            menuItemCheck("Floating Center", nullptr, APP_ID_RIG_CENTERLOCK, centerLock, defer);
-            menuItemCheck("Track Modem", nullptr, APP_ID_RIG_FOLLOW_MODEM, followModem, defer);
+            menuItemCheck("Control Rig", nullptr, MenuAction{Kind::RigControl}, controlMode, defer);
+            menuItemCheck("Follow Rig", nullptr, MenuAction{Kind::RigFollow}, followMode, defer);
+            menuItemCheck(
+                "Floating Center", nullptr, MenuAction{Kind::RigCenterLock}, centerLock, defer);
+            menuItemCheck(
+                "Track Modem", nullptr, MenuAction{Kind::RigFollowModem}, followModem, defer);
             RigList &rl = RigThread::enumerate();
             std::map<std::string, int> mfgCount;
             for (auto ri : rl) {
@@ -497,7 +502,7 @@ void drawMenuStrip(float x, float y, float w, float h,
                                 }
                                 std::string modelString = mfg + " " + rl[j]->model_name;
                                 menuItemCheck(modelString.c_str(), nullptr,
-                                    APP_ID_RIG_MODEL_BASE + (int)j,
+                                    MenuAction{Kind::RigModel, (int)rl[j]->rig_model},
                                     frame->getMenuRigModel() == rl[j]->rig_model, defer);
                                 menuHelp(rl[j]->copyright);
                             }
@@ -505,7 +510,8 @@ void drawMenuStrip(float x, float y, float w, float h,
                         }
                     } else {
                         std::string modelString = mfg + " " + rl[k]->model_name;
-                        menuItemCheck(modelString.c_str(), nullptr, APP_ID_RIG_MODEL_BASE + (int)k,
+                        menuItemCheck(modelString.c_str(), nullptr,
+                            MenuAction{Kind::RigModel, (int)rl[k]->rig_model},
                             frame->getMenuRigModel() == rl[k]->rig_model, defer);
                         menuHelp(rl[k]->copyright);
                     }
@@ -516,12 +522,13 @@ void drawMenuStrip(float x, float y, float w, float h,
             if (ImGui::BeginMenu("Serial Rate")) {
                 for (size_t i = 0; i < serialRates.size(); i++) {
                     std::string rateString = std::to_string(serialRates[i]) + " baud";
-                    menuItemCheck(rateString.c_str(), nullptr, APP_ID_RIG_SERIAL_BASE + (int)i,
+                    menuItemCheck(rateString.c_str(), nullptr,
+                        MenuAction{Kind::RigSerial, serialRates[i]},
                         frame->getMenuRigSerialRate() == serialRates[i], defer);
                 }
                 ImGui::EndMenu();
             }
-            menuItem("Control Port", nullptr, APP_ID_RIG_PORT, defer);
+            menuItem("Control Port", nullptr, MenuAction{Kind::RigPort}, defer);
             ImGui::EndMenu();
         }
 #endif
@@ -530,31 +537,37 @@ void drawMenuStrip(float x, float y, float w, float h,
             AppFrame *frame = GetCubicSDR().getAppFrame();
             int fontScale = FontScale::getScale();
             if (ImGui::BeginMenu("Text Size")) {
-                menuItemCheck("Default", nullptr, APP_ID_DISPLAY_BASE,
+                menuItemCheck("Default", nullptr,
+                    MenuAction{Kind::FontScale, FontScale::SCALE_NORMAL},
                     FontScale::SCALE_NORMAL == fontScale, defer);
-                menuItemCheck("1.5x", nullptr, APP_ID_DISPLAY_BASE + 1,
+                menuItemCheck("1.5x", nullptr, MenuAction{Kind::FontScale, FontScale::SCALE_MEDIUM},
                     FontScale::SCALE_MEDIUM == fontScale, defer);
-                menuItemCheck("2.0x", nullptr, APP_ID_DISPLAY_BASE + 2,
+                menuItemCheck("2.0x", nullptr, MenuAction{Kind::FontScale, FontScale::SCALE_LARGE},
                     FontScale::SCALE_LARGE == fontScale, defer);
                 ImGui::EndMenu();
             }
             int themeId = ThemeMgr::mgr.getTheme();
             if (ImGui::BeginMenu("Color Scheme")) {
-                menuItemCheck("Default", nullptr, APP_ID_THEME_DEFAULT, themeId == COLOR_THEME_DEFAULT,
-                    defer);
-                menuItemCheck("Default (Jet Waterfall)", nullptr, APP_ID_THEME_DEFAULT_JET,
+                menuItemCheck("Default", nullptr, MenuAction{Kind::Theme, COLOR_THEME_DEFAULT},
+                    themeId == COLOR_THEME_DEFAULT, defer);
+                menuItemCheck("Default (Jet Waterfall)", nullptr,
+                    MenuAction{Kind::Theme, COLOR_THEME_DEFAULT_JET},
                     themeId == COLOR_THEME_DEFAULT_JET, defer);
-                menuItemCheck(
-                    "RADAR", nullptr, APP_ID_THEME_RADAR, themeId == COLOR_THEME_RADAR, defer);
-                menuItemCheck(
-                    "Black & White", nullptr, APP_ID_THEME_BW, themeId == COLOR_THEME_BW, defer);
-                menuItemCheck("Sharp", nullptr, APP_ID_THEME_SHARP, themeId == COLOR_THEME_SHARP, defer);
-                menuItemCheck("Rad", nullptr, APP_ID_THEME_RAD, themeId == COLOR_THEME_RAD, defer);
-                menuItemCheck("Touch", nullptr, APP_ID_THEME_TOUCH, themeId == COLOR_THEME_TOUCH, defer);
-                menuItemCheck("HD", nullptr, APP_ID_THEME_HD, themeId == COLOR_THEME_HD, defer);
+                menuItemCheck("RADAR", nullptr, MenuAction{Kind::Theme, COLOR_THEME_RADAR},
+                    themeId == COLOR_THEME_RADAR, defer);
+                menuItemCheck("Black & White", nullptr, MenuAction{Kind::Theme, COLOR_THEME_BW},
+                    themeId == COLOR_THEME_BW, defer);
+                menuItemCheck("Sharp", nullptr, MenuAction{Kind::Theme, COLOR_THEME_SHARP},
+                    themeId == COLOR_THEME_SHARP, defer);
+                menuItemCheck("Rad", nullptr, MenuAction{Kind::Theme, COLOR_THEME_RAD},
+                    themeId == COLOR_THEME_RAD, defer);
+                menuItemCheck("Touch", nullptr, MenuAction{Kind::Theme, COLOR_THEME_TOUCH},
+                    themeId == COLOR_THEME_TOUCH, defer);
+                menuItemCheck("HD", nullptr, MenuAction{Kind::Theme, COLOR_THEME_HD},
+                    themeId == COLOR_THEME_HD, defer);
                 ImGui::EndMenu();
             }
-            menuItemCheck("Hide Bookmarks", "Ctrl+B", APP_ID_DISPLAY_BOOKMARKS,
+            menuItemCheck("Hide Bookmarks", "Ctrl+B", MenuAction{Kind::ToggleBookmarks},
                 !frame->isBookmarksPanelVisible(), defer);
             ImGui::EndMenu();
         }

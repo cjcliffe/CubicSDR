@@ -6,6 +6,7 @@
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <string>
 
 #include <SDL3/SDL.h>
 
@@ -33,6 +34,75 @@
 #ifdef USE_HAMLIB
 #include <hamlib/rig.h>
 #endif
+
+enum class MenuActionKind {
+    About,
+    SdrStartStop,
+    FrameRate,
+    FftSize,
+    DspMode,
+    Pacing,
+    LatencyFrames,
+    Tips,
+    IqSwap,
+    FreqOffset,
+    DbOffset,
+    Agc,
+    SdrDevices,
+    SetPpm,
+    SessionOpen,
+    SessionSave,
+    SessionSaveAs,
+    SessionReset,
+    BookmarksOpen,
+    BookmarksSave,
+    BookmarksSaveAs,
+    BookmarksReset,
+    Close,
+    Setting,
+    Antenna,
+    SampleRateIndex,
+    SampleRateManual,
+    SampleRateManualDialog,
+    AudioRate,
+    RecordingPath,
+    SquelchSilence,
+    SquelchSkip,
+    SquelchAlways,
+    FileTimeLimit,
+    Theme,
+    FontScale,
+    ToggleBookmarks,
+    RigToggle,
+    RigPort,
+    RigSdrIf,
+    RigControl,
+    RigFollow,
+    RigCenterLock,
+    RigFollowModem,
+    RigModel,
+    RigSerial
+};
+
+struct MenuAction {
+    MenuActionKind kind;
+    int value = 0;
+    int aux = -1;
+    std::string text;
+    MenuAction(MenuActionKind kind, int value = 0, int aux = -1)
+        : kind(kind), value(value), aux(aux) {
+    }
+    static MenuAction setting(const std::string &key, int option = -1) {
+        MenuAction action{MenuActionKind::Setting, option};
+        action.text = key;
+        return action;
+    }
+    static MenuAction antenna(const std::string &name) {
+        MenuAction action{MenuActionKind::Antenna};
+        action.text = name;
+        return action;
+    }
+};
 
 // Define a new frame type
 class AppFrame {
@@ -89,7 +159,7 @@ public:
     //(ex: SDR Devices dialog changing the configuration)
     void notifyDeviceChanged();
     
-    bool dispatchMenuAction(int id);
+    void dispatchMenuAction(MenuAction action);
     std::string getSettingsLabel(const std::string& settingsName,
                                  const std::string& settingsValue,
                                  const std::string& settingsSuffix = "");
@@ -183,7 +253,6 @@ private:
 	std::string currentBookmarkFile;
 
 	SoapySDR::ArgInfoList settingArgs;
-    int settingsIdMax;
 
     std::vector<long> sampleRates;
     long manualSampleRate = -1;
@@ -251,29 +320,29 @@ private:
 	 */
 	//actionXXXX manage menu actions, return true if the event has been
 	//treated.
-	bool actionOnMenuAbout(int id);
-	bool actionOnMenuReset(int id);
-	bool actionOnMenuSettings(int id);
-	bool actionOnMenuAGC(int id);
-	bool actionOnMenuSampleRate(int id);
-	bool actionOnMenuAudioSampleRate(int id);
-	bool actionOnMenuDisplay(int id);
-	bool actionOnMenuLoadSave(int id);
-	bool actionOnMenuRecording(int id);
-	bool actionOnMenuRig(int id);
-	bool actionOnMenuSDRStartStop(int id);
-	bool actionOnMenuFrameRate(int id);
-	bool actionOnMenuFftSize(int id);
-	bool actionOnMenuDsp(int id);
-	bool actionOnMenuPacing(int id);
-	bool actionOnMenuLatency(int id);
-	bool actionOnMenuTips(int id);
-	bool actionOnMenuIQSwap(int id);
-	bool actionOnMenuFreqOffset(int id);
-	bool actionOnMenuDBOffset(int id);
-	bool actionOnMenuSDRDevices(int id);
-	bool actionOnMenuSetPPM(int id);
-	bool actionOnMenuClose(int id);
+	void actionOnMenuAbout();
+	void actionOnMenuReset();
+	void actionOnMenuSettings(const MenuAction &action);
+	void actionOnMenuAGC();
+	void actionOnMenuSampleRate(const MenuAction &action);
+	void actionOnMenuAudioSampleRate(const MenuAction &action);
+	void actionOnMenuDisplay(const MenuAction &action);
+	void actionOnMenuLoadSave(const MenuAction &action);
+	void actionOnMenuRecording(const MenuAction &action);
+	void actionOnMenuRig(const MenuAction &action);
+	void actionOnMenuSDRStartStop();
+	void actionOnMenuFrameRate(const MenuAction &action);
+	void actionOnMenuFftSize(const MenuAction &action);
+	void actionOnMenuDsp(const MenuAction &action);
+	void actionOnMenuPacing(const MenuAction &action);
+	void actionOnMenuLatency(const MenuAction &action);
+	void actionOnMenuTips();
+	void actionOnMenuIQSwap();
+	void actionOnMenuFreqOffset();
+	void actionOnMenuDBOffset();
+	void actionOnMenuSDRDevices();
+	void actionOnMenuSetPPM();
+	void actionOnMenuClose();
 
 
 	/**
@@ -316,89 +385,3 @@ private:
 
 
 
-#define APP_ID_OPEN 1
-#define APP_ID_SAVE 2
-#define APP_ID_SAVEAS 3
-#define APP_ID_CLOSE 4
-#define APP_ID_EXIT 5
-
-#define APP_ID_RT_AUDIO_DEVICE 1000
-#define APP_ID_SET_FREQ_OFFSET 2001
-#define APP_ID_RESET 2002
-#define APP_ID_SET_PPM 2003
-#define APP_ID_SET_TIPS 2004
-#define APP_ID_SET_IQSWAP 2005
-#define APP_ID_SDR_DEVICES 2008
-#define APP_ID_AGC_CONTROL 2009
-#define APP_ID_SDR_START_STOP 2010
-#define APP_ID_SET_DB_OFFSET 2012
-#define APP_ID_ABOUT_CUBICSDR 2013
-
-#define APP_ID_OPEN_BOOKMARKS 2020
-#define APP_ID_SAVE_BOOKMARKS 2021
-#define APP_ID_SAVEAS_BOOKMARKS 2022
-#define APP_ID_RESET_BOOKMARKS 2023
-
-
-
-#define APP_ID_THEME_DEFAULT 2070
-#define APP_ID_THEME_DEFAULT_JET 2071
-#define APP_ID_THEME_SHARP 2072
-#define APP_ID_THEME_BW 2073
-#define APP_ID_THEME_RAD 2074
-#define APP_ID_THEME_TOUCH 2075
-#define APP_ID_THEME_HD 2076
-#define APP_ID_THEME_RADAR 2077
-
-#define APP_ID_DISPLAY_BOOKMARKS 2100
-
-#define APP_ID_BANDWIDTH_BASE 2150
-#define APP_ID_BANDWIDTH_MANUAL_DIALOG 2199
-#define APP_ID_BANDWIDTH_MANUAL 2200
-
-#define APP_ID_DISPLAY_BASE 2250
-
-#define APP_ID_SETTINGS_BASE 2300
-
-#define APP_ID_ANTENNA_CURRENT 2350
-#define APP_ID_ANTENNA_CURRENT_TX 2501
-#define APP_ID_ANTENNAS_BASE 2352
-
-#define APP_ID_FRAME_CURRENT 2400
-#define APP_ID_FRAME_BASE 2401
-
-#define APP_ID_DSP_CURRENT 2410
-#define APP_ID_DSP_BASE 2411
-
-#define APP_ID_PACING_CURRENT 2420
-#define APP_ID_PACING_BASE 2421
-
-#define APP_ID_LATENCY_CURRENT 2430
-#define APP_ID_LATENCY_BASE 2431
-
-#define APP_ID_FFT_CURRENT 2440
-#define APP_ID_FFT_BASE 2441
-
-#define APP_ID_DEVICE_ID 3500
-
-#define  APP_ID_RECORDING_PATH 8500
-#define  APP_ID_RECORDING_SQUELCH_BASE 8501
-#define  APP_ID_RECORDING_SQUELCH_SILENCE 8502
-#define  APP_ID_RECORDING_SQUELCH_SKIP 8503
-#define  APP_ID_RECORDING_SQUELCH_ALWAYS 8504
-#define  APP_ID_RECORDING_FILE_TIME_LIMIT 8505
-
-#define APP_ID_AUDIO_BANDWIDTH_BASE 9000
-#define APP_ID_AUDIO_DEVICE_MULTIPLIER 50
-
-#ifdef USE_HAMLIB
-#define APP_ID_RIG_TOGGLE 11900
-#define APP_ID_RIG_PORT 11901
-#define APP_ID_RIG_SDR_IF 11902
-#define APP_ID_RIG_CONTROL 11903
-#define APP_ID_RIG_FOLLOW 11904
-#define APP_ID_RIG_CENTERLOCK 11905
-#define APP_ID_RIG_FOLLOW_MODEM 11906
-#define APP_ID_RIG_SERIAL_BASE 11950
-#define APP_ID_RIG_MODEL_BASE 12000
-#endif

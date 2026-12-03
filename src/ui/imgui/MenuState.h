@@ -10,11 +10,6 @@
 constexpr float kMenuStripH = 23.0f;
 constexpr float kStatusStripH = 20.0f;
 
-extern const unsigned int kLatencyFrameLevels[];
-extern const int kLatencyFrameCount;
-int latencyIndexForFrames(int frames);
-int latencyLabelRate();
-
 struct DeviceMenuSnapshot {
     std::map<std::string, std::string> settingValues;
     std::string txCurrent;

@@ -759,14 +759,6 @@ void AppFrame::handleUpdateDeviceParams() {
     antennaNames = devInfo->getAntennaNames(SOAPY_SDR_RX, 0);
 
     settingArgs = soapyDev->getSettingInfo();
-    settingsIdMax = APP_ID_SETTINGS_BASE;
-    for (const SoapySDR::ArgInfo &countArg : settingArgs) {
-        if (countArg.type == SoapySDR::ArgInfo::STRING && !countArg.options.empty()) {
-            settingsIdMax += (int)countArg.options.size();
-        } else {
-            settingsIdMax++;
-        }
-    }
 
     sampleRates = devInfo->getSampleRates(SOAPY_SDR_RX, 0);
     if (!sampleRates.empty()) {
@@ -866,31 +858,102 @@ void AppFrame::setRigControlPort(const std::string& portName) {
 #endif
 
 
-bool AppFrame::dispatchMenuAction(int id) {
-    return actionOnMenuAbout(id)
-    || actionOnMenuSDRStartStop(id)
-    || actionOnMenuFrameRate(id)
-    || actionOnMenuFftSize(id)
-    || actionOnMenuDsp(id)
-    || actionOnMenuPacing(id)
-    || actionOnMenuLatency(id)
-    || actionOnMenuTips(id)
-    || actionOnMenuIQSwap(id)
-    || actionOnMenuFreqOffset(id)
-    || actionOnMenuDBOffset(id)
-    || actionOnMenuAGC(id)
-    || actionOnMenuSDRDevices(id)
-    || actionOnMenuSetPPM(id)
-    || actionOnMenuLoadSave(id)
-    || actionOnMenuReset(id)
-    || actionOnMenuClose(id)
-    || actionOnMenuSettings(id)
-    || actionOnMenuSampleRate(id)
-    || actionOnMenuAudioSampleRate(id)
-    || actionOnMenuRecording(id)
-    || actionOnMenuDisplay(id)
-    //Optional : Rig
-    || actionOnMenuRig(id);
+void AppFrame::dispatchMenuAction(MenuAction action) {
+    using Kind = MenuActionKind;
+    switch (action.kind) {
+    case Kind::About:
+        actionOnMenuAbout();
+        break;
+    case Kind::SdrStartStop:
+        actionOnMenuSDRStartStop();
+        break;
+    case Kind::FrameRate:
+        actionOnMenuFrameRate(action);
+        break;
+    case Kind::FftSize:
+        actionOnMenuFftSize(action);
+        break;
+    case Kind::DspMode:
+        actionOnMenuDsp(action);
+        break;
+    case Kind::Pacing:
+        actionOnMenuPacing(action);
+        break;
+    case Kind::LatencyFrames:
+        actionOnMenuLatency(action);
+        break;
+    case Kind::Tips:
+        actionOnMenuTips();
+        break;
+    case Kind::IqSwap:
+        actionOnMenuIQSwap();
+        break;
+    case Kind::FreqOffset:
+        actionOnMenuFreqOffset();
+        break;
+    case Kind::DbOffset:
+        actionOnMenuDBOffset();
+        break;
+    case Kind::Agc:
+        actionOnMenuAGC();
+        break;
+    case Kind::SdrDevices:
+        actionOnMenuSDRDevices();
+        break;
+    case Kind::SetPpm:
+        actionOnMenuSetPPM();
+        break;
+    case Kind::SessionOpen:
+    case Kind::SessionSave:
+    case Kind::SessionSaveAs:
+    case Kind::BookmarksOpen:
+    case Kind::BookmarksSave:
+    case Kind::BookmarksSaveAs:
+    case Kind::BookmarksReset:
+        actionOnMenuLoadSave(action);
+        break;
+    case Kind::SessionReset:
+        actionOnMenuReset();
+        break;
+    case Kind::Close:
+        actionOnMenuClose();
+        break;
+    case Kind::Setting:
+    case Kind::Antenna:
+        actionOnMenuSettings(action);
+        break;
+    case Kind::SampleRateIndex:
+    case Kind::SampleRateManual:
+    case Kind::SampleRateManualDialog:
+        actionOnMenuSampleRate(action);
+        break;
+    case Kind::AudioRate:
+        actionOnMenuAudioSampleRate(action);
+        break;
+    case Kind::RecordingPath:
+    case Kind::SquelchSilence:
+    case Kind::SquelchSkip:
+    case Kind::SquelchAlways:
+    case Kind::FileTimeLimit:
+        actionOnMenuRecording(action);
+        break;
+    case Kind::Theme:
+    case Kind::FontScale:
+    case Kind::ToggleBookmarks:
+        actionOnMenuDisplay(action);
+        break;
+    case Kind::RigToggle:
+    case Kind::RigPort:
+    case Kind::RigSdrIf:
+    case Kind::RigControl:
+    case Kind::RigFollow:
+    case Kind::RigCenterLock:
+    case Kind::RigFollowModem:
+    case Kind::RigModel:
+    case Kind::RigSerial:
+        actionOnMenuRig(action);
+        break;
+    }
 }
 
 
@@ -922,231 +985,136 @@ void AppFrame::toggleBookmarks() {
     shell->layout().setPanelVisible(SP_BOOKMARKS, !isBookmarksPanelVisible());
 }
 
-bool AppFrame::actionOnMenuDisplay(int id) {
-
-    //by default, is managed.
-    bool bManaged = true;
-
-    if (id == APP_ID_THEME_DEFAULT) {
-        ThemeMgr::mgr.setTheme(COLOR_THEME_DEFAULT);
-    }
-    else if (id == APP_ID_THEME_DEFAULT_JET) {
-		ThemeMgr::mgr.setTheme(COLOR_THEME_DEFAULT_JET);
-	}
-    else if (id == APP_ID_THEME_SHARP) {
-        ThemeMgr::mgr.setTheme(COLOR_THEME_SHARP);
-    }
-    else if (id == APP_ID_THEME_BW) {
-        ThemeMgr::mgr.setTheme(COLOR_THEME_BW);
-    }
-    else if (id == APP_ID_THEME_RAD) {
-        ThemeMgr::mgr.setTheme(COLOR_THEME_RAD);
-    }
-    else if (id == APP_ID_THEME_TOUCH) {
-        ThemeMgr::mgr.setTheme(COLOR_THEME_TOUCH);
-    }
-    else if (id == APP_ID_THEME_HD) {
-        ThemeMgr::mgr.setTheme(COLOR_THEME_HD);
-    }
-    else if (id == APP_ID_THEME_RADAR) {
-        ThemeMgr::mgr.setTheme(COLOR_THEME_RADAR);
-    }
-    //Display : font sizes
-    else if (id == APP_ID_DISPLAY_BASE) {
-        FontScale::setScale(FontScale::SCALE_NORMAL);
-    }
-    else if (id == APP_ID_DISPLAY_BASE + 1) {
-        FontScale::setScale(FontScale::SCALE_MEDIUM);
-    }
-    else if (id == APP_ID_DISPLAY_BASE + 2) {
-        FontScale::setScale(FontScale::SCALE_LARGE);
-    }
-    else if (id == APP_ID_DISPLAY_BOOKMARKS) {
-        toggleBookmarks();
-    }
-    else {
-        bManaged = false;
-    }
-
-    //update theme choice in children elements:  
-    if (id >= APP_ID_THEME_DEFAULT && id <= APP_ID_THEME_RADAR) {
-       
+void AppFrame::actionOnMenuDisplay(const MenuAction &action) {
+    if (action.kind == MenuActionKind::Theme) {
+        ThemeMgr::mgr.setTheme(action.value);
         modemProps->updateTheme();
         bookmarkView->updateTheme();
+    } else if (action.kind == MenuActionKind::FontScale) {
+        FontScale::setScale((FontScale::Scale)action.value);
+    } else if (action.kind == MenuActionKind::ToggleBookmarks) {
+        toggleBookmarks();
     }
-
-    //force all windows refresh
-    if (bManaged) {
-    }
-
-    return bManaged;
 }
 
-bool AppFrame::actionOnMenuReset(int id) {
+void AppFrame::actionOnMenuReset() {
+    GetCubicSDR().getDemodMgr().terminateAll();
+    GetCubicSDR().setFrequency(98000000);
+    GetCubicSDR().getDemodMgr().setLastDemodulatorType("FMS");
+    demodModeSelector->setSelection("FMS");
+    GetCubicSDR().getDemodMgr().setLastMuted(false);
+    GetCubicSDR().getDemodMgr().setLastBandwidth(DEFAULT_DEMOD_BW);
+    GetCubicSDR().getDemodMgr().setLastGain(1.0);
+    GetCubicSDR().getDemodMgr().setLastSquelchLevel(-100);
+    waterfallCanvas->setBandwidth(GetCubicSDR().getSampleRate());
+    waterfallCanvas->setCenterFrequency(GetCubicSDR().getFrequency());
+    spectrumCanvas->setBandwidth(GetCubicSDR().getSampleRate());
+    spectrumCanvas->setCenterFrequency(GetCubicSDR().getFrequency());
+    waterfallDataThread->setLinesPerSecond(DEFAULT_WATERFALL_LPS);
+    waterfallCanvas->setLinesPerSecond(DEFAULT_WATERFALL_LPS);
+    waterfallSpeedMeter->setLevel(sqrt(DEFAULT_WATERFALL_LPS));
+    GetCubicSDR().getSpectrumProcessor()->setFFTAverageRate(0.5f);
+    spectrumAvgMeter->setLevel(0.5f);
 
-    if (id == APP_ID_RESET) {
-
-        GetCubicSDR().getDemodMgr().terminateAll();
-        GetCubicSDR().setFrequency(98000000);
-        GetCubicSDR().getDemodMgr().setLastDemodulatorType("FMS");
-        demodModeSelector->setSelection("FMS");
-        GetCubicSDR().getDemodMgr().setLastMuted(false);
-        GetCubicSDR().getDemodMgr().setLastBandwidth(DEFAULT_DEMOD_BW);
-        GetCubicSDR().getDemodMgr().setLastGain(1.0);
-        GetCubicSDR().getDemodMgr().setLastSquelchLevel(-100);
-        waterfallCanvas->setBandwidth(GetCubicSDR().getSampleRate());
-        waterfallCanvas->setCenterFrequency(GetCubicSDR().getFrequency());
-        spectrumCanvas->setBandwidth(GetCubicSDR().getSampleRate());
-        spectrumCanvas->setCenterFrequency(GetCubicSDR().getFrequency());
-        waterfallDataThread->setLinesPerSecond(DEFAULT_WATERFALL_LPS);
-        waterfallCanvas->setLinesPerSecond(DEFAULT_WATERFALL_LPS);
-        waterfallSpeedMeter->setLevel(sqrt(DEFAULT_WATERFALL_LPS));
-        GetCubicSDR().getSpectrumProcessor()->setFFTAverageRate(0.5f);
-        spectrumAvgMeter->setLevel(0.5f);
-
-        currentSessionFile = "";
-        updateTitle();
-		currentBookmarkFile = "";
-        shell->layout().setPanelVisible(SP_BOOKMARKS, true);
-        //force all windows refresh
-
-        return true;
-    }
-
-    return false;
+    currentSessionFile = "";
+    updateTitle();
+    currentBookmarkFile = "";
+    shell->layout().setPanelVisible(SP_BOOKMARKS, true);
 }
 
-bool AppFrame::actionOnMenuAbout(int id) {
-
-    if (id == APP_ID_ABOUT_CUBICSDR) {
-        openAboutDialog();
-
-        return true;
-    }
-
-    return false;
+void AppFrame::actionOnMenuAbout() {
+    openAboutDialog();
 }
 
-bool AppFrame::actionOnMenuSettings(int id) {
+void AppFrame::actionOnMenuSettings(const MenuAction &action) {
+    if (action.kind == MenuActionKind::Antenna) {
+        GetCubicSDR().setAntennaName(action.text);
+        return;
+    }
 
-    int antennaIdMax = APP_ID_ANTENNAS_BASE + antennaNames.size();
-    
-    if (id >= APP_ID_ANTENNAS_BASE && id < antennaIdMax) {
-
-        GetCubicSDR().setAntennaName(antennaNames[id - APP_ID_ANTENNAS_BASE]);
-
-        return true;
-    } 
-    else if (id >= APP_ID_SETTINGS_BASE && id < settingsIdMax) {
-
-        int setIdx = id - APP_ID_SETTINGS_BASE;
-        int menuIdx = 0;
-
-        for (auto & arg : settingArgs) {
-            if (arg.type == SoapySDR::ArgInfo::STRING && !arg.options.empty() && setIdx >= menuIdx && setIdx < menuIdx + (int)arg.options.size()) {
-                int optIdx = setIdx - menuIdx;
-                GetCubicSDR().getSDRThread()->writeSetting(arg.key, arg.options[optIdx]);
-                break;
+    for (auto &arg : settingArgs) {
+        if (arg.key != action.text) {
+            continue;
+        }
+        if (arg.type == SoapySDR::ArgInfo::STRING && !arg.options.empty()) {
+            if (action.value >= 0 && action.value < (int)arg.options.size()) {
+                GetCubicSDR().getSDRThread()->writeSetting(arg.key, arg.options[action.value]);
             }
-            else if (arg.type == SoapySDR::ArgInfo::STRING && !arg.options.empty()) {
-                menuIdx += arg.options.size();
+            return;
+        }
+        if (arg.type == SoapySDR::ArgInfo::BOOL) {
+            bool on = GetCubicSDR().getSDRThread()->readSetting(arg.key) == "true";
+            GetCubicSDR().getSDRThread()->writeSetting(arg.key, on ? "false" : "true");
+            return;
+        }
+        if (arg.type == SoapySDR::ArgInfo::STRING) {
+            std::string key = arg.key;
+            openPrompt(arg.name, arg.description,
+                GetCubicSDR().getSDRThread()->readSetting(arg.key), false, 0, 0,
+                [key](const std::string &value) {
+                    if (!value.empty()) {
+                        GetCubicSDR().getSDRThread()->writeSetting(key, value);
+                    }
+                });
+            return;
+        }
+        if (arg.type == SoapySDR::ArgInfo::INT) {
+            int currentVal;
+            try {
+                currentVal = std::stoi(GetCubicSDR().getSDRThread()->readSetting(arg.key));
             }
-            else if (menuIdx == setIdx) {
-                if (arg.type == SoapySDR::ArgInfo::BOOL) {
-                    GetCubicSDR().getSDRThread()->writeSetting(arg.key, (GetCubicSDR().getSDRThread()->readSetting(arg.key) == "true") ? "false" : "true");
-                    break;
-                }
-                else if (arg.type == SoapySDR::ArgInfo::STRING) {
-                    std::string key = arg.key;
-                    openPrompt(arg.name, arg.description,
-                        GetCubicSDR().getSDRThread()->readSetting(arg.key), false, 0, 0,
-                        [key](const std::string &value) {
-                            if (!value.empty()) {
-                                GetCubicSDR().getSDRThread()->writeSetting(key, value);
-                            }
-                        });
-                    break;
-                }
-                else if (arg.type == SoapySDR::ArgInfo::INT) {
-                    int currentVal;
+            catch (const std::invalid_argument &) {
+                currentVal = 0;
+            }
+            std::string key = arg.key;
+            openPrompt(arg.name, arg.description, std::to_string(currentVal), true,
+                (long long)arg.range.minimum(), (long long)arg.range.maximum(),
+                [key](const std::string &value) {
+                    GetCubicSDR().getSDRThread()->writeSetting(key, value);
+                });
+            return;
+        }
+        if (arg.type == SoapySDR::ArgInfo::FLOAT) {
+            std::string key = arg.key;
+            openPrompt(arg.name, arg.description,
+                GetCubicSDR().getSDRThread()->readSetting(arg.key), false, 0, 0,
+                [key](const std::string &value) {
                     try {
-                        currentVal = std::stoi(GetCubicSDR().getSDRThread()->readSetting(arg.key));
+                        GetCubicSDR().getSDRThread()->writeSetting(key, value);
                     }
                     catch (const std::invalid_argument &) {
-                        currentVal = 0;
+                        // ...
                     }
-                    std::string key = arg.key;
-                    openPrompt(arg.name, arg.description, std::to_string(currentVal), true,
-                        (long long)arg.range.minimum(), (long long)arg.range.maximum(),
-                        [key](const std::string &value) {
-                            GetCubicSDR().getSDRThread()->writeSetting(key, value);
-                        });
-                    break;
-                }
-                else if (arg.type == SoapySDR::ArgInfo::FLOAT) {
-                    std::string key = arg.key;
-                    openPrompt(arg.name, arg.description,
-                        GetCubicSDR().getSDRThread()->readSetting(arg.key), false, 0, 0,
-                        [key](const std::string &value) {
-                            try {
-                                GetCubicSDR().getSDRThread()->writeSetting(key, value);
-                            }
-                            catch (const std::invalid_argument &) {
-                                // ...
-                            }
-                        });
-                    break;
-                }
-                else {
-                    menuIdx++;
-                }
-            }
-            else {
-                menuIdx++;
-            }
-        } //end for
-		
-        return true;
+                });
+            return;
+        }
     }
-
-    return false;
 }
 
-bool AppFrame::actionOnMenuAGC(int id) {
-
-    if (id == APP_ID_AGC_CONTROL) {
-
-        if (GetCubicSDR().getDevice() == nullptr) {
-            return true;
-        }
-        if (!GetCubicSDR().getAGCMode()) {
-            GetCubicSDR().setAGCMode(true);
-            shell->layout().setPanelVisible(SP_GAIN, false);
-        }
-        else {
-            GetCubicSDR().setAGCMode(false);
-            shell->layout().setPanelVisible(SP_GAIN, true);
-            shell->layout().setSplitMins(splitGain,
-                (float)GetCubicSDR().getDevice()->getSoapyDevice()->listGains(SOAPY_SDR_RX, 0).size() * 40.0f,
-                40.0f);
-            gainCanvas->updateGainUI();
-        }
-
-        //full Refresh, some graphical elements has changed
-
-        return true;
+void AppFrame::actionOnMenuAGC() {
+    if (GetCubicSDR().getDevice() == nullptr) {
+        return;
     }
-
-    return false;
+    if (!GetCubicSDR().getAGCMode()) {
+        GetCubicSDR().setAGCMode(true);
+        shell->layout().setPanelVisible(SP_GAIN, false);
+    }
+    else {
+        GetCubicSDR().setAGCMode(false);
+        shell->layout().setPanelVisible(SP_GAIN, true);
+        shell->layout().setSplitMins(splitGain,
+            (float)GetCubicSDR().getDevice()->getSoapyDevice()->listGains(SOAPY_SDR_RX, 0).size() * 40.0f,
+            40.0f);
+        gainCanvas->updateGainUI();
+    }
 }
 
-bool AppFrame::actionOnMenuSampleRate(int id) {
-
-    if (id == APP_ID_BANDWIDTH_MANUAL) {
+void AppFrame::actionOnMenuSampleRate(const MenuAction &action) {
+    if (action.kind == MenuActionKind::SampleRateManual) {
         GetCubicSDR().setSampleRate(manualSampleRate);
-        return true;
+        return;
     }
-    else if (id == APP_ID_BANDWIDTH_MANUAL_DIALOG) {
+    else if (action.kind == MenuActionKind::SampleRateManualDialog) {
 
         int rateHigh = 0, rateLow = 0;
 
@@ -1174,52 +1142,22 @@ bool AppFrame::actionOnMenuSampleRate(int id) {
                 });
         }
 
-        return true;
+        return;
     }
-    else if (id >= APP_ID_BANDWIDTH_BASE && id < APP_ID_BANDWIDTH_BASE + (int)sampleRates.size()) {
-
-        GetCubicSDR().setSampleRate(sampleRates[id - APP_ID_BANDWIDTH_BASE]);
-        return true;
-    }
-
-    return false;
-}
-
-bool AppFrame::actionOnMenuAudioSampleRate(int id) {
-
-    if (id >= APP_ID_AUDIO_BANDWIDTH_BASE) {
-
-        int evId = id;
-
-        auto outputDevices = GetCubicSDR().getDemodMgr().getOutputDevices();
-
-        int i = 0;
-        for (auto & outputDevice : outputDevices) {
-            int menu_id = APP_ID_AUDIO_BANDWIDTH_BASE + APP_ID_AUDIO_DEVICE_MULTIPLIER * outputDevice.first;
-
-            int j = 0;
-            for (auto srate = outputDevice.second.sampleRates.begin(); srate != outputDevice.second.sampleRates.end();
-                srate++) {
-
-                if (evId == menu_id + j) {
-                    AudioThread::setDeviceSampleRate(outputDevice.first, *srate);
-
-                    return true;
-                }
-
-                j++;
-            }
-            i++;
+    else if (action.kind == MenuActionKind::SampleRateIndex) {
+        if (action.value >= 0 && action.value < (int)sampleRates.size()) {
+            GetCubicSDR().setSampleRate(sampleRates[action.value]);
         }
+        return;
     }
-
-    return false;
 }
 
-bool AppFrame::actionOnMenuLoadSave(int id) {
+void AppFrame::actionOnMenuAudioSampleRate(const MenuAction &action) {
+    AudioThread::setDeviceSampleRate(action.value, action.aux);
+}
 
-    if (id == APP_ID_SAVE) {
-
+void AppFrame::actionOnMenuLoadSave(const MenuAction &action) {
+    if (action.kind == MenuActionKind::SessionSave) {
         if (!currentSessionFile.empty()) {
             saveSession(currentSessionFile);
         }
@@ -1230,177 +1168,123 @@ bool AppFrame::actionOnMenuLoadSave(int id) {
                 }
             });
         }
-
-        return true;
     }
-    else if (id == APP_ID_OPEN) {
+    else if (action.kind == MenuActionKind::SessionOpen) {
         pickOpenFile("XML files", "xml", [this](std::string path) {
             if (!path.empty()) {
                 loadSession(path);
             }
         });
-
-        return true;
     }
-    else if (id == APP_ID_SAVEAS) {
+    else if (action.kind == MenuActionKind::SessionSaveAs) {
         pickSaveFile("XML files", "xml", [this](std::string path) {
             if (!path.empty()) {
                 saveSession(path);
             }
         });
-
-        return true;
     }
+    else if (action.kind == MenuActionKind::BookmarksSave) {
+        if (!currentBookmarkFile.empty()) {
+            GetCubicSDR().getBookmarkMgr().saveToFile(currentBookmarkFile, false, true);
+        }
+        else {
+            pickSaveFile("XML files", "xml", [this](std::string picked) {
+                if (picked.empty()) {
+                    return;
+                }
 
-	//save mecanic for bookmark files
-    else if (id == APP_ID_SAVE_BOOKMARKS) {
+                // Make sure the file name actually ends in .xml
+                std::string fileName = picked;
+                std::string lcFileName = fileName;
 
-		if (!currentBookmarkFile.empty()) {
-			GetCubicSDR().getBookmarkMgr().saveToFile(currentBookmarkFile, false, true);
-		}
-		else {
-			pickSaveFile("XML files", "xml", [this](std::string picked) {
-				if (picked.empty()) {
-					return;
-				}
+                std::transform(lcFileName.begin(), lcFileName.end(), lcFileName.begin(), ::tolower);
 
-				// Make sure the file name actually ends in .xml
-				std::string fileName = picked;
-				std::string lcFileName = fileName;
+                if (lcFileName.find_last_of(".xml") != lcFileName.length() - 1) {
+                    fileName.append(".xml");
+                }
 
-				std::transform(lcFileName.begin(), lcFileName.end(), lcFileName.begin(), ::tolower);
+                GetCubicSDR().getBookmarkMgr().saveToFile(fileName, false, true);
+                currentBookmarkFile = fileName;
+            });
+        }
+    }
+    else if (action.kind == MenuActionKind::BookmarksOpen) {
+        pickOpenFile("XML files", "xml", [this](std::string picked) {
+            if (picked.empty()) {
+                return;
+            }
+            if (GetCubicSDR().getBookmarkMgr().loadFromFile(picked, false, true)) {
+                GetCubicSDR().getBookmarkMgr().updateBookmarks();
+                GetCubicSDR().getBookmarkMgr().updateActiveList();
+                currentBookmarkFile = picked;
+            }
+            else {
+                //failure at loading.
+                currentBookmarkFile = "";
+            }
+        });
+    }
+    else if (action.kind == MenuActionKind::BookmarksSaveAs) {
+        pickSaveFile("XML files", "xml", [this](std::string picked) {
+            if (picked.empty()) {
+                return;
+            }
 
-				if (lcFileName.find_last_of(".xml") != lcFileName.length() - 1) {
-					fileName.append(".xml");
-				}
+            // Make sure the file name actually ends in .xml
+            std::string fileName = picked;
+            std::string lcFileName = fileName;
 
-				GetCubicSDR().getBookmarkMgr().saveToFile(fileName, false, true);
-				currentBookmarkFile = fileName;
-			});
-		}
+            std::transform(lcFileName.begin(), lcFileName.end(), lcFileName.begin(), ::tolower);
 
-		return true;
-	}
-    else if (id == APP_ID_OPEN_BOOKMARKS) {
+            if (lcFileName.find_last_of(".xml") != lcFileName.length() - 1) {
+                fileName.append(".xml");
+            }
 
-		pickOpenFile("XML files", "xml", [this](std::string picked) {
-			if (picked.empty()) {
-				return;
-			}
-			if (GetCubicSDR().getBookmarkMgr().loadFromFile(picked, false, true)) {
-
-				GetCubicSDR().getBookmarkMgr().updateBookmarks();
-				GetCubicSDR().getBookmarkMgr().updateActiveList();
-
-				currentBookmarkFile = picked;
-			}
-			else {
-				//failure at loading.
-				currentBookmarkFile = "";
-			}
-		});
-
-		return true;
-	}
-    else if (id == APP_ID_SAVEAS_BOOKMARKS) {
-
-		pickSaveFile("XML files", "xml", [this](std::string picked) {
-			if (picked.empty()) {
-				return;
-			}
-
-			// Make sure the file name actually ends in .xml
-			std::string fileName = picked;
-			std::string lcFileName = fileName;
-
-			std::transform(lcFileName.begin(), lcFileName.end(), lcFileName.begin(), ::tolower);
-
-			if (lcFileName.find_last_of(".xml") != lcFileName.length() - 1) {
-				fileName.append(".xml");
-			}
-
-			GetCubicSDR().getBookmarkMgr().saveToFile(fileName, false, true);
-			currentBookmarkFile = fileName;
-		});
-
-		return true;
-	}
-    else if (id == APP_ID_RESET_BOOKMARKS) {
-
+            GetCubicSDR().getBookmarkMgr().saveToFile(fileName, false, true);
+            currentBookmarkFile = fileName;
+        });
+    }
+    else if (action.kind == MenuActionKind::BookmarksReset) {
         showBookmarkReset();
-
-		return true;
-	}
-
-    return false;
+    }
 }
 
-bool AppFrame::actionOnMenuRecording(int id) {
-
-	if (id == APP_ID_RECORDING_PATH) {
-
-		std::string recPath = GetCubicSDR().getConfig()->getRecordingPath();
-
-		pickOpenFolder(recPath, [this](std::string picked) {
-			if (picked.empty()) {
-				return;
-			}
-
-			GetCubicSDR().getConfig()->setRecordingPath(picked);
-
-			updateRecordButtonState(demodRecordButton);
-		});
-		return true;
-
-	}
-	else if (id == APP_ID_RECORDING_SQUELCH_SILENCE) {
-
-		GetCubicSDR().getConfig()->setRecordingSquelchOption(AudioSinkFileThread::SQUELCH_RECORD_SILENCE);
-
-		return true;
-	}
-	else if (id == APP_ID_RECORDING_SQUELCH_SKIP) {
-
-		GetCubicSDR().getConfig()->setRecordingSquelchOption(AudioSinkFileThread::SQUELCH_SKIP_SILENCE);
-
-		return true;
-	}
-	else if (id == APP_ID_RECORDING_SQUELCH_ALWAYS) {
-		
-		GetCubicSDR().getConfig()->setRecordingSquelchOption(AudioSinkFileThread::SQUELCH_RECORD_ALWAYS);
-
-		return true;
-	}
-	else if (id == APP_ID_RECORDING_FILE_TIME_LIMIT) {
-
-		int currentFileLimitSeconds = GetCubicSDR().getConfig()->getRecordingFileTimeLimit();
-
-		openPrompt("File Time Limit",
-			"\nFile time limit:\n\nCreates a new file automatically, each time the recording lasts longer than the limit, named according to the current time.\n\n  min: 0 s (no limit), max: 36000 s (10 hours)\n",
-			std::to_string(currentFileLimitSeconds > 0 ? currentFileLimitSeconds : 0), true, 0,
-			36000, [](const std::string &value) {
-				GetCubicSDR().getConfig()->setRecordingFileTimeLimit(std::stoi(value));
-			});
-
-		return true;
-	}
-
-	return false;
+void AppFrame::actionOnMenuRecording(const MenuAction &action) {
+    if (action.kind == MenuActionKind::RecordingPath) {
+        std::string recPath = GetCubicSDR().getConfig()->getRecordingPath();
+        pickOpenFolder(recPath, [this](std::string picked) {
+            if (picked.empty()) {
+                return;
+            }
+            GetCubicSDR().getConfig()->setRecordingPath(picked);
+            updateRecordButtonState(demodRecordButton);
+        });
+    }
+    else if (action.kind == MenuActionKind::SquelchSilence) {
+        GetCubicSDR().getConfig()->setRecordingSquelchOption(AudioSinkFileThread::SQUELCH_RECORD_SILENCE);
+    }
+    else if (action.kind == MenuActionKind::SquelchSkip) {
+        GetCubicSDR().getConfig()->setRecordingSquelchOption(AudioSinkFileThread::SQUELCH_SKIP_SILENCE);
+    }
+    else if (action.kind == MenuActionKind::SquelchAlways) {
+        GetCubicSDR().getConfig()->setRecordingSquelchOption(AudioSinkFileThread::SQUELCH_RECORD_ALWAYS);
+    }
+    else if (action.kind == MenuActionKind::FileTimeLimit) {
+        int currentFileLimitSeconds = GetCubicSDR().getConfig()->getRecordingFileTimeLimit();
+        openPrompt("File Time Limit",
+            "\nFile time limit:\n\nCreates a new file automatically, each time the recording lasts longer than the limit, named according to the current time.\n\n  min: 0 s (no limit), max: 36000 s (10 hours)\n",
+            std::to_string(currentFileLimitSeconds > 0 ? currentFileLimitSeconds : 0), true, 0,
+            36000, [](const std::string &value) {
+                GetCubicSDR().getConfig()->setRecordingFileTimeLimit(std::stoi(value));
+            });
+    }
 }
 
-bool AppFrame::actionOnMenuRig(int id) {
-
-    bool bManaged = false;
-
+void AppFrame::actionOnMenuRig(const MenuAction &action) {
 #ifdef USE_HAMLIB
-
     bool resetRig = false;
-    RigList &rl = RigThread::enumerate();
-    if (id >= APP_ID_RIG_MODEL_BASE && id < APP_ID_RIG_MODEL_BASE + (int)rl.size()) {
-
-        int rigIdx = id - APP_ID_RIG_MODEL_BASE;
-
-        rigModel = rl[rigIdx]->rig_model;
+    if (action.kind == MenuActionKind::RigModel) {
+        rigModel = (rig_model_t)action.value;
 
         if (devInfo != nullptr) {
             std::string deviceId = devInfo->getDeviceId();
@@ -1417,25 +1301,20 @@ bool AppFrame::actionOnMenuRig(int id) {
         }
 
         resetRig = true;
-        bManaged = true;
     }
 
-    int rigSerialIdMax = APP_ID_RIG_SERIAL_BASE + rigSerialRates.size();
-
-    if (id >= APP_ID_RIG_SERIAL_BASE && id < rigSerialIdMax) {
-        int serialIdx = id - APP_ID_RIG_SERIAL_BASE;
-        rigSerialRate = rigSerialRates[serialIdx];
+    if (action.kind == MenuActionKind::RigSerial) {
+        rigSerialRate = action.value;
         resetRig = true;
-        bManaged = true;
     }
 
-    if (id == APP_ID_RIG_PORT) {
+    if (action.kind == MenuActionKind::RigPort) {
         if (!portDialogOpen()) {
             openPortDialog(rigPort);
         }
     }
 
-    if (id == APP_ID_RIG_TOGGLE) {
+    if (action.kind == MenuActionKind::RigToggle) {
         resetRig = false;
         if (!GetCubicSDR().rigIsActive()) {
             enableRig();
@@ -1444,11 +1323,9 @@ bool AppFrame::actionOnMenuRig(int id) {
             disableRig();
             rigEnableWanted = false;
         }
-
-        bManaged = true;
     }
 
-    if (id == APP_ID_RIG_SDR_IF) {
+    if (action.kind == MenuActionKind::RigSdrIf) {
         if (devInfo != nullptr) {
             std::string deviceId = devInfo->getDeviceId();
             DeviceConfig *devConfig = GetCubicSDR().getConfig()->getDevice(deviceId);
@@ -1467,10 +1344,9 @@ bool AppFrame::actionOnMenuRig(int id) {
                     }
                 });
         }
-        bManaged = true;
     }
 
-    if (id == APP_ID_RIG_CONTROL) {
+    if (action.kind == MenuActionKind::RigControl) {
         if (GetCubicSDR().rigIsActive()) {
             RigThread *rt = GetCubicSDR().getRigThread();
             rt->setControlMode(!rt->getControlMode());
@@ -1478,10 +1354,9 @@ bool AppFrame::actionOnMenuRig(int id) {
         } else {
             GetCubicSDR().getConfig()->setRigControlMode(!GetCubicSDR().getConfig()->getRigControlMode());
         }
-        bManaged = true;
     }
 
-    if (id == APP_ID_RIG_FOLLOW) {
+    if (action.kind == MenuActionKind::RigFollow) {
         if (GetCubicSDR().rigIsActive()) {
             RigThread *rt = GetCubicSDR().getRigThread();
             rt->setFollowMode(!rt->getFollowMode());
@@ -1489,11 +1364,9 @@ bool AppFrame::actionOnMenuRig(int id) {
         } else {
             GetCubicSDR().getConfig()->setRigFollowMode(!GetCubicSDR().getConfig()->getRigFollowMode());
         }
-
-        bManaged = true;
     }
 
-    if (id == APP_ID_RIG_CENTERLOCK) {
+    if (action.kind == MenuActionKind::RigCenterLock) {
         if (GetCubicSDR().rigIsActive()) {
             RigThread *rt = GetCubicSDR().getRigThread();
             rt->setCenterLock(!rt->getCenterLock());
@@ -1501,11 +1374,9 @@ bool AppFrame::actionOnMenuRig(int id) {
         } else {
             GetCubicSDR().getConfig()->setRigCenterLock(!GetCubicSDR().getConfig()->getRigCenterLock());
         }
-
-        bManaged = true;
     }
 
-    if (id == APP_ID_RIG_FOLLOW_MODEM) {
+    if (action.kind == MenuActionKind::RigFollowModem) {
         if (GetCubicSDR().rigIsActive()) {
             RigThread *rt = GetCubicSDR().getRigThread();
             rt->setFollowModem(!rt->getFollowModem());
@@ -1513,8 +1384,6 @@ bool AppFrame::actionOnMenuRig(int id) {
         } else {
             GetCubicSDR().getConfig()->setRigFollowModem(!GetCubicSDR().getConfig()->getRigFollowModem());
         }
-
-        bManaged = true;
     }
 
     if (GetCubicSDR().rigIsActive() && resetRig) {
@@ -1522,175 +1391,102 @@ bool AppFrame::actionOnMenuRig(int id) {
         GetCubicSDR().initRig(rigModel, rigPort, rigSerialRate);
     }
 #endif
-
-    return bManaged;
 }
 
-bool AppFrame::actionOnMenuClose(int id) {
-    if (id == APP_ID_CLOSE || id == APP_ID_EXIT) {
-        requestClose();
-        return true;
+void AppFrame::actionOnMenuClose() {
+    requestClose();
+}
+
+void AppFrame::actionOnMenuSetPPM() {
+    openPrompt("Frequency Correction",
+        "Frequency correction for device in PPM.\ni.e. -51 for -51 PPM\n\nNote: you can adjust PPM interactively\nby holding ALT over the frequency tuning bar.\n",
+        std::to_string(GetCubicSDR().getPPM()), true, -1000, 1000,
+        [](const std::string &value) { GetCubicSDR().setPPM(std::stoll(value)); });
+}
+
+void AppFrame::actionOnMenuSDRDevices() {
+    GetCubicSDR().deviceSelector();
+}
+
+void AppFrame::actionOnMenuDBOffset() {
+    openPrompt("Power Level Offset",
+        "Shift the displayed RF power level by this amount.\ni.e. -30 for -30 dB",
+        std::to_string(GetCubicSDR().getConfig()->getDBOffset()), true, -1000, 1000,
+        [](const std::string &value) {
+            GetCubicSDR().getConfig()->setDBOffset((int)std::stoll(value));
+        });
+}
+
+void AppFrame::actionOnMenuFreqOffset() {
+    //enter in kHz to accommodate > 2GHz shifts for down/upconverters on 32 bit platforms.
+    openPrompt("Frequency Offset",
+        "Shift the displayed frequency by this amount of kHz.\ni.e. -125000 for -125 MHz",
+        std::to_string((long long)(GetCubicSDR().getOffset() / 1000.0)), true, -2000000000,
+        2000000000, [](const std::string &value) {
+            GetCubicSDR().setOffset(std::stoll(value) * 1000);
+        });
+}
+
+void AppFrame::actionOnMenuIQSwap() {
+    GetCubicSDR().getSDRThread()->setIQSwap(!GetCubicSDR().getSDRThread()->getIQSwap());
+}
+
+void AppFrame::actionOnMenuTips() {
+    GetCubicSDR().getConfig()->setShowTips(!GetCubicSDR().getConfig()->getShowTips());
+}
+
+void AppFrame::actionOnMenuFrameRate(const MenuAction &action) {
+    AppConfig::FrameRateEnum frameEnumSet = AppConfig::FRAME_NORMAL;
+    if (action.value == (int)AppConfig::FRAME_HIGH) {
+        frameEnumSet = AppConfig::FRAME_HIGH;
+    } else if (action.value == (int)AppConfig::FRAME_LOW) {
+        frameEnumSet = AppConfig::FRAME_LOW;
     }
-    return false;
+    GetCubicSDR().getConfig()->setFrameRate(frameEnumSet);
 }
 
-bool AppFrame::actionOnMenuSetPPM(int id) {
-    if (id == APP_ID_SET_PPM) {
-        openPrompt("Frequency Correction",
-            "Frequency correction for device in PPM.\ni.e. -51 for -51 PPM\n\nNote: you can adjust PPM interactively\nby holding ALT over the frequency tuning bar.\n",
-            std::to_string(GetCubicSDR().getPPM()), true, -1000, 1000,
-            [](const std::string &value) { GetCubicSDR().setPPM(std::stoll(value)); });
+void AppFrame::actionOnMenuFftSize(const MenuAction &action) {
+    int fftSize = action.value;
+    GetCubicSDR().getConfig()->setSpectrumFFTSize(fftSize);
+    setMainWaterfallFFTSize(effectiveSpectrumFFT(fftSize, GetCubicSDR().getSampleRate()));
+}
 
-        return true;
+void AppFrame::actionOnMenuDsp(const MenuAction &action) {
+    AppConfig::DspModeEnum dspEnumSet = AppConfig::DSP_NORMAL;
+    if (action.value == (int)AppConfig::DSP_ENHANCED) {
+        dspEnumSet = AppConfig::DSP_ENHANCED;
     }
-    return false;
-}
+    GetCubicSDR().getConfig()->setDspMode(dspEnumSet);
 
-bool AppFrame::actionOnMenuSDRDevices(int id) {
-    if (id == APP_ID_SDR_DEVICES) {
-        GetCubicSDR().deviceSelector();
-        return true;
+    //update Channelizer mode:
+    if (dspEnumSet == AppConfig::DSP_ENHANCED) {
+        GetCubicSDR().setChannelizerType(SDRPostPFBCH2);
+    } else {
+        GetCubicSDR().setChannelizerType(SDRPostPFBCH);
     }
-    return false;
 }
 
-bool AppFrame::actionOnMenuDBOffset(int id) {
-    if (id == APP_ID_SET_DB_OFFSET) {
-        openPrompt("Power Level Offset",
-            "Shift the displayed RF power level by this amount.\ni.e. -30 for -30 dB",
-            std::to_string(GetCubicSDR().getConfig()->getDBOffset()), true, -1000, 1000,
-            [](const std::string &value) {
-                GetCubicSDR().getConfig()->setDBOffset((int)std::stoll(value));
-            });
-        return true;
-    }
-    return false;
+void AppFrame::actionOnMenuPacing(const MenuAction &action) {
+    bool pacingSet = action.value == 1;
+    GetCubicSDR().getConfig()->setStreamPacing(pacingSet);
+    GetCubicSDR().setStreamPacing(pacingSet);
 }
 
-bool AppFrame::actionOnMenuFreqOffset(int id) {
-    if (id == APP_ID_SET_FREQ_OFFSET) {
-        //enter in kHz to accommodate > 2GHz shifts for down/upconverters on 32 bit platforms.
-        openPrompt("Frequency Offset",
-            "Shift the displayed frequency by this amount of kHz.\ni.e. -125000 for -125 MHz",
-            std::to_string((long long)(GetCubicSDR().getOffset() / 1000.0)), true, -2000000000,
-            2000000000, [](const std::string &value) {
-                GetCubicSDR().setOffset(std::stoll(value) * 1000);
-            });
-        return true;
-    }
-    return false;
+void AppFrame::actionOnMenuLatency(const MenuAction &action) {
+    int frames = action.value;
+    GetCubicSDR().getConfig()->setAudioBufferFrames(frames);
+    AudioThread::setBufferFrames(frames);
 }
 
-bool AppFrame::actionOnMenuIQSwap(int id) {
-    if (id == APP_ID_SET_IQSWAP) {
-        GetCubicSDR().getSDRThread()->setIQSwap(!GetCubicSDR().getSDRThread()->getIQSwap());
-        return true;
-    }
-    return false;
-}
-
-bool AppFrame::actionOnMenuTips(int id) {
-    if (id == APP_ID_SET_TIPS) {
-        GetCubicSDR().getConfig()->setShowTips(!GetCubicSDR().getConfig()->getShowTips());
-        return true;
-    }
-    return false;
-}
-
-bool AppFrame::actionOnMenuFrameRate(int id) {
-    if (id >= APP_ID_FRAME_BASE && id <= APP_ID_FRAME_BASE + (int) AppConfig::FRAME_HIGH) {
-
-        int frameEnumAsInt = id - APP_ID_FRAME_BASE;
-        AppConfig::FrameRateEnum frameEnumSet = AppConfig::FRAME_NORMAL;
-
-        if (frameEnumAsInt == (int) AppConfig::FRAME_HIGH) {
-            frameEnumSet = AppConfig::FRAME_HIGH;
-
-        } else if (frameEnumAsInt == (int) AppConfig::FRAME_LOW) {
-            frameEnumSet = AppConfig::FRAME_LOW;
+void AppFrame::actionOnMenuSDRStartStop() {
+    if (!GetCubicSDR().getSDRThread()->isTerminated()) {
+        GetCubicSDR().stopDevice(true, 2000);
+    } else {
+        SDRDeviceInfo *dev = GetCubicSDR().getDevice();
+        if (dev != nullptr) {
+            GetCubicSDR().setDevice(dev, 0);
         }
-
-        GetCubicSDR().getConfig()->setFrameRate(frameEnumSet);
-
-        return true;
     }
-    return false;
-}
-
-bool AppFrame::actionOnMenuFftSize(int id) {
-    if (id >= APP_ID_FFT_BASE && id <= APP_ID_FFT_BASE + 3) {
-        int fftSizes[] = {1024, DEFAULT_FFT_SIZE, 4096, 8192};
-        int fftSize = fftSizes[id - APP_ID_FFT_BASE];
-
-        GetCubicSDR().getConfig()->setSpectrumFFTSize(fftSize);
-        setMainWaterfallFFTSize(effectiveSpectrumFFT(fftSize, GetCubicSDR().getSampleRate()));
-
-        return true;
-    }
-    return false;
-}
-
-bool AppFrame::actionOnMenuDsp(int id) {
-    if (id >= APP_ID_DSP_BASE && id <= APP_ID_DSP_BASE + (int) AppConfig::DSP_ENHANCED) {
-
-        AppConfig::DspModeEnum dspEnumSet = AppConfig::DSP_NORMAL;
-
-        if (id - APP_ID_DSP_BASE == (int) AppConfig::DSP_ENHANCED) {
-            dspEnumSet = AppConfig::DSP_ENHANCED;
-        }
-
-        GetCubicSDR().getConfig()->setDspMode(dspEnumSet);
-
-        //update Channelizer mode:
-        if (dspEnumSet == AppConfig::DSP_ENHANCED) {
-            GetCubicSDR().setChannelizerType(SDRPostPFBCH2);
-        } else {
-            GetCubicSDR().setChannelizerType(SDRPostPFBCH);
-        }
-
-        return true;
-    }
-    return false;
-}
-
-bool AppFrame::actionOnMenuPacing(int id) {
-    if (id >= APP_ID_PACING_BASE && id <= APP_ID_PACING_BASE + 1) {
-
-        bool pacingSet = (id - APP_ID_PACING_BASE) == 1;
-
-        GetCubicSDR().getConfig()->setStreamPacing(pacingSet);
-        GetCubicSDR().setStreamPacing(pacingSet);
-
-        return true;
-    }
-    return false;
-}
-
-bool AppFrame::actionOnMenuLatency(int id) {
-    if (id >= APP_ID_LATENCY_BASE && id < APP_ID_LATENCY_BASE + kLatencyFrameCount) {
-        int frames = (int)kLatencyFrameLevels[id - APP_ID_LATENCY_BASE];
-
-        GetCubicSDR().getConfig()->setAudioBufferFrames(frames);
-        AudioThread::setBufferFrames(frames);
-
-        return true;
-    }
-    return false;
-}
-
-bool AppFrame::actionOnMenuSDRStartStop(int id) {
-    if (id == APP_ID_SDR_START_STOP) {
-        if (!GetCubicSDR().getSDRThread()->isTerminated()) {
-            GetCubicSDR().stopDevice(true, 2000);
-        } else {
-            SDRDeviceInfo *dev = GetCubicSDR().getDevice();
-            if (dev != nullptr) {
-                GetCubicSDR().setDevice(dev, 0);
-            }
-        }
-        return true;
-    }
-    return false;
 }
 
 void AppFrame::trackWindowGeometry() {
@@ -2552,15 +2348,15 @@ int AppFrame::OnGlobalKeyDown(KeyEvent &event) {
             return 1;
         }
         if (keyCode == 'O' || keyCode == 'o' || keyCode == 15) {
-            dispatchMenuAction(APP_ID_OPEN);
+            dispatchMenuAction(MenuAction{MenuActionKind::SessionOpen});
             return 1;
         }
         if (keyCode == 'S' || keyCode == 's' || keyCode == 19) {
-            dispatchMenuAction(APP_ID_SAVE);
+            dispatchMenuAction(MenuAction{MenuActionKind::SessionSave});
             return 1;
         }
         if (keyCode == 'A' || keyCode == 'a' || keyCode == 1) {
-            dispatchMenuAction(APP_ID_SAVEAS);
+            dispatchMenuAction(MenuAction{MenuActionKind::SessionSaveAs});
             return 1;
         }
     }
