@@ -32,7 +32,6 @@ void ModeSelectorCanvas::frameUpdate() {
             std::chrono::high_resolution_clock::now().time_since_epoch())
                                .count();
         pulsePhase = ModeSelector::pulsePhaseAt(timeMs);
-        requestRefresh();
     }
 }
 
@@ -166,7 +165,6 @@ void ModeSelectorCanvas::setHelpTip(std::string tip) {
 void ModeSelectorCanvas::addChoice(int value, std::string label) {
     selections.push_back(ModeSelectorMode(value, label));
     numChoices = (int)selections.size();
-    requestRefresh();
 }
 
 void ModeSelectorCanvas::addChoice(std::string label) {
@@ -178,12 +176,10 @@ void ModeSelectorCanvas::setSelection(const std::string& label) {
     for (size_t i = 0; i < selections.size(); i++) {
         if (selections[i].label == label) {
             currentSelection = (int)i;
-            requestRefresh();
             return;
         }
     }
     currentSelection = -1;
-    requestRefresh();
 }
 
 std::string ModeSelectorCanvas::getSelectionLabel() {
@@ -197,12 +193,10 @@ void ModeSelectorCanvas::setSelection(int value) {
     for (size_t i = 0; i < selections.size(); i++) {
         if (selections[i].value == value) {
             currentSelection = (int)i;
-            requestRefresh();
             return;
         }
     }
     currentSelection = -1;
-    requestRefresh();
 }
 
 int ModeSelectorCanvas::getSelection() {
@@ -228,13 +222,11 @@ void ModeSelectorCanvas::clearModeChanged() {
 void ModeSelectorCanvas::setPadding(float padX_in, float padY_in) {
     padX = padX_in;
     padY = padY_in;
-    requestRefresh();
 }
 
 void ModeSelectorCanvas::setHighlightColor(const RGBA4f& hc) {
     highlightColor = hc;
     highlightOverride = true;
-    requestRefresh();
 }
 
 void ModeSelectorCanvas::setPulseMode(bool pulseMode_in) {
@@ -243,7 +235,6 @@ void ModeSelectorCanvas::setPulseMode(bool pulseMode_in) {
 
 void ModeSelectorCanvas::setDisabled(bool disabled_in) {
     disabled = disabled_in;
-    requestRefresh();
 }
 
 bool ModeSelectorCanvas::isDisabled() const {

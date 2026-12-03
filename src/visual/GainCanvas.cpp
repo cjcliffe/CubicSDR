@@ -54,7 +54,6 @@ void GainCanvas::updateGainUI() {
         strip.value = devConfig->getGain(gi.first, GetCubicSDR().getGain(gi.first));
         gainStrips.push_back(strip);
     }
-    requestRefresh();
 }
 
 bool GainCanvas::updateGainValues() {
@@ -101,7 +100,6 @@ void GainCanvas::frameUpdate() {
         userGainAsChangedDelayTimer.update();
         if (!userGainAsChanged || (userGainAsChanged && userGainAsChangedDelayTimer.getMilliseconds() > 150)) {
             if (updateGainValues()) {
-                requestRefresh();
             }
             userGainAsChanged = false;
         }

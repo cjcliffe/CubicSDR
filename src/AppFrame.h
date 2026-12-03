@@ -29,7 +29,6 @@
 
 #ifdef USE_HAMLIB
 #include <hamlib/rig.h>
-class PortSelectorDialog;
 #endif
 
 // Define a new frame type

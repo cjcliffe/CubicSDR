@@ -34,7 +34,6 @@ MeterCanvas::~MeterCanvas() = default;
 
 void MeterCanvas::setLevel(float level_in) {
     level = level_in;
-    requestRefresh();
 }
 
 float MeterCanvas::getLevel() const {
@@ -43,22 +42,18 @@ float MeterCanvas::getLevel() const {
 
 void MeterCanvas::setMax(float max_in) {
     levelMax = max_in;
-    requestRefresh();
 }
 
 void MeterCanvas::setMin(float min_in) {
     levelMin = min_in;
-    requestRefresh();
 }
 
 void MeterCanvas::setUserInputValue(float slider_in) {
     userInputValue = slider_in;
-    requestRefresh();
 }
 
 void MeterCanvas::setInputValue(float slider_in) {
     userInputValue = inputValue = slider_in;
-    requestRefresh();
 }
 
 void MeterCanvas::setDefaultValue(float default_in) {
@@ -90,7 +85,6 @@ void MeterCanvas::setHelpTip(std::string tip) {
 void MeterCanvas::resetToDefault() {
     if (hasDefault) {
         userInputValue = defaultValue;
-        requestRefresh();
     }
 }
 

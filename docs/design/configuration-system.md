@@ -24,13 +24,13 @@ SessionMgr (session state)
 
 ### Config Directory
 
-`AppConfig::getConfigDir()` resolves the platform-specific user data directory through the AppServices `getUserDataDir()` seam method (implemented with `wxStandardPaths` on the wx shell) and ensures it exists via `FileUtil::makeDir()`:
+`AppConfig::getConfigDir()` resolves the platform-specific user data directory through the AppServices `getUserDataDir()` seam method (implemented per-platform in `CubicSDR::getUserDataDir()` from the `APPDATA`/`HOME` environment) and ensures it exists via `FileUtil::makeDir()`:
 
 | Platform | Path |
 |----------|------|
 | Windows | `%APPDATA%/CubicSDR` |
 | macOS | `~/Library/Application Support/CubicSDR` |
-| Linux | `~/.cubicsdr` (wxStandardPaths user-data default) |
+| Linux | `~/.cubicsdr` (or `~/.CubicSDR` when that directory already exists) |
 
 The directory is created automatically if it doesn't exist.
 

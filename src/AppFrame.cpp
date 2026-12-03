@@ -1789,7 +1789,6 @@ void AppFrame::processFrame() {
         // stale recording state from a deleted demodulator.
         if (demodRecordButton->getSelection() != -1) {
             demodRecordButton->setSelection(-1);
-            demodRecordButton->requestRefresh();
         }
         demodRecordButton->clearModeChanged();
     }
@@ -1960,7 +1959,6 @@ void AppFrame::handleSoloButton() {
     } else {
         if (GetCubicSDR().getSoloMode() != (soloMode == 1)) {
             soloModeButton->setSelection(GetCubicSDR().getSoloMode() ? 1 : -1);
-            soloModeButton->requestRefresh();
         }
     }
 }
@@ -2157,11 +2155,9 @@ void AppFrame::handleCurrentModem() {
             if (demod->isMuted() && muteMode == -1) {
                 demodMuteButton->setSelection(1);
                 GetCubicSDR().getDemodMgr().setLastMuted(demod->isMuted());
-                demodMuteButton->requestRefresh();
             } else if (!demod->isMuted() && muteMode == 1) {
                 demodMuteButton->setSelection(-1);
                 GetCubicSDR().getDemodMgr().setLastMuted(demod->isMuted());
-                demodMuteButton->requestRefresh();
             }
         }
 
@@ -2179,11 +2175,9 @@ void AppFrame::handleCurrentModem() {
             if (demod->isDeltaLock() && deltaMode == -1) {
                 deltaLockButton->setSelection(1);
                 GetCubicSDR().getDemodMgr().setLastDeltaLock(true);
-                deltaLockButton->requestRefresh();
             } else if (!demod->isDeltaLock() && deltaMode == 1) {
                 deltaLockButton->setSelection(-1);
                 GetCubicSDR().getDemodMgr().setLastDeltaLock(false);
-                deltaLockButton->requestRefresh();
             }
         }
 
@@ -2194,7 +2188,6 @@ void AppFrame::handleCurrentModem() {
             // off and never open a dialog from the tick.
             if (demodRecordButton->isDisabled()) {
                 demodRecordButton->setSelection(-1);
-                demodRecordButton->requestRefresh();
             } else {
                 if (demod->isRecording() && recordMode == -1) {
                     demod->setRecording(false);
@@ -2206,10 +2199,8 @@ void AppFrame::handleCurrentModem() {
         } else {
             if (demod->isRecording() && recordMode == -1) {
                 demodRecordButton->setSelection(1);
-                demodRecordButton->requestRefresh();
             } else if (!demod->isRecording() && recordMode == 1) {
                 demodRecordButton->setSelection(-1);
-                demodRecordButton->requestRefresh();
             }
         }
 
@@ -2326,7 +2317,6 @@ void AppFrame::setScopeDeviceName(std::string deviceName) {
 
 void AppFrame::refreshGainUI() {
     gainCanvas->updateGainUI();
-    gainCanvas->requestRefresh();
 }
 
 bool AppFrame::isUserDemodBusy() {
@@ -2440,7 +2430,6 @@ static void forwardNavKey(KeyEvent &event, PanelView *target) {
     EditKey navKey;
     if (panelNavKey(event.code, navKey)) {
         target->queueKey(navKey);
-        target->requestRefresh();
     }
 }
 

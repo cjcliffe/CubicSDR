@@ -67,7 +67,6 @@ void ModemPropsCanvas::initProperties(ModemArgInfoList newArgs, const Demodulato
 
     if (!demodInstance) {
         title = "Modem Settings";
-        requestRefresh();
         return;
     }
     title = demodInstance->getDemodulatorType() + " Settings";
@@ -115,14 +114,12 @@ void ModemPropsCanvas::initProperties(ModemArgInfoList newArgs, const Demodulato
     }
 
     fitColumns();
-    requestRefresh();
 }
 
 void ModemPropsCanvas::setCollapsed(bool state) {
     collapsed = state;
     editRow = -1;
     dropRow = -1;
-    requestRefresh();
 }
 
 bool ModemPropsCanvas::isCollapsed() const {
@@ -147,11 +144,9 @@ void ModemPropsCanvas::fitColumns(int widthPx) {
         frac = 0.65f;
     }
     labelFrac = frac;
-    requestRefresh();
 }
 
 void ModemPropsCanvas::updateTheme() {
-    requestRefresh();
 }
 
 int ModemPropsCanvas::collapsedWidth() const {

@@ -902,7 +902,6 @@ IF(APPLE AND NOT BUNDLE_APP)
     IF (NOT CMAKE_INSTALL_PREFIX)
         SET(CMAKE_INSTALL_PREFIX "/usr/")
     ENDIF()
-    target_compile_definitions(CubicSDR PRIVATE RES_FOLDER="${CMAKE_INSTALL_PREFIX}/share/cubicsdr/")
 
     set(CMAKE_MODULE_LINKER_FLAGS "${CMAKE_MODULE_LINKER_FLAGS} -Wl,-z,relro")
     set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} -Wl,-z,relro")
@@ -923,7 +922,6 @@ ENDIF ()
 
 
 IF (WIN32 AND NOT BUILD_INSTALLER)
-    target_compile_definitions(CubicSDR PRIVATE RES_FOLDER="../share/cubicsdr/")
     
     INSTALL(TARGETS CubicSDR DESTINATION bin)
 
@@ -1062,10 +1060,10 @@ IF (UNIX AND NOT APPLE AND BUILD_DEB)
         SET(CMAKE_INSTALL_PREFIX "/usr" CACHE PATH "Install prefix" FORCE)
     ENDIF()
     # The DEB generator lays the package out under CPACK_PACKAGING_INSTALL_PREFIX,
-    # so it must agree with the compiled-in RES_FOLDER or the app will not find
-    # its fonts at runtime.
+    # so it must agree with CMAKE_INSTALL_PREFIX or the installed icon and
+    # desktop entry land in the wrong place.
     SET(CPACK_PACKAGING_INSTALL_PREFIX "${CMAKE_INSTALL_PREFIX}")
-    target_compile_definitions(CubicSDR PRIVATE RES_FOLDER="${CMAKE_INSTALL_PREFIX}/share/cubicsdr/" _FORTIFY_SOURCE=2)
+    target_compile_definitions(CubicSDR PRIVATE _FORTIFY_SOURCE=2)
         
     set(CMAKE_MODULE_LINKER_FLAGS "${CMAKE_MODULE_LINKER_FLAGS} -Wl,-z,relro")
     set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} -Wl,-z,relro")
@@ -1090,7 +1088,6 @@ IF(UNIX AND NOT APPLE AND NOT BUILD_DEB)
     IF (NOT CMAKE_INSTALL_PREFIX)
         SET(CMAKE_INSTALL_PREFIX "/usr/")
     ENDIF()
-    target_compile_definitions(CubicSDR PRIVATE RES_FOLDER="${CMAKE_INSTALL_PREFIX}/share/cubicsdr/")
 
     set(CMAKE_MODULE_LINKER_FLAGS "${CMAKE_MODULE_LINKER_FLAGS} -Wl,-z,relro")
     set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} -Wl,-z,relro")

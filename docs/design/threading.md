@@ -17,7 +17,7 @@ All worker threads inherit from `IOThread`, which provides:
 
 ### Thread Creation Pattern
 
-CubicSDR does not use wxThread. The standard pattern is `std::thread`:
+Threads are created with `std::thread`:
 
 ```cpp
 threadObject = new ThreadClass(...);

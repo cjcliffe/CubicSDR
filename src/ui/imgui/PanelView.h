@@ -69,7 +69,6 @@ public:
     ImVec2 viewOrigin() const;
     float contentScale() const;
     void setViewRect(float x, float y, float w, float h, float scale);
-    void requestRefresh();
     void requestCursor(int cursorId);
     int currentCursor() const;
     void requestFocus();
@@ -87,7 +86,6 @@ public:
 
     virtual BgfxEdges takeEdges();
 
-    std::function<void()> onRefreshRequest;
     std::function<void(int)> onCursorRequest;
     std::function<void()> onFocusRequest;
     std::function<void(const std::string &)> onHelpTip;
@@ -201,12 +199,6 @@ inline void PanelView::setViewRect(float x, float y, float w, float h, float sca
 
 inline float PanelView::contentScale() const {
     return scaleFactor;
-}
-
-inline void PanelView::requestRefresh() {
-    if (onRefreshRequest) {
-        onRefreshRequest();
-    }
 }
 
 inline void PanelView::requestCursor(int cursorId) {

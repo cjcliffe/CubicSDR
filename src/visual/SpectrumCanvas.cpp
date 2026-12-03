@@ -70,7 +70,6 @@ SpectrumCanvas::SpectrumCanvas(const std::string &windowName)
 SpectrumCanvas::~SpectrumCanvas() = default;
 
 void SpectrumCanvas::frameUpdate() {
-    requestRefresh();
 }
 
 void SpectrumCanvas::attachWaterfallCanvas(WaterfallCanvas *canvas_in) {

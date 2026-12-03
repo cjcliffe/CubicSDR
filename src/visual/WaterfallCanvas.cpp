@@ -164,7 +164,6 @@ long long WaterfallCanvas::getFrequencyAt(float x, long long iqCenterFreq, long 
 
 void WaterfallCanvas::frameUpdate() {
     processInputQueue();
-    requestRefresh();
 }
 
 void WaterfallCanvas::processInputQueue() {

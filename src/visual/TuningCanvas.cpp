@@ -181,7 +181,6 @@ void TuningCanvas::setHelpTip(std::string tip) {
 
 void TuningCanvas::setHalfBand(bool hb) {
     view.halfBand = hb;
-    requestRefresh();
 }
 
 void TuningCanvas::OnKeyDown(KeyEvent &event) {
@@ -357,7 +356,6 @@ void TuningCanvas::frameUpdate() {
         view.paintedAlt = view.altDown;
         view.paintedShift = view.shiftDown;
         view.firstPaintCheck = false;
-        requestRefresh();
     }
 }
 

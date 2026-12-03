@@ -283,7 +283,6 @@ ScopeCanvas::ScopeCanvas()
 ScopeCanvas::~ScopeCanvas() = default;
 
 void ScopeCanvas::frameUpdate() {
-    requestRefresh();
 }
 
 ScopeRenderDataQueuePtr ScopeCanvas::getInputQueue() {

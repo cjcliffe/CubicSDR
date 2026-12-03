@@ -117,13 +117,11 @@ void BookmarkCanvas::setExpandState(const std::string &branch, bool expanded) {
 }
 
 void BookmarkCanvas::updateTheme() {
-    requestRefresh();
 }
 
 void BookmarkCanvas::pollUpdates() {
     if (doUpdate.exchange(false)) {
         rebuild();
-        requestRefresh();
     }
 }
 
@@ -583,7 +581,6 @@ void BookmarkCanvas::pressButton(BookmarkTree::PropButton id) {
         break;
     }
     }
-    requestRefresh();
 }
 
 void BookmarkCanvas::bookmarkInto(const std::string &srcToken, const std::string &group) {

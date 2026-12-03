@@ -570,9 +570,6 @@ void CubicSDR::sdrEnumThreadNotify(SDREnumerator::SDREnumState state, std::strin
     if (state == SDREnumerator::SDR_ENUM_FAILED) {
         devicesFailed.store(true);
     }
-    //if (appframe) { appframe->SetStatusText(message); }
-   
-
 }
 
 
