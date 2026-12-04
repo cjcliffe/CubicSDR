@@ -716,6 +716,10 @@ AppFrame::~AppFrame() {
     close();
     waterfallDataThread->terminate();
     t_FFTData->join();
+    delete t_FFTData;
+    t_FFTData = nullptr;
+    delete waterfallDataThread;
+    waterfallDataThread = nullptr;
     delete shell;
     shell = nullptr;
     if (window != nullptr) {
