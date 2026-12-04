@@ -45,7 +45,9 @@ In `CubicSDR`, join and release any live enumeration before starting a new one i
 
 ### Phase 3: Convert paired worker ownership to unique_ptr
 
-With lifecycles proven correct, convert the worker/thread members in `CubicSDR`, `DemodulatorInstance`, `DemodulatorPreThread`, and the device-controller map in `AudioThread`, plus the theme map in `ColorThemeMgr`. Each conversion keeps the existing join call and drops the manual `delete` and null assignment. Convert one owner per commit so a lifecycle regression bisects cleanly.
+With lifecycles proven correct, convert the worker/thread members in `CubicSDR` and `DemodulatorPreThread`, the device-controller map in `AudioThread`, and the theme map in `ColorThemeMgr`. Each conversion keeps the existing join call and drops the manual `delete` and null assignment. Convert one owner per commit so a lifecycle regression bisects cleanly.
+
+`DemodulatorInstance` stays raw deliberately: its destructor frees workers only after a bounded termination wait, and on timeout the members intentionally leak while their threads run on. Smart-pointer members would destroy joinable thread objects on that path and terminate the process, so converting adds risk for no lifetime improvement. Its modem and kit members stay raw as well; they are observers of objects owned across the thread boundary.
 
 ### Phase 4: Convert UI ownership
 
@@ -74,7 +76,7 @@ If a conversion crashes (typically a join-ordering mistake surfacing as `std::te
 | `src/sdr/SDREnumerator.cpp` | Free device values in `reset()` |
 | `src/demod/DemodulatorThread.cpp` | Free the final modem |
 | `src/audio/AudioSinkFileThread.cpp` | Free the file handler |
-| `src/demod/DemodulatorInstance.cpp` | Free final labels; worker conversion |
+| `src/demod/DemodulatorInstance.cpp` | Free final labels (workers stay raw; see Phase 3) |
 | `src/demod/DemodulatorPreThread.cpp` | Worker conversion |
 | `src/audio/AudioThread.cpp` | Controller-map conversion |
 | `src/visual/ColorTheme.cpp` | Theme-map conversion |
