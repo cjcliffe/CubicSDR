@@ -218,9 +218,6 @@ bool CubicSDR::init(int argc, char **argv) {
     }
 
 #ifdef USE_HAMLIB
-    t_Rig = nullptr;
-    rigThread = nullptr;
-    
     RigThread::enumerate();
 #endif
 
@@ -259,7 +256,7 @@ bool CubicSDR::init(int argc, char **argv) {
     initAudioDevices();
 
     // Visual Data
-    spectrumVisualThread = new SpectrumVisualDataThread();
+    spectrumVisualThread = std::make_unique<SpectrumVisualDataThread>();
     
     pipeIQVisualData = std::make_shared<DemodulatorThreadInputQueue>();
     pipeIQVisualData->set_max_num_items(1);
@@ -277,14 +274,14 @@ bool CubicSDR::init(int argc, char **argv) {
     pipePacedIQData = std::make_shared<SDRThreadIQDataQueue>();
     pipePacedIQData->set_max_num_items(4);
 
-    sdrThread = new SDRThread();
+    sdrThread = std::make_unique<SDRThread>();
     sdrThread->setOutputQueue("IQDataOutput",pipeSDRIQData);
 
-    sdrPacerThread = new SDRPacerThread();
+    sdrPacerThread = std::make_unique<SDRPacerThread>();
     sdrPacerThread->setInputQueue("IQDataInput", pipeSDRIQData);
     sdrPacerThread->setOutputQueue("IQDataOutput", pipePacedIQData);
 
-    sdrPostThread = new SDRPostThread();
+    sdrPostThread = std::make_unique<SDRPostThread>();
     sdrPostThread->setInputQueue("IQDataInput", pipePacedIQData);
 
     sdrPostThread->setOutputQueue("IQVisualDataOutput", pipeIQVisualData);
@@ -300,7 +297,7 @@ bool CubicSDR::init(int argc, char **argv) {
 #endif
     
 #if CUBICSDR_ENABLE_VIEW_DEMOD
-    demodVisualThread = new SpectrumVisualDataThread();
+    demodVisualThread = std::make_unique<SpectrumVisualDataThread>();
     pipeDemodIQVisualData = std::make_shared<DemodulatorThreadInputQueue>();
     pipeDemodIQVisualData->set_max_num_items(1);
     
@@ -309,23 +306,23 @@ bool CubicSDR::init(int argc, char **argv) {
     }
     sdrPostThread->setOutputQueue("IQActiveDemodVisualDataOutput", pipeDemodIQVisualData);
 #else
-    demodVisualThread = nullptr;
     pipeDemodIQVisualData = nullptr;
-    t_DemodVisual = nullptr;
 #endif
 
     // Now that input/output queue plumbing is completely done, we can
     //safely starts all the threads:
-    t_SpectrumVisual = new std::thread(&SpectrumVisualDataThread::threadMain, spectrumVisualThread);
+    t_SpectrumVisual =
+        std::make_unique<std::thread>(&SpectrumVisualDataThread::threadMain, spectrumVisualThread.get());
 
     if (demodVisualThread != nullptr) {
-        t_DemodVisual = new std::thread(&SpectrumVisualDataThread::threadMain, demodVisualThread);
+        t_DemodVisual = std::make_unique<std::thread>(
+            &SpectrumVisualDataThread::threadMain, demodVisualThread.get());
     }
 
-    t_PacerSDR = new std::thread(&SDRPacerThread::threadMain, sdrPacerThread);
+    t_PacerSDR = std::make_unique<std::thread>(&SDRPacerThread::threadMain, sdrPacerThread.get());
 
     //Start SDRPostThread last.
-    t_PostSDR = new std::thread(&SDRPostThread::threadMain, sdrPostThread);
+    t_PostSDR = std::make_unique<std::thread>(&SDRPostThread::threadMain, sdrPostThread.get());
     
 
     sdrEnum = std::make_unique<SDREnumerator>();
@@ -449,35 +446,16 @@ void CubicSDR::shutdown() {
     sdrEnum.reset();
 
     //Now only we can delete:
-    delete t_SDR;
-    t_SDR = nullptr;
-
-    delete sdrThread;
-    sdrThread = nullptr;
-
-    delete sdrPostThread;
-    sdrPostThread = nullptr;
-
-    delete t_PostSDR;
-    t_PostSDR = nullptr;
-
-    delete sdrPacerThread;
-    sdrPacerThread = nullptr;
-
-    delete t_PacerSDR;
-    t_PacerSDR = nullptr;
-
-    delete t_SpectrumVisual;
-    t_SpectrumVisual = nullptr;
-
-    delete spectrumVisualThread;
-    spectrumVisualThread = nullptr;
-
-    delete t_DemodVisual;
-    t_DemodVisual = nullptr;
-
-    delete demodVisualThread;
-    demodVisualThread = nullptr;
+    t_SDR.reset();
+    sdrThread.reset();
+    sdrPostThread.reset();
+    t_PostSDR.reset();
+    sdrPacerThread.reset();
+    t_PacerSDR.reset();
+    t_SpectrumVisual.reset();
+    spectrumVisualThread.reset();
+    t_DemodVisual.reset();
+    demodVisualThread.reset();
 
     //
     AudioThread::deviceCleanup();
@@ -710,8 +688,7 @@ void CubicSDR::stopDevice(bool store, int waitMsForTermination) {
 
     if (t_SDR) {
         t_SDR->join();
-        delete t_SDR;
-        t_SDR = nullptr;
+        t_SDR.reset();
     }
 
     // Discard unprocessed backlog so downstream stops with the device
@@ -756,8 +733,7 @@ void CubicSDR::setDevice(SDRDeviceInfo *dev, int waitMsForTermination) {
     
     if (t_SDR) {
        t_SDR->join();
-       delete t_SDR;
-       t_SDR = nullptr;
+       t_SDR.reset();
     }
     
     if (sdrPacerThread && !sdrPacerThread->isTerminated()) {
@@ -801,7 +777,7 @@ void CubicSDR::setDevice(SDRDeviceInfo *dev, int waitMsForTermination) {
         setAGCMode(devConfig->getAGCMode());
         setAntennaName(devConfig->getAntennaName());
 
-        t_SDR = new std::thread(&SDRThread::threadMain, sdrThread);
+        t_SDR = std::make_unique<std::thread>(&SDRThread::threadMain, sdrThread.get());
 }
     
     stoppedDev = nullptr;
@@ -864,11 +840,11 @@ SessionMgr &CubicSDR::getSessionMgr() {
 }
 
 SDRPostThread *CubicSDR::getSDRPostThread() {
-    return sdrPostThread;
+    return sdrPostThread.get();
 }
 
 SDRThread *CubicSDR::getSDRThread() {
-    return sdrThread;
+    return sdrThread.get();
 }
 
 
@@ -1502,7 +1478,7 @@ void CubicSDR::pumpEvents(bool &running) {
 
 #ifdef USE_HAMLIB
 RigThread *CubicSDR::getRigThread() {
-    return rigThread;
+    return rigThread.get();
 }
 
 void CubicSDR::initRig(int rigModel, std::string rigPort, int rigSerialRate) {
@@ -1518,24 +1494,20 @@ void CubicSDR::initRig(int rigModel, std::string rigPort, int rigSerialRate) {
 
     //now we can delete
     if (rigThread) {
-
-        delete rigThread;
-        rigThread = nullptr;
+        rigThread.reset();
     }
     if (t_Rig) {
-      
-        delete t_Rig;
-        t_Rig = nullptr;
+        t_Rig.reset();
     }
 
-    rigThread = new RigThread();
+    rigThread = std::make_unique<RigThread>();
     rigThread->initRig(rigModel, rigPort, rigSerialRate);
     rigThread->setControlMode(GetCubicSDR().getConfig()->getRigControlMode());
     rigThread->setFollowMode(GetCubicSDR().getConfig()->getRigFollowMode());
     rigThread->setCenterLock(GetCubicSDR().getConfig()->getRigCenterLock());
     rigThread->setFollowModem(GetCubicSDR().getConfig()->getRigFollowModem());
 
-    t_Rig = new std::thread(&RigThread::threadMain, rigThread);
+    t_Rig = std::make_unique<std::thread>(&RigThread::threadMain, rigThread.get());
 }
 
 void CubicSDR::stopRig() {
@@ -1562,15 +1534,11 @@ void CubicSDR::stopRig() {
 
     //now we can delete
     if (rigThread) {
-
-        delete rigThread;
-        rigThread = nullptr;
+        rigThread.reset();
     }
 
     if (t_Rig) {
-       
-        delete t_Rig;
-        t_Rig = nullptr;
+        t_Rig.reset();
     }
 }
 
