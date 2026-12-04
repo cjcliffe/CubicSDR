@@ -78,8 +78,8 @@ protected:
     std::string demodType;
     std::string newDemodType;
 
-    DemodulatorWorkerThread *workerThread;
-    std::thread *t_Worker;
+    std::unique_ptr<DemodulatorWorkerThread> workerThread;
+    std::unique_ptr<std::thread> t_Worker;
 
     DemodulatorThreadWorkerCommandQueuePtr workerQueue;
     DemodulatorThreadWorkerResultQueuePtr  workerResults;
