@@ -1015,7 +1015,6 @@ std::string CubicSDR::getExecutableDir() {
     const char *base = SDL_GetBasePath();
     if (base != nullptr) {
         dir = base;
-        SDL_free((void *)base);
         while (dir.size() > 1 && (dir.back() == '/' || dir.back() == '\\')) {
             dir.pop_back();
         }
