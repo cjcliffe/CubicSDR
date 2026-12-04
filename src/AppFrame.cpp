@@ -729,6 +729,10 @@ void AppFrame::initDeviceParams(SDRDeviceInfo *devInfo_in) {
     deviceChanged.store(true);
 }
 
+void AppFrame::clearDeviceParams() {
+    devInfo = nullptr;
+}
+
 void AppFrame::notifyDeviceChanged() {
     deviceChanged.store(true);
 }

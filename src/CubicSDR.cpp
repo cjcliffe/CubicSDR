@@ -328,15 +328,15 @@ bool CubicSDR::init(int argc, char **argv) {
     t_PostSDR = new std::thread(&SDRPostThread::threadMain, sdrPostThread);
     
 
-    sdrEnum = new SDREnumerator();
-    
+    sdrEnum = std::make_unique<SDREnumerator>();
+
     SDREnumerator::setManuals(config.getManualDevices());
 
     appframe = new AppFrame();
     if (appframe->getWindow() == nullptr) {
         return false;
     }
-    t_SDREnum = new std::thread(&SDREnumerator::threadMain, sdrEnum);
+    startEnumThread();
 
 //#ifdef __APPLE__
 //    int main_policy;
@@ -442,6 +442,12 @@ void CubicSDR::shutdown() {
     
     t_SpectrumVisual->join();
 
+    if (t_SDREnum != nullptr) {
+        t_SDREnum->join();
+        t_SDREnum.reset();
+    }
+    sdrEnum.reset();
+
     //Now only we can delete:
     delete t_SDR;
     t_SDR = nullptr;
@@ -533,7 +539,18 @@ void CubicSDR::deviceSelector(bool dismissOnStart) {
 void CubicSDR::addRemote(const std::string& remoteAddr) {
     SDREnumerator::addRemote(remoteAddr);
     devicesReady.store(false);
-    t_SDREnum = new std::thread(&SDREnumerator::threadMain, sdrEnum);
+    startEnumThread();
+}
+
+void CubicSDR::startEnumThread() {
+    if (t_SDREnum != nullptr) {
+        if (!sdrEnum->isTerminated()) {
+            return;
+        }
+        t_SDREnum->join();
+        t_SDREnum.reset();
+    }
+    t_SDREnum = std::make_unique<std::thread>(&SDREnumerator::threadMain, sdrEnum.get());
 }
 
 void CubicSDR::removeRemote(const std::string& remoteAddr) {
@@ -720,10 +737,16 @@ void CubicSDR::stopDevice(bool store, int waitMsForTermination) {
 }
 
 void CubicSDR::reEnumerateDevices() {
+    if (t_SDREnum != nullptr && !sdrEnum->isTerminated()) {
+        return;
+    }
     devicesReady.store(false);
     devs = nullptr;
+    if (appframe != nullptr) {
+        appframe->clearDeviceParams();
+    }
     SDREnumerator::reset();
-    t_SDREnum = new std::thread(&SDREnumerator::threadMain, sdrEnum);
+    startEnumThread();
 }
 
 void CubicSDR::setDevice(SDRDeviceInfo *dev, int waitMsForTermination) {

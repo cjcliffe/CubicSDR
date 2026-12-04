@@ -407,6 +407,7 @@ void SDREnumerator::reset() {
     for (auto & dev : devs) {
         for (auto & i : dev.second) {
             i->setSoapyDevice(nullptr);
+            delete i;
         }
     }
     devs.clear();

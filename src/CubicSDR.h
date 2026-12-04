@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <memory>
 #include <thread>
 
 #include <SDL3/SDL.h>
@@ -195,6 +196,7 @@ public:
 private:
     bool parseArgs(int argc, char **argv);
     void pumpEvents(bool &running);
+    void startEnumThread();
 
     AppFrame *appframe = nullptr;
     AppConfig config;
@@ -211,7 +213,7 @@ private:
     std::atomic_bool shuttingDown;
 
     SDRThread *sdrThread = nullptr;
-    SDREnumerator *sdrEnum = nullptr;
+    std::unique_ptr<SDREnumerator> sdrEnum;
     SDRPostThread *sdrPostThread = nullptr;
     SDRPacerThread *sdrPacerThread = nullptr;
     SpectrumVisualDataThread *spectrumVisualThread = nullptr;
@@ -231,7 +233,7 @@ private:
     SoapySDR::Kwargs settingArgs;
     
     std::thread *t_SDR = nullptr;
-    std::thread *t_SDREnum = nullptr;
+    std::unique_ptr<std::thread> t_SDREnum;
     std::thread *t_PostSDR = nullptr;
     std::thread *t_PacerSDR = nullptr;
     std::thread *t_SpectrumVisual = nullptr;
