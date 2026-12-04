@@ -98,7 +98,7 @@ void AudioSinkFileThread::setAudioFileNameBase(const std::string& baseName) {
 }
 
 void AudioSinkFileThread::setAudioFileHandler(AudioFile * output) {
-    audioFileHandler = output;
+    audioFileHandler.reset(output);
 	
 	//initialize the filename of the AudioFile with the current time
 	time_t t = std::time(nullptr);

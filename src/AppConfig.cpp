@@ -365,6 +365,13 @@ AppConfig::AppConfig() {
 #endif
 }
 
+AppConfig::~AppConfig() {
+    for (auto &entry : deviceConfig) {
+        delete entry.second;
+    }
+    deviceConfig.clear();
+}
+
 DeviceConfig *AppConfig::getDevice(const std::string& deviceId) {
 	if (deviceConfig.find(deviceId) == deviceConfig.end()) {
 		deviceConfig[deviceId] = new DeviceConfig();

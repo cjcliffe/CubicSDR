@@ -111,6 +111,8 @@ DemodulatorInstance::~DemodulatorInstance() {
             delete demodulatorThread;
             delete audioThread;
             delete audioSinkThread;
+            delete label.exchange(nullptr);
+            delete user_label.exchange(nullptr);
 
             break;
         }
