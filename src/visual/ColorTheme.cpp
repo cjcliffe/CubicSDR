@@ -11,7 +11,7 @@ void ThemeMgr::setTheme(int themeId_in) {
     if (themes.find(themeId_in) == themes.end()) {
         return;
     }
-    currentTheme = themes[themeId_in];
+    currentTheme = themes[themeId_in].get();
     themeId = themeId_in;
 }
 
@@ -20,24 +20,22 @@ int ThemeMgr::getTheme() const {
 }
 
 ThemeMgr::ThemeMgr() {
-    themes[COLOR_THEME_DEFAULT] = new DefaultColorTheme;
-	themes[COLOR_THEME_DEFAULT_JET] = new DefaultColorThemeJet;
-    themes[COLOR_THEME_BW] = new BlackAndWhiteColorTheme;
-    themes[COLOR_THEME_SHARP] = new SharpColorTheme;
-    themes[COLOR_THEME_RAD] = new RadColorTheme;
-    themes[COLOR_THEME_TOUCH] = new TouchColorTheme;
-    themes[COLOR_THEME_HD] = new HDColorTheme;
-    themes[COLOR_THEME_RADAR] = new RadarColorTheme;
+    themes[COLOR_THEME_DEFAULT] = std::make_unique<DefaultColorTheme>();
+    themes[COLOR_THEME_DEFAULT_JET] = std::make_unique<DefaultColorThemeJet>();
+    themes[COLOR_THEME_BW] = std::make_unique<BlackAndWhiteColorTheme>();
+    themes[COLOR_THEME_SHARP] = std::make_unique<SharpColorTheme>();
+    themes[COLOR_THEME_RAD] = std::make_unique<RadColorTheme>();
+    themes[COLOR_THEME_TOUCH] = std::make_unique<TouchColorTheme>();
+    themes[COLOR_THEME_HD] = std::make_unique<HDColorTheme>();
+    themes[COLOR_THEME_RADAR] = std::make_unique<RadarColorTheme>();
 
-    currentTheme = themes[COLOR_THEME_DEFAULT];
+    currentTheme = themes[COLOR_THEME_DEFAULT].get();
     themeId = COLOR_THEME_DEFAULT;
 }
 
 ThemeMgr::~ThemeMgr() {
-    std::map<int, ColorTheme *>::iterator i;
-    for (i = themes.begin(); i != themes.end(); i++) {
-        delete i->second;
-    }
+    themes.clear();
+    currentTheme = nullptr;
 }
 
 DefaultColorTheme::DefaultColorTheme() {

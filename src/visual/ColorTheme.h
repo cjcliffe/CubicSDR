@@ -6,6 +6,7 @@
 #include "Gradient.h"
 
 #include <map>
+#include <memory>
 #include <vector>
 #include <string>
 
@@ -81,7 +82,7 @@ public:
     ThemeMgr();
     ~ThemeMgr();
     ColorTheme *currentTheme;
-    std::map<int, ColorTheme *> themes;
+    std::map<int, std::unique_ptr<ColorTheme>> themes;
     void setTheme(int themeId_in);
     int getTheme() const;
     int themeId;

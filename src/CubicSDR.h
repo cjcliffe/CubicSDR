@@ -212,12 +212,12 @@ private:
     std::atomic_bool agcMode;
     std::atomic_bool shuttingDown;
 
-    SDRThread *sdrThread = nullptr;
+    std::unique_ptr<SDRThread> sdrThread;
     std::unique_ptr<SDREnumerator> sdrEnum;
-    SDRPostThread *sdrPostThread = nullptr;
-    SDRPacerThread *sdrPacerThread = nullptr;
-    SpectrumVisualDataThread *spectrumVisualThread = nullptr;
-    SpectrumVisualDataThread *demodVisualThread = nullptr;
+    std::unique_ptr<SDRPostThread> sdrPostThread;
+    std::unique_ptr<SDRPacerThread> sdrPacerThread;
+    std::unique_ptr<SpectrumVisualDataThread> spectrumVisualThread;
+    std::unique_ptr<SpectrumVisualDataThread> demodVisualThread;
 
     SDRThreadIQDataQueuePtr pipeSDRIQData;
     SDRThreadIQDataQueuePtr pipePacedIQData;
@@ -232,12 +232,12 @@ private:
     SoapySDR::Kwargs streamArgs;
     SoapySDR::Kwargs settingArgs;
     
-    std::thread *t_SDR = nullptr;
+    std::unique_ptr<std::thread> t_SDR;
     std::unique_ptr<std::thread> t_SDREnum;
-    std::thread *t_PostSDR = nullptr;
-    std::thread *t_PacerSDR = nullptr;
-    std::thread *t_SpectrumVisual = nullptr;
-    std::thread *t_DemodVisual = nullptr;
+    std::unique_ptr<std::thread> t_PostSDR;
+    std::unique_ptr<std::thread> t_PacerSDR;
+    std::unique_ptr<std::thread> t_SpectrumVisual;
+    std::unique_ptr<std::thread> t_DemodVisual;
     std::atomic_bool devicesReady;
     std::atomic_bool devicesFailed;
     std::atomic_bool deviceSelectorOpen;
@@ -255,8 +255,8 @@ private:
     std::atomic_bool soloMode;
     SDRDeviceInfo *stoppedDev;
 #ifdef USE_HAMLIB
-    RigThread* rigThread = nullptr;
-    std::thread *t_Rig = nullptr;
+    std::unique_ptr<RigThread> rigThread;
+    std::unique_ptr<std::thread> t_Rig;
 #endif
 
     void initAudioDevices() const;

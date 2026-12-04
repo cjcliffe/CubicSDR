@@ -14,13 +14,13 @@
 //50 ms
 #define HEARTBEAT_CHECK_PERIOD_MICROS (50 * 1000) 
 
-std::map<int, AudioThread* >  AudioThread::deviceController;
+std::map<int, std::unique_ptr<AudioThread>> AudioThread::deviceController;
 
 std::map<int, int> AudioThread::deviceSampleRate;
 
 std::recursive_mutex AudioThread::m_device_mutex;
 
-AudioThread::AudioThread() : IOThread(), nBufferFrames(1024), sampleRate(0), controllerThread(nullptr) {
+AudioThread::AudioThread() : IOThread(), nBufferFrames(1024), sampleRate(0) {
 
     underflowCount = 0;
     active.store(false);
@@ -38,8 +38,7 @@ AudioThread::~AudioThread() {
 
         terminate();
         controllerThread->join();
-        delete controllerThread;
-        controllerThread = nullptr;
+        controllerThread.reset();
     }
 }
 
@@ -48,9 +47,8 @@ std::recursive_mutex & AudioThread::getMutex()
     return m_mutex;
 }
 
-void AudioThread::attachControllerThread(std::thread* controllerThread_in) {
-
-    controllerThread = controllerThread_in;
+void AudioThread::attachControllerThread(std::unique_ptr<std::thread> controllerThread_in) {
+    controllerThread = std::move(controllerThread_in);
 }
 
 // A (re)started stream rebuilds every mixer's stall margin from the next
@@ -92,11 +90,6 @@ void AudioThread::deviceCleanup() {
     //NOT PROTECTED by m_device_mutex on purpose, to prevent deadlocks with i->second->controllerThread
     // it doesn't matter, it is only called when all "normal" audio threads are detached from the controller.
     // 
-    for (auto & i : deviceController) {
-        
-        delete i.second;
-    }
-
     deviceController.clear();
 }
 
@@ -216,7 +209,7 @@ void AudioThread::setDeviceSampleRate(int deviceId, int sampleRate) {
 
         if (deviceController.find(deviceId) != deviceController.end()) {
 
-            matchingControllerThread = deviceController[deviceId];
+            matchingControllerThread = deviceController[deviceId].get();
         }
     }
 
@@ -243,7 +236,7 @@ void AudioThread::setBufferFrames(int frames) {
         std::lock_guard<std::recursive_mutex> lock(m_device_mutex);
 
         for (auto &entry : deviceController) {
-            controllers.push_back(entry.second);
+            controllers.push_back(entry.second.get());
         }
     }
 
@@ -264,7 +257,7 @@ void AudioThread::setSampleRate(int sampleRate_in) {
     {
         std::lock_guard<std::recursive_mutex> lock(m_device_mutex);
 
-        if (deviceController[outputDevice.load()] == this) {
+        if (deviceController[outputDevice.load()].get() == this) {
             thisIsAController = true;
             deviceSampleRate[outputDevice.load()] = sampleRate_in;
         }
@@ -379,15 +372,16 @@ void AudioThread::setupDevice(int deviceId) {
     if (deviceController.find(parameters.deviceId) == deviceController.end()) {
 
         //Create a new controller thread for parameters.deviceId:
-        auto* newController = new AudioThread();
+        auto newController = std::make_unique<AudioThread>();
 
         newController->setInitOutputDevice(parameters.deviceId, sampleRate);
         newController->bindThread(this);
-        newController->attachControllerThread(new std::thread(&AudioThread::threadMain, newController));
+        newController->attachControllerThread(
+            std::make_unique<std::thread>(&AudioThread::threadMain, newController.get()));
 
-        deviceController[parameters.deviceId] = newController;
+        deviceController[parameters.deviceId] = std::move(newController);
     }
-    else if (deviceController[parameters.deviceId] == this) {
+    else if (deviceController[parameters.deviceId].get() == this) {
 
         //Attach callback
         nBufferFrames = (unsigned int)GetAppServices().getConfig()->getAudioBufferFrames();
@@ -494,7 +488,7 @@ void AudioThread::run() {
     AudioThread* controllerMatchingThread;
     {
         std::lock_guard<std::recursive_mutex> global_lock(m_device_mutex);
-        controllerMatchingThread = deviceController[parameters.deviceId];
+        controllerMatchingThread = deviceController[parameters.deviceId].get();
     }
 
     if (controllerMatchingThread != this) {
@@ -540,7 +534,7 @@ void AudioThread::setActive(bool state) {
 
         if (deviceController.find(parameters.deviceId) != deviceController.end()) {
 
-            matchingControllerThread = deviceController[parameters.deviceId];
+            matchingControllerThread = deviceController[parameters.deviceId].get();
         }
     }
 
