@@ -124,6 +124,7 @@ public:
     void updateTitle();
 
     void initDeviceParams(SDRDeviceInfo *devInfo_in);
+    void clearDeviceParams();
 
     FFTVisualDataThread *getWaterfallDataThread();
 	WaterfallCanvas *getWaterfallCanvas();
