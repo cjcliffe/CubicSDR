@@ -154,7 +154,7 @@ AppFrame::AppFrame() : lastHandledDemod(nullptr) {
     deviceChanged.store(false);
     modemPropertiesUpdated.store(false);
 
-    shell = new ShellCanvas(window);
+    shell = std::make_unique<ShellCanvas>(window);
 
     gainCanvas = new GainCanvas();
     gainCanvas->setHelpTip("Tuner gains, usually in dB. Click / use Mousewheel to change.");
@@ -220,7 +220,7 @@ SDL_Window *AppFrame::getWindow() {
 }
 
 ShellCanvas *AppFrame::getShell() {
-    return shell;
+    return shell.get();
 }
 
 void AppFrame::runFrame() {
@@ -720,8 +720,7 @@ AppFrame::~AppFrame() {
     t_FFTData = nullptr;
     delete waterfallDataThread;
     waterfallDataThread = nullptr;
-    delete shell;
-    shell = nullptr;
+    shell.reset();
     if (window != nullptr) {
         SDL_DestroyWindow(window);
         window = nullptr;

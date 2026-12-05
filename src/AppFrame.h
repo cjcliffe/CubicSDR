@@ -228,7 +228,7 @@ private:
     // Cached busy gate for the squelch steal: computed live on the UI tick
     // so a stuck tracker flag can never silence steals, read from any thread.
     std::atomic<bool> userDemodBusy{ false };
-    ShellCanvas *shell = nullptr;
+    std::unique_ptr<ShellCanvas> shell;
     int splitMain = -1;
     int splitBookmark = -1;
     int splitVis = -1;
