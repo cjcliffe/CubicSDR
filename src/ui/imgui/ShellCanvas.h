@@ -14,6 +14,7 @@
 
 #include <functional>
 #include <map>
+#include <memory>
 #include <vector>
 
 class ShellCanvas {
@@ -59,7 +60,7 @@ private:
     void updateHover(PanelView *hovered, bool shift, bool alt);
 
     SizerLayout::Layout tree;
-    std::map<int, PanelView *> panels;
+    std::map<int, std::unique_ptr<PanelView>> panels;
     std::map<int, SizerLayout::Rect> rects;
     std::vector<int> splitIds;
 

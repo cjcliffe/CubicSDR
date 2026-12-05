@@ -130,9 +130,6 @@ ShellCanvas::ShellCanvas(SDL_Window *windowIn)
 }
 
 ShellCanvas::~ShellCanvas() {
-    for (auto &kv : panels) {
-        delete kv.second;
-    }
     panels.clear();
     if (bgfx::isValid(fb)) {
         bgfx::destroy(fb);
@@ -155,11 +152,7 @@ SizerLayout::Layout &ShellCanvas::layout() {
 }
 
 void ShellCanvas::attachPanel(int panelId, PanelView *panel) {
-    auto it = panels.find(panelId);
-    if (it != panels.end()) {
-        delete it->second;
-    }
-    panels[panelId] = panel;
+    panels[panelId] = std::unique_ptr<PanelView>(panel);
     if (panel != nullptr) {
         panel->onCursorRequest = [this, panel](int cursorId) {
             if (panel == hoverPanel && dragSplit < 0 && dividerAt(lastMouseX, lastMouseY) < 0) {
@@ -229,7 +222,7 @@ bool ShellCanvas::inputCaptured(float x, float y) {
 
 void ShellCanvas::transferFocus(PanelView *target) {
     for (auto &kv : panels) {
-        if (kv.second != nullptr && kv.second != target && kv.second->hasFocus()) {
+        if (kv.second != nullptr && kv.second.get() != target && kv.second->hasFocus()) {
             kv.second->commitEditors();
             kv.second->setFocused(false);
         }
@@ -274,7 +267,7 @@ PanelView *ShellCanvas::panelAt(float x, float y) {
         }
         const SizerLayout::Rect &r = it->second;
         if (x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h) {
-            return kv.second;
+            return kv.second.get();
         }
     }
     return nullptr;
