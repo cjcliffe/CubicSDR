@@ -240,7 +240,17 @@ void ShellCanvas::drainActions() {
     }
 }
 
+void ShellCanvas::suppressCursor(bool suppressed) {
+    cursorSuppressed = suppressed;
+    if (!suppressed) {
+        appliedCursor = -1;
+    }
+}
+
 void ShellCanvas::applyCursor(int cursorId) {
+    if (cursorSuppressed) {
+        return;
+    }
     int id = cursorId < 0 ? (int)SHELL_CURSOR_ARROW : cursorId;
     if (id < 0 || id > SHELL_CURSOR_SIZING) {
         id = SHELL_CURSOR_ARROW;
@@ -297,13 +307,17 @@ bool ShellCanvas::panelContainsScreen(int panelId, float screenX, float screenY)
 }
 
 void ShellCanvas::tick() {
+    updatePanels();
+    drainActions();
+    serviceDeviceDialog();
+}
+
+void ShellCanvas::updatePanels() {
     for (auto &kv : panels) {
         if (kv.second != nullptr) {
             kv.second->frameUpdate();
         }
     }
-    drainActions();
-    serviceDeviceDialog();
 }
 
 void ShellCanvas::render() {
@@ -491,6 +505,28 @@ void ShellCanvas::onResize(int w, int h) {
     if (!bgfxBackendIsReady()) {
         return;
     }
+    applySwapChain(size);
+}
+
+void ShellCanvas::setVsync(bool enabled) {
+    if (!isMainWindow || !bgfxBackendIsReady()) {
+        return;
+    }
+    int pxW = 0;
+    int pxH = 0;
+    SDL_GetWindowSizeInPixels(window, &pxW, &pxH);
+    if (pxW <= 0 || pxH <= 0) {
+        return;
+    }
+    Size size;
+    size.x = pxW;
+    size.y = pxH;
+    lastSize = size;
+    vsyncEnabled = enabled;
+    applySwapChain(size);
+}
+
+void ShellCanvas::applySwapChain(const Size &size) {
     if (isMainWindow) {
         void *nwh = nullptr;
         void *ndt = nullptr;
@@ -500,7 +536,7 @@ void ShellCanvas::onResize(int w, int h) {
             desc.height = (uint32_t)size.y;
             desc.nwh = nwh;
             desc.ndt = ndt;
-            bgfx::reset(BGFX_RESET_NONE, &desc);
+            bgfx::reset(vsyncEnabled ? BGFX_RESET_VSYNC : BGFX_RESET_NONE, &desc);
         }
     } else if (bgfx::isValid(fb)) {
         bgfx::destroy(fb);
