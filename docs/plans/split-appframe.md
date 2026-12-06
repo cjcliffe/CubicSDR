@@ -4,21 +4,21 @@ See also: [RECOMMENDATIONS.md](../RECOMMENDATIONS.md) | [PLAN.md](../PLAN.md) | 
 
 ## Current State
 
-- `AppFrame.cpp`: ~3,200 lines in a single file
-- `AppFrame.h`: multiple hundreds of lines
-- Handles menus, keyboard, device management, UI layout, hamlib, sessions, frame-timer handlers, and accessors
+- `AppFrame.cpp`: thousands of lines in a single file
+- `AppFrame.h`: several hundred lines
+- Handles menus, keyboard, device management, UI layout, hamlib, sessions, file picking, frame tick handlers, and accessors
 
 ## Implementation Plan
 
 Split into 5 compilation units (same class, multiple `.cpp` files — no header changes needed):
 
-| New File | Content | Est. Lines |
-|----------|---------|------------|
-| `AppFrame.cpp` (kept) | Constructor, destructor, init*, make* factory methods, OnClose, OnNewWindow, shell layout, accessors, utilities | ~1,000 |
-| `AppFrame_Menus.cpp` | `OnMenu`, `dispatchMenuAction`, all `actionOnMenu*` methods, `getSettingsLabel` | ~900 |
-| `AppFrame_Handlers.cpp` | `tickFrame`, `OnFrameTimer`, all `handle*` methods, `handleUpdateDeviceParams` | ~700 |
-| `AppFrame_Keyboard.cpp` | `OnGlobalKeyDown`, `OnGlobalKeyUp`, `gkNudge`, `toggleDemodRecording`, `toggleAllActiveDemodRecording` | ~330 |
-| `AppFrame_Hamlib.cpp` | All `#ifdef USE_HAMLIB` methods: `enableRig`, `disableRig`, `setRigControlPort`, `actionOnMenuRig`, `handleRigMenu` | ~300 |
+| New File | Content |
+|----------|---------|
+| `AppFrame.cpp` (kept) | Constructor, destructor, init*, make* factory methods, file-pick launchers, session management, shell layout, accessors, utilities |
+| `AppFrame_Menus.cpp` | `dispatchMenuAction`, all `actionOnMenu*` methods, `getSettingsLabel`, `toggleBookmarks` |
+| `AppFrame_Handlers.cpp` | `tickFrame`, `processFrame`, all `handle*` methods, `handleUpdateDeviceParams`, `updateTitle`, `trackWindowGeometry` |
+| `AppFrame_Keyboard.cpp` | `OnGlobalKeyDown`, `OnGlobalKeyUp`, `OnGlobalTextInput`, `gkNudge`, `toggleDemodRecording`, `toggleAllActiveDemodRecording`, `toggleAllDemodMuted` |
+| `AppFrame_Hamlib.cpp` | All `#ifdef USE_HAMLIB` methods: `enableRig`, `disableRig`, `setRigControlPort`, `actionOnMenuRig`, `handleRigMenu`, rig menu accessors |
 
 ### Steps
 
@@ -30,8 +30,8 @@ Split into 5 compilation units (same class, multiple `.cpp` files — no header 
 
 ## Verification Criteria
 
-- `cmake --build build` succeeds with the 4 new `.cpp` files in the source list.
-- Application starts and all menu items, keyboard shortcuts, frame-timer handlers, and hamlib functions work identically.
+- `python build.py` succeeds with the 4 new `.cpp` files in the source list.
+- Application starts and all menu items, keyboard shortcuts, tick handlers, and hamlib functions work identically.
 - No linker errors (each method appears in exactly one `.cpp` file).
 - `AppFrame.cpp` is significantly reduced in size.
 

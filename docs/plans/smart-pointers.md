@@ -31,11 +31,11 @@ One rule governs the whole conversion: destroying a joinable `std::thread` termi
 
 ## Implementation Plan
 
-### Phase 1: Fix the enumerator lifecycle
+### Phase 1: Fix the enumerator lifecycle (Done)
 
 In `CubicSDR`, join and release any live enumeration before starting a new one in `addRemote()` and `reEnumerateDevices()`, and delete `sdrEnum` plus the final thread object during teardown. Convert both members to `unique_ptr` once the join-before-replace ordering is in place. In `SDREnumerator::reset()`, delete the device values before clearing the map, matching `removeRemote()`.
 
-### Phase 2: Plug the small deterministic leaks
+### Phase 2: Plug the small deterministic leaks (Done)
 
 - Free the final modem at the end of `DemodulatorThread::run()`.
 - Delete the file handler in the `AudioSinkFileThread` destructor (or hold it in a `unique_ptr`).
@@ -43,13 +43,13 @@ In `CubicSDR`, join and release any live enumeration before starting a new one i
 - Delete the FFT thread and visual-data thread in the `AppFrame` destructor.
 - Give `AppConfig` a destructor that frees its device configs.
 
-### Phase 3: Convert paired worker ownership to unique_ptr
+### Phase 3: Convert paired worker ownership to unique_ptr (Done)
 
 With lifecycles proven correct, convert the worker/thread members in `CubicSDR` and `DemodulatorPreThread`, the device-controller map in `AudioThread`, and the theme map in `ColorThemeMgr`. Each conversion keeps the existing join call and drops the manual `delete` and null assignment. Convert one owner per commit so a lifecycle regression bisects cleanly.
 
 `DemodulatorInstance` stays raw deliberately: its destructor frees workers only after a bounded termination wait, and on timeout the members intentionally leak while their threads run on. Smart-pointer members would destroy joinable thread objects on that path and terminate the process, so converting adds risk for no lifetime improvement. Its modem and kit members stay raw as well; they are observers of objects owned across the thread boundary.
 
-### Phase 4: Convert UI ownership
+### Phase 4: Convert UI ownership (Done)
 
 Convert the `AppFrame` shell member and the `ShellCanvas` panel map. Panels are created in the `make*` helpers, attached to the shell, and freed by `ShellCanvas` destruction; unique ownership expresses that chain directly.
 
