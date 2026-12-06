@@ -63,7 +63,7 @@ inline bool bgfxBackendAcquire(void *nwh, void *ndt, int pw, int ph, bool &isMai
 #else
     init.type = bgfx::RendererType::OpenGL;
 #endif
-    init.reset = BGFX_RESET_NONE;
+    init.reset = BGFX_RESET_VSYNC;
     init.swapChain.width = (uint32_t)pw;
     init.swapChain.height = (uint32_t)ph;
     init.swapChain.nwh = nwh;

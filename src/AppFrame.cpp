@@ -36,6 +36,13 @@
 
 #include <cstddef>
 
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
+
 #ifdef USE_HAMLIB
 #include "RigThread.h"
 #include "rs232.h"
@@ -155,6 +162,9 @@ AppFrame::AppFrame() : lastHandledDemod(nullptr) {
     modemPropertiesUpdated.store(false);
 
     shell = std::make_unique<ShellCanvas>(window);
+#ifdef _WIN32
+    SDL_SetWindowsMessageHook(sizeMoveHook, this);
+#endif
 
     gainCanvas = new GainCanvas();
     gainCanvas->setHelpTip("Tuner gains, usually in dB. Click / use Mousewheel to change.");
@@ -248,6 +258,37 @@ void AppFrame::onWindowResized(int w, int h) {
         shell->onResize(w, h);
     }
 }
+
+#ifdef _WIN32
+bool SDLCALL AppFrame::sizeMoveHook(void *userdata, MSG *msg) {
+    AppFrame *frame = (AppFrame *)userdata;
+    if (msg->message == WM_ENTERSIZEMOVE) {
+        frame->sizeMoveDepth++;
+        if (frame->shell != nullptr) {
+            frame->shell->suppressCursor(true);
+            frame->shell->setVsync(false);
+        }
+    } else if (msg->message == WM_EXITSIZEMOVE) {
+        if (frame->sizeMoveDepth > 0) {
+            frame->sizeMoveDepth--;
+        }
+        if (frame->sizeMoveDepth == 0 && frame->shell != nullptr) {
+            frame->shell->suppressCursor(false);
+            frame->shell->setVsync(true);
+        }
+    } else if (frame->sizeMoveDepth > 0 && frame->shell != nullptr) {
+        frame->shell->updatePanels();
+        int w = 0;
+        int h = 0;
+        SDL_GetWindowSize(frame->window, &w, &h);
+        if (w > 0 && h > 0) {
+            frame->shell->onResize(w, h);
+            frame->shell->render();
+        }
+    }
+    return true;
+}
+#endif
 
 constexpr float MAIN_SPLIT_DEFAULT = 10.0f / 37.0f;
 constexpr float VIS_SPLIT_DEFAULT = 6.0f / 25.0f;
@@ -710,6 +751,9 @@ ModeSelectorCanvas *AppFrame::makeModemSelectorPanel() {
 }
 
 AppFrame::~AppFrame() {
+#ifdef _WIN32
+    SDL_SetWindowsMessageHook(nullptr, nullptr);
+#endif
     if (window == nullptr || shell == nullptr) {
         return;
     }

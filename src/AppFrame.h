@@ -9,6 +9,9 @@
 #include <string>
 
 #include <SDL3/SDL.h>
+#ifdef _WIN32
+#include <SDL3/SDL_system.h>
+#endif
 
 #include "ui/imgui/KeyEvent.h"
 #include "ui/imgui/ShellCanvas.h"
@@ -202,6 +205,10 @@ private:
     bool windowActive = true;
     bool closeRequested = false;
     bool closed = false;
+#ifdef _WIN32
+    static bool SDLCALL sizeMoveHook(void *userdata, MSG *msg);
+    int sizeMoveDepth = 0;
+#endif
 
     // Recording-path check state: the filesystem check runs at most every
     // few dozen ticks, and the button only updates when the verdict flips.

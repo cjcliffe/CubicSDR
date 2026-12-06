@@ -30,6 +30,9 @@ public:
     void tick();
     void render();
     void onResize(int w, int h);
+    void suppressCursor(bool suppressed);
+    void updatePanels();
+    void setVsync(bool enabled);
     void feedMotion(float x, float y, bool shift, bool alt);
     void feedButton(int button, int clicks, bool down, float x, float y, bool shift, bool alt);
     void feedWheel(float x, float y, float rotX, float rotY, bool shift, bool alt);
@@ -91,6 +94,8 @@ private:
     int dragSplit;
     float dragGrab;
     int appliedCursor;
+    bool cursorSuppressed = false;
+    bool vsyncEnabled = true;
     std::vector<std::function<void()>> deferred;
 
     ImguiKeyPress dialogKeys[16];
@@ -105,6 +110,7 @@ private:
     void transferFocus(PanelView *target);
     void drainActions();
     void applyCursor(int cursorId);
+    void applySwapChain(const Size &size);
 };
 
 class LogoPanel : public PanelView {
