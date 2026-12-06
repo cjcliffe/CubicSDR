@@ -582,7 +582,7 @@ void drawMenuStrip(float x, float y, float w, float h,
 }
 
 void drawStatusStrip(float x, float y, float w, float h) {
-    ImGui::PushFont(imguiMonoFont(), 13.0f);
+    ImGui::PushFont(imguiSansFont(), 13.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8.0f, 2.0f));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowMinSize, ImVec2(32.0f, 1.0f));
     ImGui::SetNextWindowPos(ImVec2(x, y), ImGuiCond_Always);

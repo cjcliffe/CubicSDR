@@ -36,5 +36,6 @@ void imguiSetClipboardFns(ImguiClipboardGetFn getFn, ImguiClipboardSetFn setFn, 
 void imguiBeginFrame(const ImguiInput &in, int width, int height, float dt, float fbScale = 1.0f);
 void imguiEndFrame(bgfx::ViewId view);
 ImFont *imguiMonoFont();
+ImFont *imguiSansFont();
 ImTextureID imguiTextureId(bgfx::TextureHandle handle);
 ImTextureRef imguiAdditiveTexture();

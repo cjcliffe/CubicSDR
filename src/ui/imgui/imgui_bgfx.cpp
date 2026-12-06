@@ -12,6 +12,7 @@
 #include <glm/gtc/type_ptr.hpp>
 
 #include <vera_mono_regular.ttf.h>
+#include <deja_vu_sans_regular.ttf.h>
 
 #include <glsl/vs_imgui.sc.bin.h>
 #include <glsl/fs_imgui.sc.bin.h>
@@ -59,6 +60,7 @@ ImTextureID g_whiteTexId = ImTextureID_Invalid;
 bgfx::VertexLayout g_layout;
 ImGuiContext *g_ctx = nullptr;
 ImFont *g_monoFont = nullptr;
+ImFont *g_sansFont = nullptr;
 uint32_t g_clearColor = 0x1a1a1aff;
 std::vector<ImTextureID> g_atlasIds;
 
@@ -162,6 +164,11 @@ bool imguiInitBackend() {
     monoConfig.GlyphRanges = kMonoRanges;
     g_monoFont = io.Fonts->AddFontFromMemoryTTF(
         (void *)s_veraMonoRegularTtf, (int)sizeof(s_veraMonoRegularTtf), 32.0f, &monoConfig);
+    ImFontConfig sansConfig;
+    sansConfig.FontDataOwnedByAtlas = false;
+    sansConfig.GlyphRanges = kMonoRanges;
+    g_sansFont = io.Fonts->AddFontFromMemoryTTF(
+        (void *)s_dejaVuSansRegularTtf, (int)sizeof(s_dejaVuSansRegularTtf), 32.0f, &sansConfig);
     return true;
 }
 
@@ -192,6 +199,7 @@ void imguiShutdownBackend() {
         ImGui::DestroyContext(g_ctx);
         g_ctx = nullptr;
         g_monoFont = nullptr;
+        g_sansFont = nullptr;
     }
     if (bgfx::isValid(g_texWhite)) {
         bgfx::destroy(g_texWhite);
@@ -346,4 +354,9 @@ ImTextureID imguiTextureId(bgfx::TextureHandle handle) {
 ImFont *imguiMonoFont() {
     ImGui::SetCurrentContext(g_ctx);
     return g_monoFont;
+}
+
+ImFont *imguiSansFont() {
+    ImGui::SetCurrentContext(g_ctx);
+    return g_sansFont;
 }
