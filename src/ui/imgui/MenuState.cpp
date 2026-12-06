@@ -124,7 +124,7 @@ void drawMenuStrip(float x, float y, float w, float h,
         initAudioDefaults();
         audioInitDone = true;
     }
-    ImGui::PushFont(imguiMonoFont(), 15.0f);
+    ImGui::PushFont(imguiSansFont(), 15.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8.0f, 5.0f));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowMinSize, ImVec2(32.0f, 1.0f));
