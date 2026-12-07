@@ -131,6 +131,7 @@ void drawMenuStrip(float x, float y, float w, float h,
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8.0f, 5.0f));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowMinSize, ImVec2(32.0f, 1.0f));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
     ImGui::SetNextWindowPos(ImVec2(x, y), ImGuiCond_Always);
     ImGui::SetNextWindowSize(ImVec2(w, h), ImGuiCond_Always);
     bool begun = ImGui::Begin("##menustrip", nullptr,
@@ -580,7 +581,7 @@ void drawMenuStrip(float x, float y, float w, float h,
     }
     ImGui::End();
     menuState().dropdownOpen = anyOpen;
-    ImGui::PopStyleVar(3);
+    ImGui::PopStyleVar(4);
     ImGui::PopStyleColor(themeColors);
     ImGui::PopFont();
 }
@@ -590,6 +591,7 @@ void drawStatusStrip(float x, float y, float w, float h) {
     int themeColors = pushUiThemeColors();
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8.0f, 2.0f));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowMinSize, ImVec2(32.0f, 1.0f));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
     ImGui::SetNextWindowPos(ImVec2(x, y), ImGuiCond_Always);
     ImGui::SetNextWindowSize(ImVec2(w, h), ImGuiCond_Always);
     bool begun = ImGui::Begin("##statusstrip", nullptr,
@@ -600,7 +602,7 @@ void drawStatusStrip(float x, float y, float w, float h) {
         ImGui::TextUnformatted(menuState().statusText.c_str());
     }
     ImGui::End();
-    ImGui::PopStyleVar(2);
+    ImGui::PopStyleVar(3);
     ImGui::PopStyleColor(themeColors);
     ImGui::PopFont();
 }
