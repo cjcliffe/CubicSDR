@@ -277,6 +277,7 @@ bool SDLCALL AppFrame::sizeMoveHook(void *userdata, MSG *msg) {
             frame->shell->setVsync(true);
         }
     } else if (frame->sizeMoveDepth > 0 && frame->shell != nullptr) {
+        frame->handleScopeProcessor();
         frame->shell->updatePanels();
         int w = 0;
         int h = 0;

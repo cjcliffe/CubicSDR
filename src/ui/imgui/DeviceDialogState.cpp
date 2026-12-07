@@ -3,6 +3,7 @@
 
 #include "ui/imgui/DeviceDialogState.h"
 
+#include "ui/imgui/UiTheme.h"
 #include "ui/imgui/imgui_bgfx.h"
 
 #include <imgui.h>
@@ -964,7 +965,8 @@ void drawDeviceOverlay(DeviceDialogState &ds, float ww, float wh, const DeferSin
     bool editingNow = false;
     bool ctrlFocused = false;
     bool covered = dialogState().open || confirmState().open;
-    ImGui::PushFont(imguiMonoFont(), 15.0f);
+    ImGui::PushFont(imguiSansFont(), 15.0f);
+    int themeColors = pushUiThemeColors();
     float w = ww - 80.0f;
     if (w > 750.0f) {
         w = 750.0f;
@@ -1062,12 +1064,6 @@ void drawDeviceOverlay(DeviceDialogState &ds, float ww, float wh, const DeferSin
             ImGui::SetKeyboardFocusHere();
             ds.focusStart = false;
         }
-        bool canStart = ds.ready && ds.dev != nullptr && !devActive;
-        if (canStart) {
-            ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.20f, 0.45f, 0.85f, 1.0f));
-            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.26f, 0.54f, 0.95f, 1.0f));
-            ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.16f, 0.36f, 0.72f, 1.0f));
-        }
         const char *startLabel = devActive ? "Stop" : "Start";
         if (ImGui::Button(startLabel, ImVec2(startW, 0.0f))) {
             if (ds.dev != nullptr) {
@@ -1079,9 +1075,6 @@ void drawDeviceOverlay(DeviceDialogState &ds, float ww, float wh, const DeferSin
                     defer([]() { doStartDevice(deviceDialogState()); });
                 }
             }
-        }
-        if (canStart) {
-            ImGui::PopStyleColor(3);
         }
         ImGui::EndDisabled();
 
@@ -1104,6 +1097,7 @@ void drawDeviceOverlay(DeviceDialogState &ds, float ww, float wh, const DeferSin
         if (begun && !covered && ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
             ds.addOpen = false;
         }
+        ImGui::PopStyleColor(themeColors);
         ImGui::PopFont();
         return;
     }
@@ -1138,5 +1132,6 @@ void drawDeviceOverlay(DeviceDialogState &ds, float ww, float wh, const DeferSin
             closeDeviceDialog();
         }
     }
+    ImGui::PopStyleColor(themeColors);
     ImGui::PopFont();
 }

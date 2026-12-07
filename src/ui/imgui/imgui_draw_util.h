@@ -81,6 +81,21 @@ inline void drawCenterText(
     drawTrackedText(dl, text, cxPx, cyPx, fontPx, col, TextAlign::Center);
 }
 
+inline void drawProportionalText(ImDrawList *dl, const char *text, float xPx, float cyPx, float fontPx,
+    ImU32 col, TextAlign align) {
+    ImFont *font = imguiSansFont();
+    ImGui::PushFont(font, fontPx);
+    ImVec2 size = font->CalcTextSizeA(fontPx, FLT_MAX, 0.0f, text);
+    float x = xPx;
+    if (align == TextAlign::Right) {
+        x = xPx - size.x;
+    } else if (align == TextAlign::Center) {
+        x = xPx - size.x * 0.5f;
+    }
+    dl->AddText(ImVec2(x, cyPx - fontPx * 0.5f), col, text);
+    ImGui::PopFont();
+}
+
 struct SpecFrame {
     ImDrawList *dl;
     float ox, oy, w, h;

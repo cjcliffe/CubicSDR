@@ -132,11 +132,12 @@ void ModemPropsCanvas::fitColumns(int widthPx) {
         return;
     }
     float fontPx = kFontPx * (float)FontScale::getScaleFactor();
-    size_t maxChars = 0;
+    ImFont *font = imguiSansFont();
+    float maxW = 0.0f;
     for (const auto &row : rows) {
-        maxChars = std::max(maxChars, row.name.size());
+        maxW = std::max(maxW, font->CalcTextSizeA(fontPx, FLT_MAX, 0.0f, row.name.c_str()).x);
     }
-    float frac = (float)((double)maxChars * 0.5 * fontPx + 32.0) / (float)width;
+    float frac = (maxW + 32.0f) / (float)width;
     if (frac < 0.25f) {
         frac = 0.25f;
     }
@@ -232,18 +233,20 @@ void ModemPropsCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
 
     const RGBA4f &bg = ThemeMgr::mgr.currentTheme->generalBackground;
     const RGBA4f &text = ThemeMgr::mgr.currentTheme->text;
-    const RGBA4f &btn = ThemeMgr::mgr.currentTheme->button;
-    const RGBA4f &btnHl = ThemeMgr::mgr.currentTheme->buttonHighlight;
+    const RGBA4f &uiBtn = ThemeMgr::mgr.currentTheme->uiButton;
+    const RGBA4f &uiHl = ThemeMgr::mgr.currentTheme->uiHover;
+    const RGBA4f &uiFld = ThemeMgr::mgr.currentTheme->uiField;
+    const RGBA4f &uiBrd = ThemeMgr::mgr.currentTheme->uiBorder;
     ImU32 bgCol = packColor(bg.r, bg.g, bg.b);
-    ImU32 headerCol = packColor(btn.r, btn.g, btn.b);
-    ImU32 hoverCol = packColor(bg.r + 0.06f, bg.g + 0.06f, bg.b + 0.06f);
-    ImU32 selectCol = packColor(btnHl.r, btnHl.g, btnHl.b);
-    ImU32 lineCol = packColor(btn.r, btn.g, btn.b);
+    ImU32 headerCol = packColor(uiBtn.r, uiBtn.g, uiBtn.b);
+    ImU32 hoverCol = packColor(uiHl.r, uiHl.g, uiHl.b);
+    ImU32 trackCol = packColor(bg.r + 0.06f, bg.g + 0.06f, bg.b + 0.06f);
+    ImU32 selectCol = packColor(uiHl.r, uiHl.g, uiHl.b);
+    ImU32 lineCol = packColor(uiBrd.r, uiBrd.g, uiBrd.b);
     ImU32 textCol = packColor(text.r, text.g, text.b);
     ImU32 dimCol = packColor(text.r * 0.65f, text.g * 0.65f, text.b * 0.65f);
-    ImU32 darkCol = packColor(bg.r, bg.g, bg.b);
-    ImU32 fieldCol = packColor(bg.r * 0.6f, bg.g * 0.6f, bg.b * 0.6f);
-    ImU32 bandCol = IM_COL32(51, 102, 168, 255);
+    ImU32 fieldCol = packColor(uiFld.r, uiFld.g, uiFld.b);
+    ImU32 bandCol = packColor(uiHl.r, uiHl.g, uiHl.b, 0.35f);
 
     float fs = (float)FontScale::getScaleFactor();
     float fontPx = kFontPx * fs;
@@ -394,6 +397,11 @@ void ModemPropsCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
     if (inPanel) {
         hover = hitRow(ly, 0.0f, headerH, rowH, n, scrollY, collapsed);
     }
+    bool dropCovers = dropRow >= 0 && dropRow < n && numOpts > 0 && mx >= splitX
+        && mx < ox + w - kScrollW && my >= listY && my < listY + listH;
+    if (dropCovers) {
+        hover = -1;
+    }
     if (hover != tipRow) {
         tipRow = hover;
         if (hover >= 0 && !rows[(size_t)hover].description.empty()) {
@@ -402,6 +410,8 @@ void ModemPropsCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
     }
     if (editRow >= 0) {
         requestCursor(SHELL_CURSOR_IBEAM);
+    } else if (dropCovers) {
+        requestCursor(SHELL_CURSOR_HAND);
     } else if (hover >= 0 && hover < n) {
         ModemProps::ArgKind kind = rows[(size_t)hover].kind;
         if (kind == ModemProps::ArgKind::Enum || kind == ModemProps::ArgKind::Bool) {
@@ -422,16 +432,16 @@ void ModemPropsCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
         float triCx = ox + 11.0f * fs;
         float triCy = oy + 12.0f * fs;
         dl->AddTriangleFilled(ImVec2(triCx - 4.0f, triCy - 5.0f), ImVec2(triCx - 4.0f, triCy + 5.0f),
-            ImVec2(triCx + 4.0f, triCy), darkCol);
-        drawVerticalText(dl, title.c_str(), ox + 7.0f * fs, oy + 24.0f * fs, fontPx, darkCol);
+            ImVec2(triCx + 4.0f, triCy), textCol);
+        drawVerticalText(dl, title.c_str(), ox + 7.0f * fs, oy + 24.0f * fs, fontPx, textCol);
     } else {
         dl->AddRectFilled(ImVec2(ox, oy - scrollY), ImVec2(ox + w, oy - scrollY + headerH), headerCol);
         float triCx = ox + 12.0f * fs;
         float triCy = oy - scrollY + headerH * 0.5f;
         dl->AddTriangleFilled(ImVec2(triCx - 5.0f, triCy - 3.0f), ImVec2(triCx + 5.0f, triCy - 3.0f),
-            ImVec2(triCx, triCy + 4.0f), darkCol);
-        drawTrackedText(dl, title.c_str(), ox + 24.0f * fs, oy - scrollY + headerH * 0.5f, fontPx, darkCol,
-            TextAlign::Left);
+            ImVec2(triCx, triCy + 4.0f), textCol);
+        drawProportionalText(dl, title.c_str(), ox + 24.0f * fs, oy - scrollY + headerH * 0.5f, fontPx,
+            textCol, TextAlign::Left);
     }
 
     if (!collapsed) {
@@ -444,8 +454,8 @@ void ModemPropsCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
             if (i == hover) {
                 dl->AddRectFilled(ImVec2(ox, ry), ImVec2(ox + w, ry + rowH), hoverCol);
             }
-            drawTrackedText(
-                dl, row.name.c_str(), ox + 8.0f * fs, ry + rowH * 0.5f, fontPx, dimCol, TextAlign::Left);
+            drawProportionalText(
+                dl, row.name.c_str(), ox + 8.0f * fs, ry + rowH * 0.5f, fontPx, textCol, TextAlign::Left);
             float vx = splitX + 8.0f * fs;
             if (row.kind == ArgKind::Bool) {
                 float bx = vx;
@@ -455,12 +465,12 @@ void ModemPropsCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
                     dl->AddRectFilled(ImVec2(bx + 2.0f * fs, by + 2.0f * fs),
                         ImVec2(bx + 10.0f * fs, by + 10.0f * fs), textCol);
                 }
-                drawTrackedText(dl, row.value.c_str(), bx + 18.0f * fs, ry + rowH * 0.5f, fontPx, textCol,
-                    TextAlign::Left);
+                drawProportionalText(dl, row.value.c_str(), bx + 18.0f * fs, ry + rowH * 0.5f, fontPx,
+                    textCol, TextAlign::Left);
             } else if (row.kind == ArgKind::Enum) {
                 int sel = enumIndexForValue(row, row.value);
                 std::string disp = sel >= 0 ? enumDisplayAt(row, sel) : row.value;
-                drawTrackedText(dl, disp.c_str(), vx, ry + rowH * 0.5f, fontPx, textCol, TextAlign::Left);
+                drawProportionalText(dl, disp.c_str(), vx, ry + rowH * 0.5f, fontPx, textCol, TextAlign::Left);
                 float ax = ox + w - kScrollW - 14.0f * fs;
                 float ay = ry + rowH * 0.5f;
                 dl->AddTriangleFilled(ImVec2(ax - 5.0f, ay - 3.0f), ImVec2(ax + 5.0f, ay - 3.0f),
@@ -473,7 +483,7 @@ void ModemPropsCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
                     }
                     ImGui::SetCursorPos(ImVec2(vx - ox, ry - oy));
                     ImGui::SetNextItemWidth(ox + w - vx - 4.0f * fs);
-                    ImGui::PushFont(imguiMonoFont(), fontPx);
+                    ImGui::PushFont(imguiSansFont(), fontPx);
                     ImGui::PushStyleColor(ImGuiCol_FrameBg, fieldCol);
                     ImGui::PushStyleColor(ImGuiCol_Text, textCol);
                     ImGui::PushStyleColor(ImGuiCol_TextSelectedBg, bandCol);
@@ -503,7 +513,7 @@ void ModemPropsCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
                         editRow = -1;
                     }
                 } else {
-                    drawTrackedText(
+                    drawProportionalText(
                         dl, row.value.c_str(), vx, ry + rowH * 0.5f, fontPx, textCol, TextAlign::Left);
                 }
             }
@@ -518,7 +528,7 @@ void ModemPropsCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
             thumbH = 20.0f;
         }
         float thumbY = oy + scrollY / contentH * h;
-        dl->AddRectFilled(ImVec2(ox + w - kScrollW, oy), ImVec2(ox + w, oy + h), hoverCol);
+        dl->AddRectFilled(ImVec2(ox + w - kScrollW, oy), ImVec2(ox + w, oy + h), trackCol);
         dl->AddRectFilled(ImVec2(ox + w - kScrollW + 2.0f, thumbY), ImVec2(ox + w - 2.0f, thumbY + thumbH),
             dimCol);
     }
@@ -547,12 +557,11 @@ void ModemPropsCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
             if (hovOpt) {
                 dl->AddRectFilled(ImVec2(listX, iy), ImVec2(listX + listW, iy + rowH), hoverCol);
             }
-            ImU32 col = (i == sel) ? selectCol : textCol;
             if (i == sel) {
                 dl->AddRectFilled(ImVec2(listX, iy), ImVec2(listX + 3.0f, iy + rowH), selectCol);
             }
-            drawTrackedText(
-                dl, enumDisplayAt(row, i).c_str(), listX + 8.0f * fs, iy + rowH * 0.5f, fontPx, col,
+            drawProportionalText(
+                dl, enumDisplayAt(row, i).c_str(), listX + 8.0f * fs, iy + rowH * 0.5f, fontPx, textCol,
                 TextAlign::Left);
         }
         dl->PopClipRect();

@@ -69,7 +69,7 @@ DialogAction drawPortOverlay(PortState &ps, float ww, float wh) {
     if (!ps.open) {
         return DialogAction::None;
     }
-    ImGui::PushFont(imguiMonoFont(), 15.0f);
+    ImGui::PushFont(imguiSansFont(), 15.0f);
     if (ps.justOpened) {
         ImGui::SetNextWindowPos(ImVec2(ww * 0.5f, wh * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
         ImGui::SetNextWindowFocus();
