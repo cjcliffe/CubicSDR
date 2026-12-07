@@ -66,5 +66,8 @@ inline int pushUiThemeColors() {
     ImGui::PushStyleColor(ImGuiCol_PopupBg, themeVec(th.uiField));
     ImGui::PushStyleColor(ImGuiCol_TextSelectedBg,
         ImVec4(th.uiHover.r, th.uiHover.g, th.uiHover.b, 0.35f));
-    return 24;
+    ImGui::PushStyleColor(ImGuiCol_ResizeGrip, themeVec(th.uiButton));
+    ImGui::PushStyleColor(ImGuiCol_ResizeGripHovered, themeHoverBg(th.uiHover));
+    ImGui::PushStyleColor(ImGuiCol_ResizeGripActive, themeVec(th.uiActive));
+    return 27;
 }

@@ -1036,8 +1036,10 @@ void BookmarkCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
 
     float clearX = ox + w - 14.0f * fs;
     float clearY = oy + searchH * 0.5f;
-    dl->AddRectFilled(ImVec2(ox, oy + 2.0f * fs), ImVec2(ox + w, oy + searchH - 2.0f * fs), fieldCol);
-    dl->AddRect(ImVec2(ox, oy + 2.0f * fs), ImVec2(ox + w, oy + searchH - 2.0f * fs), lineCol);
+    dl->AddRectFilled(
+        ImVec2(ox, oy + 2.0f * fs), ImVec2(ox + w, oy + searchH - 2.0f * fs), fieldCol, 4.0f);
+    dl->AddRect(
+        ImVec2(ox, oy + 2.0f * fs), ImVec2(ox + w, oy + searchH - 2.0f * fs), lineCol, 4.0f);
     float textRight = searchHasText ? clearX - 12.0f * fs : ox + w;
     if (searchFocused) {
         if (!anyOverlayOpen()) {
@@ -1137,8 +1139,9 @@ void BookmarkCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
         float gw = imguiSansFont()->CalcTextSizeA(fontPx, FLT_MAX, 0.0f, utf8.c_str()).x + 16.0f * fs;
         float gx = ox + lx + 8.0f * fs;
         float gy = oy + ly;
-        dl->AddRectFilled(ImVec2(gx, gy - 11.0f * fs), ImVec2(gx + gw, gy + 11.0f * fs), fieldCol);
-        dl->AddRect(ImVec2(gx, gy - 11.0f * fs), ImVec2(gx + gw, gy + 11.0f * fs), lineCol);
+        dl->AddRectFilled(
+            ImVec2(gx, gy - 11.0f * fs), ImVec2(gx + gw, gy + 11.0f * fs), fieldCol, 4.0f);
+        dl->AddRect(ImVec2(gx, gy - 11.0f * fs), ImVec2(gx + gw, gy + 11.0f * fs), lineCol, 4.0f);
         drawProportionalText(dl, utf8.c_str(), gx + 6.0f * fs, gy, fontPx, textCol, TextAlign::Left);
     }
 
@@ -1149,18 +1152,20 @@ void BookmarkCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
             thumbH = 20.0f;
         }
         float thumbY = treeY + scrollY / contentH * treeH;
-        dl->AddRectFilled(ImVec2(ox + w - 12.0f * fs, treeY), ImVec2(ox + w, treeY + treeH), trackCol);
+        dl->AddRectFilled(
+            ImVec2(ox + w - 12.0f * fs, treeY), ImVec2(ox + w, treeY + treeH), trackCol, 4.0f);
         dl->AddRectFilled(ImVec2(ox + w - 10.0f * fs, thumbY), ImVec2(ox + w - 2.0f * fs, thumbY + thumbH),
-            dimCol);
+            dimCol, 4.0f);
     }
     dl->AddLine(ImVec2(ox, pTop), ImVec2(ox + w, pTop), lineCol);
 
     if (showLabel) {
         drawProportionalText(
             dl, "Label", ox + 8.0f * fs, labelY + labelH * 0.5f, fontPx, dimCol, TextAlign::Left);
-        dl->AddRectFilled(
-            ImVec2(ox + 68.0f * fs, labelY), ImVec2(ox + w - 8.0f * fs, labelY + labelH), fieldCol);
-        dl->AddRect(ImVec2(ox + 68.0f * fs, labelY), ImVec2(ox + w - 8.0f * fs, labelY + labelH), lineCol);
+        dl->AddRectFilled(ImVec2(ox + 68.0f * fs, labelY), ImVec2(ox + w - 8.0f * fs, labelY + labelH),
+            fieldCol, 4.0f);
+        dl->AddRect(ImVec2(ox + 68.0f * fs, labelY), ImVec2(ox + w - 8.0f * fs, labelY + labelH), lineCol,
+            4.0f);
         if (labelEditing) {
             if (!anyOverlayOpen()) {
                 ImGui::SetKeyboardFocusHere();
@@ -1221,8 +1226,9 @@ void BookmarkCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
                 && ly < by - oy + btnH;
             anyBtnHover = anyBtnHover || hovBtn;
             dl->AddRectFilled(ImVec2(ox + rects[i].x0, by), ImVec2(ox + rects[i].x1, by + btnH),
-                hovBtn ? hoverCol : btnCol);
-            dl->AddRect(ImVec2(ox + rects[i].x0, by), ImVec2(ox + rects[i].x1, by + btnH), lineCol);
+                hovBtn ? hoverCol : btnCol, 4.0f);
+            dl->AddRect(
+                ImVec2(ox + rects[i].x0, by), ImVec2(ox + rects[i].x1, by + btnH), lineCol, 4.0f);
             drawProportionalText(dl, buttonLabel(rects[i].id, r.type).c_str(),
                 ox + (rects[i].x0 + rects[i].x1) * 0.5f, by + btnH * 0.5f, fontPx, textCol,
                 TextAlign::Center);
@@ -1231,8 +1237,9 @@ void BookmarkCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
 
     if (groupDropOpen) {
         dl->AddRectFilled(ImVec2(ox + dropX, oy + dropY), ImVec2(ox + dropX + dropW, oy + dropY + dropH),
-            fieldCol);
-        dl->AddRect(ImVec2(ox + dropX, oy + dropY), ImVec2(ox + dropX + dropW, oy + dropY + dropH), lineCol);
+            fieldCol, 4.0f);
+        dl->AddRect(ImVec2(ox + dropX, oy + dropY), ImVec2(ox + dropX + dropW, oy + dropY + dropH), lineCol,
+            4.0f);
         dl->PushClipRect(ImVec2(ox + dropX, oy + dropY), ImVec2(ox + dropX + dropW, oy + dropY + dropH),
             true);
         for (size_t i = 0; i < dropItems.size(); i++) {
@@ -1255,12 +1262,12 @@ void BookmarkCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
     if (menuOpen) {
         float mX = ox + menuX;
         float mY = oy + menuY;
-        dl->AddRectFilled(ImVec2(mX, mY), ImVec2(mX + 160.0f * fs, mY + rowH), fieldCol);
-        dl->AddRect(ImVec2(mX, mY), ImVec2(mX + 160.0f * fs, mY + rowH), lineCol);
+        dl->AddRectFilled(ImVec2(mX, mY), ImVec2(mX + 160.0f * fs, mY + rowH), fieldCol, 4.0f);
+        dl->AddRect(ImVec2(mX, mY), ImVec2(mX + 160.0f * fs, mY + rowH), lineCol, 4.0f);
         bool hovItem = inPanel && lx >= menuX && lx < menuX + 160.0f * fs && ly >= menuY
             && ly < menuY + rowH;
         if (hovItem) {
-            dl->AddRectFilled(ImVec2(mX, mY), ImVec2(mX + 160.0f * fs, mY + rowH), hoverCol);
+            dl->AddRectFilled(ImVec2(mX, mY), ImVec2(mX + 160.0f * fs, mY + rowH), hoverCol, 4.0f);
         }
         drawProportionalText(
             dl, "Add Group", mX + 8.0f * fs, mY + rowH * 0.5f, fontPx, textCol, TextAlign::Left);

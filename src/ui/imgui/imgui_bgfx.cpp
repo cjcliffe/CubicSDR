@@ -156,6 +156,14 @@ bool imguiInitBackend() {
     io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
     io.BackendRendererName = "cubic_bgfx";
     io.IniFilename = nullptr;
+    ImGuiStyle &style = ImGui::GetStyle();
+    style.WindowRounding = 6.0f;
+    style.ChildRounding = 6.0f;
+    style.FrameRounding = 4.0f;
+    style.PopupRounding = 6.0f;
+    style.ScrollbarRounding = 4.0f;
+    style.GrabRounding = 4.0f;
+    style.TabRounding = 4.0f;
     io.Fonts->AddFontDefault();
     static const ImWchar kMonoRanges[] = {0x0020, 0x00FF, 0x0100, 0x024F, 0x2500, 0x257F, 0x25A0,
         0x25FF, 0xFE30, 0xFE4F, 0xFF00, 0xFFEF, 0};
