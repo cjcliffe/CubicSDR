@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-2.0+
 
 #include "ui/imgui/MenuState.h"
+
+#include "ui/imgui/UiTheme.h"
 #include "ui/imgui/imgui_bgfx.h"
 
 #include <imgui.h>
@@ -125,6 +127,7 @@ void drawMenuStrip(float x, float y, float w, float h,
         audioInitDone = true;
     }
     ImGui::PushFont(imguiSansFont(), 15.0f);
+    int themeColors = pushUiThemeColors();
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8.0f, 5.0f));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowMinSize, ImVec2(32.0f, 1.0f));
@@ -578,11 +581,13 @@ void drawMenuStrip(float x, float y, float w, float h,
     ImGui::End();
     menuState().dropdownOpen = anyOpen;
     ImGui::PopStyleVar(3);
+    ImGui::PopStyleColor(themeColors);
     ImGui::PopFont();
 }
 
 void drawStatusStrip(float x, float y, float w, float h) {
     ImGui::PushFont(imguiSansFont(), 13.0f);
+    int themeColors = pushUiThemeColors();
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8.0f, 2.0f));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowMinSize, ImVec2(32.0f, 1.0f));
     ImGui::SetNextWindowPos(ImVec2(x, y), ImGuiCond_Always);
@@ -596,5 +601,6 @@ void drawStatusStrip(float x, float y, float w, float h) {
     }
     ImGui::End();
     ImGui::PopStyleVar(2);
+    ImGui::PopStyleColor(themeColors);
     ImGui::PopFont();
 }

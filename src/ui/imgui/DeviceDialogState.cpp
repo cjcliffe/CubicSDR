@@ -3,6 +3,7 @@
 
 #include "ui/imgui/DeviceDialogState.h"
 
+#include "ui/imgui/UiTheme.h"
 #include "ui/imgui/imgui_bgfx.h"
 
 #include <imgui.h>
@@ -14,7 +15,6 @@
 #include <SDL3/SDL.h>
 
 #include "AppConfig.h"
-#include "ColorTheme.h"
 #include "CubicSDR.h"
 #include "CubicSDRDefs.h"
 #include "Frequency.h"
@@ -67,68 +67,6 @@ void setRowText(DevicePropRow &row, const std::string &value) {
     std::strncpy(row.textBuf, value.c_str(), sizeof(row.textBuf) - 1);
     row.textBuf[sizeof(row.textBuf) - 1] = '\0';
     row.committedText = value;
-}
-
-ImVec4 themeVec(const RGBA4f &c) {
-    return ImVec4(c.r, c.g, c.b, c.a);
-}
-
-ImVec4 themeScaled(const RGBA4f &c, float s) {
-    float r = c.r * s;
-    float g = c.g * s;
-    float b = c.b * s;
-    if (r > 1.0f) {
-        r = 1.0f;
-    }
-    if (g > 1.0f) {
-        g = 1.0f;
-    }
-    if (b > 1.0f) {
-        b = 1.0f;
-    }
-    return ImVec4(r, g, b, c.a);
-}
-
-ImVec4 themeHoverBg(const RGBA4f &c) {
-    float s = 1.0f;
-    for (int i = 0; i < 8; i++) {
-        float lum = 0.2126f * c.r * s + 0.7152f * c.g * s + 0.0722f * c.b * s;
-        if (lum <= 0.55f) {
-            break;
-        }
-        s *= 0.75f;
-    }
-    return themeScaled(c, s);
-}
-
-int pushDialogTheme() {
-    const ColorTheme &th = *ThemeMgr::mgr.currentTheme;
-    ImGui::PushStyleColor(ImGuiCol_WindowBg, themeVec(th.generalBackground));
-    ImGui::PushStyleColor(ImGuiCol_ChildBg, themeVec(th.generalBackground));
-    ImGui::PushStyleColor(ImGuiCol_Border, themeVec(th.uiBorder));
-    ImGui::PushStyleColor(ImGuiCol_Text, themeVec(th.text));
-    ImGui::PushStyleColor(ImGuiCol_TextDisabled, themeScaled(th.text, 0.55f));
-    ImGui::PushStyleColor(ImGuiCol_Button, themeVec(th.uiButton));
-    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, themeHoverBg(th.uiHover));
-    ImGui::PushStyleColor(ImGuiCol_ButtonActive, themeVec(th.uiActive));
-    ImGui::PushStyleColor(ImGuiCol_FrameBg, themeVec(th.uiField));
-    ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, themeScaled(th.uiField, 1.35f));
-    ImGui::PushStyleColor(ImGuiCol_FrameBgActive, themeScaled(th.uiField, 1.7f));
-    ImGui::PushStyleColor(ImGuiCol_TitleBg, themeScaled(th.uiField, 1.5f));
-    ImGui::PushStyleColor(ImGuiCol_TitleBgActive, themeScaled(th.uiField, 1.5f));
-    ImGui::PushStyleColor(ImGuiCol_Header, themeVec(th.uiButton));
-    ImGui::PushStyleColor(ImGuiCol_HeaderHovered, themeHoverBg(th.uiHover));
-    ImGui::PushStyleColor(ImGuiCol_HeaderActive, themeHoverBg(th.uiHover));
-    ImGui::PushStyleColor(ImGuiCol_CheckMark, themeVec(th.text));
-    ImGui::PushStyleColor(ImGuiCol_ScrollbarBg, themeScaled(th.generalBackground, 2.0f));
-    ImGui::PushStyleColor(ImGuiCol_ScrollbarGrab, themeVec(th.uiButton));
-    ImGui::PushStyleColor(ImGuiCol_ScrollbarGrabHovered, themeHoverBg(th.uiHover));
-    ImGui::PushStyleColor(ImGuiCol_ScrollbarGrabActive, themeVec(th.uiActive));
-    ImGui::PushStyleColor(ImGuiCol_Separator, themeVec(th.uiButton));
-    ImGui::PushStyleColor(ImGuiCol_PopupBg, themeVec(th.uiField));
-    ImGui::PushStyleColor(ImGuiCol_TextSelectedBg,
-        ImVec4(th.uiHover.r, th.uiHover.g, th.uiHover.b, 0.35f));
-    return 24;
 }
 
 void addTextRow(DeviceDialogState &ds, const std::string &section, const std::string &key,
@@ -1028,7 +966,7 @@ void drawDeviceOverlay(DeviceDialogState &ds, float ww, float wh, const DeferSin
     bool ctrlFocused = false;
     bool covered = dialogState().open || confirmState().open;
     ImGui::PushFont(imguiSansFont(), 15.0f);
-    int themeColors = pushDialogTheme();
+    int themeColors = pushUiThemeColors();
     float w = ww - 80.0f;
     if (w > 750.0f) {
         w = 750.0f;

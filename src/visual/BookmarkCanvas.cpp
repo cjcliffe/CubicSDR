@@ -651,14 +651,20 @@ void BookmarkCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
 
     const RGBA4f &bg = ThemeMgr::mgr.currentTheme->generalBackground;
     const RGBA4f &text = ThemeMgr::mgr.currentTheme->text;
-    const RGBA4f &btn = ThemeMgr::mgr.currentTheme->button;
+    const RGBA4f &uiBtn = ThemeMgr::mgr.currentTheme->uiButton;
+    const RGBA4f &uiHl = ThemeMgr::mgr.currentTheme->uiHover;
+    const RGBA4f &uiFld = ThemeMgr::mgr.currentTheme->uiField;
+    const RGBA4f &uiBrd = ThemeMgr::mgr.currentTheme->uiBorder;
     ImU32 bgCol = packColor(bg.r, bg.g, bg.b);
-    ImU32 lineCol = packColor(btn.r, btn.g, btn.b);
-    ImU32 hoverCol = packColor(bg.r + 0.06f, bg.g + 0.06f, bg.b + 0.06f);
+    ImU32 lineCol = packColor(uiBrd.r, uiBrd.g, uiBrd.b);
+    ImU32 hoverCol = packColor(uiHl.r, uiHl.g, uiHl.b);
+    ImU32 trackCol = packColor(bg.r + 0.06f, bg.g + 0.06f, bg.b + 0.06f);
     ImU32 dimCol = packColor(text.r * 0.65f, text.g * 0.65f, text.b * 0.65f);
     ImU32 textCol = packColor(text.r, text.g, text.b);
-    ImU32 selectCol = IM_COL32(51, 102, 168, 255);
-    ImU32 fieldCol = packColor(bg.r * 0.6f, bg.g * 0.6f, bg.b * 0.6f);
+    ImU32 selectCol = packColor(uiBtn.r, uiBtn.g, uiBtn.b);
+    ImU32 fieldCol = packColor(uiFld.r, uiFld.g, uiFld.b);
+    ImU32 bandCol = packColor(uiHl.r, uiHl.g, uiHl.b, 0.35f);
+    ImU32 btnCol = packColor(uiBtn.r, uiBtn.g, uiBtn.b);
     ImU32 recCol = IM_COL32(255, 60, 60, 255);
 
     float fs = (float)FontScale::getScaleFactor();
@@ -1043,7 +1049,7 @@ void BookmarkCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
         ImGui::PushStyleColor(ImGuiCol_FrameBg, IM_COL32(0, 0, 0, 0));
         ImGui::PushStyleColor(ImGuiCol_Text, textCol);
         ImGui::PushStyleColor(ImGuiCol_TextDisabled, dimCol);
-        ImGui::PushStyleColor(ImGuiCol_TextSelectedBg, selectCol);
+        ImGui::PushStyleColor(ImGuiCol_TextSelectedBg, bandCol);
         ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.0f);
         ImGui::PushStyleVar(
             ImGuiStyleVar_FramePadding, ImVec2(0.0f, (searchH - 4.0f * fs - fontPx) * 0.5f));
@@ -1143,7 +1149,7 @@ void BookmarkCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
             thumbH = 20.0f;
         }
         float thumbY = treeY + scrollY / contentH * treeH;
-        dl->AddRectFilled(ImVec2(ox + w - 12.0f * fs, treeY), ImVec2(ox + w, treeY + treeH), hoverCol);
+        dl->AddRectFilled(ImVec2(ox + w - 12.0f * fs, treeY), ImVec2(ox + w, treeY + treeH), trackCol);
         dl->AddRectFilled(ImVec2(ox + w - 10.0f * fs, thumbY), ImVec2(ox + w - 2.0f * fs, thumbY + thumbH),
             dimCol);
     }
@@ -1164,7 +1170,7 @@ void BookmarkCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
             ImGui::PushFont(imguiSansFont(), fontPx);
             ImGui::PushStyleColor(ImGuiCol_FrameBg, IM_COL32(0, 0, 0, 0));
             ImGui::PushStyleColor(ImGuiCol_Text, textCol);
-            ImGui::PushStyleColor(ImGuiCol_TextSelectedBg, selectCol);
+            ImGui::PushStyleColor(ImGuiCol_TextSelectedBg, bandCol);
             ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.0f);
             ImGui::PushStyleVar(
                 ImGuiStyleVar_FramePadding, ImVec2(0.0f, (labelH - fontPx) * 0.5f));
@@ -1215,7 +1221,7 @@ void BookmarkCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
                 && ly < by - oy + btnH;
             anyBtnHover = anyBtnHover || hovBtn;
             dl->AddRectFilled(ImVec2(ox + rects[i].x0, by), ImVec2(ox + rects[i].x1, by + btnH),
-                hovBtn ? hoverCol : fieldCol);
+                hovBtn ? hoverCol : btnCol);
             dl->AddRect(ImVec2(ox + rects[i].x0, by), ImVec2(ox + rects[i].x1, by + btnH), lineCol);
             drawProportionalText(dl, buttonLabel(rects[i].id, r.type).c_str(),
                 ox + (rects[i].x0 + rects[i].x1) * 0.5f, by + btnH * 0.5f, fontPx, textCol,

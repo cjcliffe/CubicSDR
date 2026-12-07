@@ -233,18 +233,20 @@ void ModemPropsCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
 
     const RGBA4f &bg = ThemeMgr::mgr.currentTheme->generalBackground;
     const RGBA4f &text = ThemeMgr::mgr.currentTheme->text;
-    const RGBA4f &btn = ThemeMgr::mgr.currentTheme->button;
-    const RGBA4f &btnHl = ThemeMgr::mgr.currentTheme->buttonHighlight;
+    const RGBA4f &uiBtn = ThemeMgr::mgr.currentTheme->uiButton;
+    const RGBA4f &uiHl = ThemeMgr::mgr.currentTheme->uiHover;
+    const RGBA4f &uiFld = ThemeMgr::mgr.currentTheme->uiField;
+    const RGBA4f &uiBrd = ThemeMgr::mgr.currentTheme->uiBorder;
     ImU32 bgCol = packColor(bg.r, bg.g, bg.b);
-    ImU32 headerCol = packColor(btn.r, btn.g, btn.b);
-    ImU32 hoverCol = packColor(bg.r + 0.06f, bg.g + 0.06f, bg.b + 0.06f);
-    ImU32 selectCol = packColor(btnHl.r, btnHl.g, btnHl.b);
-    ImU32 lineCol = packColor(btn.r, btn.g, btn.b);
+    ImU32 headerCol = packColor(uiBtn.r, uiBtn.g, uiBtn.b);
+    ImU32 hoverCol = packColor(uiHl.r, uiHl.g, uiHl.b);
+    ImU32 trackCol = packColor(bg.r + 0.06f, bg.g + 0.06f, bg.b + 0.06f);
+    ImU32 selectCol = packColor(uiHl.r, uiHl.g, uiHl.b);
+    ImU32 lineCol = packColor(uiBrd.r, uiBrd.g, uiBrd.b);
     ImU32 textCol = packColor(text.r, text.g, text.b);
     ImU32 dimCol = packColor(text.r * 0.65f, text.g * 0.65f, text.b * 0.65f);
-    ImU32 darkCol = packColor(bg.r, bg.g, bg.b);
-    ImU32 fieldCol = packColor(bg.r * 0.6f, bg.g * 0.6f, bg.b * 0.6f);
-    ImU32 bandCol = IM_COL32(51, 102, 168, 255);
+    ImU32 fieldCol = packColor(uiFld.r, uiFld.g, uiFld.b);
+    ImU32 bandCol = packColor(uiHl.r, uiHl.g, uiHl.b, 0.35f);
 
     float fs = (float)FontScale::getScaleFactor();
     float fontPx = kFontPx * fs;
@@ -423,16 +425,16 @@ void ModemPropsCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
         float triCx = ox + 11.0f * fs;
         float triCy = oy + 12.0f * fs;
         dl->AddTriangleFilled(ImVec2(triCx - 4.0f, triCy - 5.0f), ImVec2(triCx - 4.0f, triCy + 5.0f),
-            ImVec2(triCx + 4.0f, triCy), darkCol);
-        drawVerticalText(dl, title.c_str(), ox + 7.0f * fs, oy + 24.0f * fs, fontPx, darkCol);
+            ImVec2(triCx + 4.0f, triCy), textCol);
+        drawVerticalText(dl, title.c_str(), ox + 7.0f * fs, oy + 24.0f * fs, fontPx, textCol);
     } else {
         dl->AddRectFilled(ImVec2(ox, oy - scrollY), ImVec2(ox + w, oy - scrollY + headerH), headerCol);
         float triCx = ox + 12.0f * fs;
         float triCy = oy - scrollY + headerH * 0.5f;
         dl->AddTriangleFilled(ImVec2(triCx - 5.0f, triCy - 3.0f), ImVec2(triCx + 5.0f, triCy - 3.0f),
-            ImVec2(triCx, triCy + 4.0f), darkCol);
+            ImVec2(triCx, triCy + 4.0f), textCol);
         drawProportionalText(dl, title.c_str(), ox + 24.0f * fs, oy - scrollY + headerH * 0.5f, fontPx,
-            darkCol, TextAlign::Left);
+            textCol, TextAlign::Left);
     }
 
     if (!collapsed) {
@@ -519,7 +521,7 @@ void ModemPropsCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
             thumbH = 20.0f;
         }
         float thumbY = oy + scrollY / contentH * h;
-        dl->AddRectFilled(ImVec2(ox + w - kScrollW, oy), ImVec2(ox + w, oy + h), hoverCol);
+        dl->AddRectFilled(ImVec2(ox + w - kScrollW, oy), ImVec2(ox + w, oy + h), trackCol);
         dl->AddRectFilled(ImVec2(ox + w - kScrollW + 2.0f, thumbY), ImVec2(ox + w - 2.0f, thumbY + thumbH),
             dimCol);
     }
