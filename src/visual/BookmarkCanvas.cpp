@@ -1039,7 +1039,7 @@ void BookmarkCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
         }
         ImGui::SetCursorPos(ImVec2(6.0f * fs, 2.0f * fs));
         ImGui::SetNextItemWidth(textRight - ox - 6.0f * fs);
-        ImGui::PushFont(imguiMonoFont(), fontPx);
+        ImGui::PushFont(imguiSansFont(), fontPx);
         ImGui::PushStyleColor(ImGuiCol_FrameBg, IM_COL32(0, 0, 0, 0));
         ImGui::PushStyleColor(ImGuiCol_Text, textCol);
         ImGui::PushStyleColor(ImGuiCol_TextDisabled, dimCol);
@@ -1065,10 +1065,10 @@ void BookmarkCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
     } else {
         dl->PushClipRect(ImVec2(ox, oy), ImVec2(textRight, oy + searchH), true);
         if (searchHasText) {
-            drawTrackedText(
+            drawProportionalText(
                 dl, searchBuf, ox + 6.0f * fs, clearY, fontPx, textCol, TextAlign::Left);
         } else {
-            drawTrackedText(dl, "Search..", ox + 6.0f * fs, clearY, fontPx, dimCol, TextAlign::Left);
+            drawProportionalText(dl, "Search..", ox + 6.0f * fs, clearY, fontPx, dimCol, TextAlign::Left);
         }
         dl->PopClipRect();
     }
@@ -1121,19 +1121,19 @@ void BookmarkCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
             dl->AddCircleFilled(ImVec2(lx0 + 4.0f * fs, ry + rowH * 0.5f), 4.0f * fs, recCol);
             lx0 += 14.0f * fs;
         }
-        drawTrackedText(
+        drawProportionalText(
             dl, wstringToUtf8(r.label).c_str(), lx0, ry + rowH * 0.5f, fontPx, textCol, TextAlign::Left);
     }
     dl->PopClipRect();
 
     if (dragging && dragRow >= 0 && dragRow < n && inPanel) {
         std::string utf8 = wstringToUtf8(rows[(size_t)dragRow].label);
-        float gw = (float)utf8.size() * fontPx * 0.5f + 16.0f * fs;
+        float gw = imguiSansFont()->CalcTextSizeA(fontPx, FLT_MAX, 0.0f, utf8.c_str()).x + 16.0f * fs;
         float gx = ox + lx + 8.0f * fs;
         float gy = oy + ly;
         dl->AddRectFilled(ImVec2(gx, gy - 11.0f * fs), ImVec2(gx + gw, gy + 11.0f * fs), fieldCol);
         dl->AddRect(ImVec2(gx, gy - 11.0f * fs), ImVec2(gx + gw, gy + 11.0f * fs), lineCol);
-        drawTrackedText(dl, utf8.c_str(), gx + 6.0f * fs, gy, fontPx, textCol, TextAlign::Left);
+        drawProportionalText(dl, utf8.c_str(), gx + 6.0f * fs, gy, fontPx, textCol, TextAlign::Left);
     }
 
     float contentH = (float)n * rowH;
@@ -1150,7 +1150,7 @@ void BookmarkCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
     dl->AddLine(ImVec2(ox, pTop), ImVec2(ox + w, pTop), lineCol);
 
     if (showLabel) {
-        drawTrackedText(
+        drawProportionalText(
             dl, "Label", ox + 8.0f * fs, labelY + labelH * 0.5f, fontPx, dimCol, TextAlign::Left);
         dl->AddRectFilled(
             ImVec2(ox + 68.0f * fs, labelY), ImVec2(ox + w - 8.0f * fs, labelY + labelH), fieldCol);
@@ -1161,7 +1161,7 @@ void BookmarkCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
             }
             ImGui::SetCursorPos(ImVec2(74.0f * fs, labelY - oy));
             ImGui::SetNextItemWidth(ox + w - 8.0f * fs - (ox + 74.0f * fs));
-            ImGui::PushFont(imguiMonoFont(), fontPx);
+            ImGui::PushFont(imguiSansFont(), fontPx);
             ImGui::PushStyleColor(ImGuiCol_FrameBg, IM_COL32(0, 0, 0, 0));
             ImGui::PushStyleColor(ImGuiCol_Text, textCol);
             ImGui::PushStyleColor(ImGuiCol_TextSelectedBg, selectCol);
@@ -1181,7 +1181,7 @@ void BookmarkCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
                 labelEditing = false;
             }
         } else {
-            drawTrackedText(dl, labelBuf, ox + 74.0f * fs, labelY + labelH * 0.5f, fontPx, textCol,
+            drawProportionalText(dl, labelBuf, ox + 74.0f * fs, labelY + labelH * 0.5f, fontPx, textCol,
                 TextAlign::Left);
         }
     }
@@ -1190,22 +1190,22 @@ void BookmarkCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
         const TreeRow &r = rows[(size_t)sel];
         float vy = pTop + 34.0f * fs;
         auto valueAt = [&](const std::string &text) {
-            drawTrackedText(
+            drawProportionalText(
                 dl, text.c_str(), ox + 68.0f * fs, vy + valH * 0.5f, fontPx, textCol, TextAlign::Left);
         };
         if (fields.showFreq) {
-            drawTrackedText(
+            drawProportionalText(
                 dl, "Freq", ox + 8.0f * fs, vy + valH * 0.5f, fontPx, dimCol, TextAlign::Left);
             valueAt(freqFor(r.token, r.type));
             vy += valH;
         }
         if (fields.showBw) {
-            drawTrackedText(dl, "BW", ox + 8.0f * fs, vy + valH * 0.5f, fontPx, dimCol, TextAlign::Left);
+            drawProportionalText(dl, "BW", ox + 8.0f * fs, vy + valH * 0.5f, fontPx, dimCol, TextAlign::Left);
             valueAt(bwFor(r.token, r.type));
             vy += valH;
         }
         if (fields.showMode) {
-            drawTrackedText(
+            drawProportionalText(
                 dl, "Type", ox + 8.0f * fs, vy + valH * 0.5f, fontPx, dimCol, TextAlign::Left);
             valueAt(modeFor(r.token, r.type));
         }
@@ -1217,7 +1217,7 @@ void BookmarkCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
             dl->AddRectFilled(ImVec2(ox + rects[i].x0, by), ImVec2(ox + rects[i].x1, by + btnH),
                 hovBtn ? hoverCol : fieldCol);
             dl->AddRect(ImVec2(ox + rects[i].x0, by), ImVec2(ox + rects[i].x1, by + btnH), lineCol);
-            drawTrackedText(dl, buttonLabel(rects[i].id, r.type).c_str(),
+            drawProportionalText(dl, buttonLabel(rects[i].id, r.type).c_str(),
                 ox + (rects[i].x0 + rects[i].x1) * 0.5f, by + btnH * 0.5f, fontPx, textCol,
                 TextAlign::Center);
         }
@@ -1240,7 +1240,7 @@ void BookmarkCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
                 dl->AddRectFilled(
                     ImVec2(ox + dropX, iy), ImVec2(ox + dropX + dropW, iy + rowH), hoverCol);
             }
-            drawTrackedText(dl, dropItems[i].c_str(), ox + dropX + 8.0f * fs, iy + rowH * 0.5f, fontPx,
+            drawProportionalText(dl, dropItems[i].c_str(), ox + dropX + 8.0f * fs, iy + rowH * 0.5f, fontPx,
                 i == 0 ? dimCol : textCol, TextAlign::Left);
         }
         dl->PopClipRect();
@@ -1256,7 +1256,7 @@ void BookmarkCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
         if (hovItem) {
             dl->AddRectFilled(ImVec2(mX, mY), ImVec2(mX + 160.0f * fs, mY + rowH), hoverCol);
         }
-        drawTrackedText(
+        drawProportionalText(
             dl, "Add Group", mX + 8.0f * fs, mY + rowH * 0.5f, fontPx, textCol, TextAlign::Left);
     }
     bool hovSearch = inPanel && ly >= 0.0f && ly < searchH;
