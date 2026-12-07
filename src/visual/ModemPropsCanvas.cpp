@@ -132,11 +132,12 @@ void ModemPropsCanvas::fitColumns(int widthPx) {
         return;
     }
     float fontPx = kFontPx * (float)FontScale::getScaleFactor();
-    size_t maxChars = 0;
+    ImFont *font = imguiSansFont();
+    float maxW = 0.0f;
     for (const auto &row : rows) {
-        maxChars = std::max(maxChars, row.name.size());
+        maxW = std::max(maxW, font->CalcTextSizeA(fontPx, FLT_MAX, 0.0f, row.name.c_str()).x);
     }
-    float frac = (float)((double)maxChars * 0.5 * fontPx + 32.0) / (float)width;
+    float frac = (maxW + 32.0f) / (float)width;
     if (frac < 0.25f) {
         frac = 0.25f;
     }
@@ -430,8 +431,8 @@ void ModemPropsCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
         float triCy = oy - scrollY + headerH * 0.5f;
         dl->AddTriangleFilled(ImVec2(triCx - 5.0f, triCy - 3.0f), ImVec2(triCx + 5.0f, triCy - 3.0f),
             ImVec2(triCx, triCy + 4.0f), darkCol);
-        drawTrackedText(dl, title.c_str(), ox + 24.0f * fs, oy - scrollY + headerH * 0.5f, fontPx, darkCol,
-            TextAlign::Left);
+        drawProportionalText(dl, title.c_str(), ox + 24.0f * fs, oy - scrollY + headerH * 0.5f, fontPx,
+            darkCol, TextAlign::Left);
     }
 
     if (!collapsed) {
@@ -444,7 +445,7 @@ void ModemPropsCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
             if (i == hover) {
                 dl->AddRectFilled(ImVec2(ox, ry), ImVec2(ox + w, ry + rowH), hoverCol);
             }
-            drawTrackedText(
+            drawProportionalText(
                 dl, row.name.c_str(), ox + 8.0f * fs, ry + rowH * 0.5f, fontPx, dimCol, TextAlign::Left);
             float vx = splitX + 8.0f * fs;
             if (row.kind == ArgKind::Bool) {
@@ -455,12 +456,12 @@ void ModemPropsCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
                     dl->AddRectFilled(ImVec2(bx + 2.0f * fs, by + 2.0f * fs),
                         ImVec2(bx + 10.0f * fs, by + 10.0f * fs), textCol);
                 }
-                drawTrackedText(dl, row.value.c_str(), bx + 18.0f * fs, ry + rowH * 0.5f, fontPx, textCol,
-                    TextAlign::Left);
+                drawProportionalText(dl, row.value.c_str(), bx + 18.0f * fs, ry + rowH * 0.5f, fontPx,
+                    textCol, TextAlign::Left);
             } else if (row.kind == ArgKind::Enum) {
                 int sel = enumIndexForValue(row, row.value);
                 std::string disp = sel >= 0 ? enumDisplayAt(row, sel) : row.value;
-                drawTrackedText(dl, disp.c_str(), vx, ry + rowH * 0.5f, fontPx, textCol, TextAlign::Left);
+                drawProportionalText(dl, disp.c_str(), vx, ry + rowH * 0.5f, fontPx, textCol, TextAlign::Left);
                 float ax = ox + w - kScrollW - 14.0f * fs;
                 float ay = ry + rowH * 0.5f;
                 dl->AddTriangleFilled(ImVec2(ax - 5.0f, ay - 3.0f), ImVec2(ax + 5.0f, ay - 3.0f),
@@ -473,7 +474,7 @@ void ModemPropsCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
                     }
                     ImGui::SetCursorPos(ImVec2(vx - ox, ry - oy));
                     ImGui::SetNextItemWidth(ox + w - vx - 4.0f * fs);
-                    ImGui::PushFont(imguiMonoFont(), fontPx);
+                    ImGui::PushFont(imguiSansFont(), fontPx);
                     ImGui::PushStyleColor(ImGuiCol_FrameBg, fieldCol);
                     ImGui::PushStyleColor(ImGuiCol_Text, textCol);
                     ImGui::PushStyleColor(ImGuiCol_TextSelectedBg, bandCol);
@@ -503,7 +504,7 @@ void ModemPropsCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
                         editRow = -1;
                     }
                 } else {
-                    drawTrackedText(
+                    drawProportionalText(
                         dl, row.value.c_str(), vx, ry + rowH * 0.5f, fontPx, textCol, TextAlign::Left);
                 }
             }
@@ -551,7 +552,7 @@ void ModemPropsCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
             if (i == sel) {
                 dl->AddRectFilled(ImVec2(listX, iy), ImVec2(listX + 3.0f, iy + rowH), selectCol);
             }
-            drawTrackedText(
+            drawProportionalText(
                 dl, enumDisplayAt(row, i).c_str(), listX + 8.0f * fs, iy + rowH * 0.5f, fontPx, col,
                 TextAlign::Left);
         }
