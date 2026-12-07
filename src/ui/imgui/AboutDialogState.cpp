@@ -287,7 +287,7 @@ void drawAboutOverlay(AboutState &as, float ww, float wh) {
             as.iconAttempted = true;
             as.iconTex = createIconTexture();
         }
-        ImGui::PushFont(imguiMonoFont(), 20.0f);
+        ImGui::PushFont(imguiSansFont(), 20.0f);
         if (bgfx::isValid(as.iconTex)) {
             float iconPx = 26.0f;
             ImGui::Image(imguiTextureId(as.iconTex), ImVec2(iconPx, iconPx));
@@ -298,7 +298,7 @@ void drawAboutOverlay(AboutState &as, float ww, float wh) {
         ImGui::PopFont();
         ImGui::Separator();
         if (ImGui::BeginTabBar("##abouttabs")) {
-            ImGui::PushFont(imguiMonoFont(), 13.0f);
+            ImGui::PushFont(imguiSansFont(), 13.0f);
             if (ImGui::BeginTabItem("Developers")) {
                 ImGui::BeginChild("##aboutdev", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders);
                 if (ImGui::BeginTable("##devtable", 3, ImGuiTableFlags_SizingStretchProp)) {

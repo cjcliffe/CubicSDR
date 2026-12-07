@@ -135,7 +135,7 @@ DialogAction drawPromptOverlay(PromptState &ps, float ww, float wh) {
     if (!ps.open) {
         return DialogAction::None;
     }
-    ImGui::PushFont(imguiMonoFont(), 15.0f);
+    ImGui::PushFont(imguiSansFont(), 15.0f);
     float w = ps.openWidth;
     if (ps.focusField || w <= 0.0f) {
         float titleW = ImGui::CalcTextSize(ps.title.c_str()).x;
@@ -218,7 +218,7 @@ DialogAction drawConfirmOverlay(ConfirmState &cs, float ww, float wh) {
     if (!cs.open) {
         return DialogAction::None;
     }
-    ImGui::PushFont(imguiMonoFont(), 15.0f);
+    ImGui::PushFont(imguiSansFont(), 15.0f);
     float w = cs.openWidth;
     if (cs.focusOK || w <= 0.0f) {
         float maxW = ImGui::CalcTextSize(cs.title.c_str()).x;
@@ -298,7 +298,7 @@ DialogAction drawDialogOverlay(DialogState &ds, float ww, float wh) {
     if (!ds.open) {
         return DialogAction::None;
     }
-    ImGui::PushFont(imguiMonoFont(), 18.0f);
+    ImGui::PushFont(imguiSansFont(), 18.0f);
     float w = ds.openWidth;
     if (ds.focusField || w <= 0.0f) {
         float titleW = ImGui::CalcTextSize(ds.title.c_str()).x;
