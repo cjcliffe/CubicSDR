@@ -11,7 +11,7 @@
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/type_ptr.hpp>
 
-#include <vera_mono_regular.ttf.h>
+#include <deja_vu_sans_mono_regular.ttf.h>
 #include <deja_vu_sans_regular.ttf.h>
 
 #include <glsl/vs_imgui.sc.bin.h>
@@ -163,7 +163,8 @@ bool imguiInitBackend() {
     monoConfig.FontDataOwnedByAtlas = false;
     monoConfig.GlyphRanges = kMonoRanges;
     g_monoFont = io.Fonts->AddFontFromMemoryTTF(
-        (void *)s_veraMonoRegularTtf, (int)sizeof(s_veraMonoRegularTtf), 32.0f, &monoConfig);
+        (void *)s_dejaVuSansMonoRegularTtf, (int)sizeof(s_dejaVuSansMonoRegularTtf), 32.0f,
+        &monoConfig);
     ImFontConfig sansConfig;
     sansConfig.FontDataOwnedByAtlas = false;
     sansConfig.GlyphRanges = kMonoRanges;
