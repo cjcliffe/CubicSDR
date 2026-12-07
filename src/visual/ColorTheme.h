@@ -67,6 +67,11 @@ public:
     RGBA4f freqLine;
     RGBA4f button;
     RGBA4f buttonHighlight;
+    RGBA4f uiHover;
+    RGBA4f uiButton;
+    RGBA4f uiActive;
+    RGBA4f uiField;
+    RGBA4f uiBorder;
 
     RGBA4f scopeBackground;
     RGBA4f fftBackground;
