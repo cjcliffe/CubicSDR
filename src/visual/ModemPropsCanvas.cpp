@@ -397,6 +397,11 @@ void ModemPropsCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
     if (inPanel) {
         hover = hitRow(ly, 0.0f, headerH, rowH, n, scrollY, collapsed);
     }
+    bool dropCovers = dropRow >= 0 && dropRow < n && numOpts > 0 && mx >= splitX
+        && mx < ox + w - kScrollW && my >= listY && my < listY + listH;
+    if (dropCovers) {
+        hover = -1;
+    }
     if (hover != tipRow) {
         tipRow = hover;
         if (hover >= 0 && !rows[(size_t)hover].description.empty()) {
@@ -405,6 +410,8 @@ void ModemPropsCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
     }
     if (editRow >= 0) {
         requestCursor(SHELL_CURSOR_IBEAM);
+    } else if (dropCovers) {
+        requestCursor(SHELL_CURSOR_HAND);
     } else if (hover >= 0 && hover < n) {
         ModemProps::ArgKind kind = rows[(size_t)hover].kind;
         if (kind == ModemProps::ArgKind::Enum || kind == ModemProps::ArgKind::Bool) {
@@ -448,7 +455,7 @@ void ModemPropsCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
                 dl->AddRectFilled(ImVec2(ox, ry), ImVec2(ox + w, ry + rowH), hoverCol);
             }
             drawProportionalText(
-                dl, row.name.c_str(), ox + 8.0f * fs, ry + rowH * 0.5f, fontPx, dimCol, TextAlign::Left);
+                dl, row.name.c_str(), ox + 8.0f * fs, ry + rowH * 0.5f, fontPx, textCol, TextAlign::Left);
             float vx = splitX + 8.0f * fs;
             if (row.kind == ArgKind::Bool) {
                 float bx = vx;
@@ -550,12 +557,11 @@ void ModemPropsCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
             if (hovOpt) {
                 dl->AddRectFilled(ImVec2(listX, iy), ImVec2(listX + listW, iy + rowH), hoverCol);
             }
-            ImU32 col = (i == sel) ? selectCol : textCol;
             if (i == sel) {
                 dl->AddRectFilled(ImVec2(listX, iy), ImVec2(listX + 3.0f, iy + rowH), selectCol);
             }
             drawProportionalText(
-                dl, enumDisplayAt(row, i).c_str(), listX + 8.0f * fs, iy + rowH * 0.5f, fontPx, col,
+                dl, enumDisplayAt(row, i).c_str(), listX + 8.0f * fs, iy + rowH * 0.5f, fontPx, textCol,
                 TextAlign::Left);
         }
         dl->PopClipRect();
