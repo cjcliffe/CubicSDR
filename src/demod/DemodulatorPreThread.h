@@ -43,7 +43,8 @@ public:
 
     Modem *getModem();
     ModemKit *getModemKit();
-    
+    void releaseModem();
+
     std::string readModemSetting(const std::string& setting);
     void writeModemSetting(const std::string& setting, std::string value);
     ModemSettings readModemSettings();

@@ -363,6 +363,15 @@ ModemKit *DemodulatorPreThread::getModemKit() {
     return cModemKit;
 }
 
+void DemodulatorPreThread::releaseModem() {
+    if (cModem != nullptr && cModemKit != nullptr) {
+        cModem->disposeKit(cModemKit);
+    }
+    delete cModem;
+    cModem = nullptr;
+    cModemKit = nullptr;
+}
+
 
 std::string DemodulatorPreThread::readModemSetting(const std::string& setting) {
     if (cModem) {

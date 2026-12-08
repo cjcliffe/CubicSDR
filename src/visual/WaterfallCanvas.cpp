@@ -947,6 +947,9 @@ void WaterfallCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
 
     auto demods = GetCubicSDR().getDemodMgr().getDemodulators();
     auto selectedDemodulator = GetCubicSDR().getDemodMgr().getCurrentModem();
+    if (hoverDemod && std::find(demods.begin(), demods.end(), hoverDemod) == demods.end()) {
+        hoverDemod = nullptr;
+    }
 
     bool paintIsNew = (shiftDown || isShiftDown())
         || (selectedDemodulator && !selectedDemodulator->isActive());
