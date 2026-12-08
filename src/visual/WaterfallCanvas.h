@@ -62,6 +62,7 @@ public:
     // Public because AppFrame::OnGlobalKeyDown/OnGlobalKeyUp forward here.
     void OnKeyDown(KeyEvent& event);
     void OnKeyUp(KeyEvent& event);
+    void syncModifiers(bool shift, bool alt) override;
 
     // Public because called by SpectrumCanvas.
     void setMouseZoom(float mouseZoom_in);
@@ -123,12 +124,14 @@ private:
     int midZoomStartY;
     int dragBW;
 
-    bool shiftDown, altDown, ctrlDown;
+    bool shiftDown, altDown;
     bool leftDown, rightDown;
     float originX01, originY01;
     float lastX01, lastY01;
     float lastDragX01;
     float mouseX01;
+    bool lastHoverShift;
+    bool lastHoverAlt;
 
     std::chrono::steady_clock::time_point lastFrameTime;
     std::mutex tex_update;

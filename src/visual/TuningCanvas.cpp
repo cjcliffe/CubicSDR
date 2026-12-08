@@ -186,6 +186,7 @@ void TuningCanvas::setHalfBand(bool hb) {
 void TuningCanvas::OnKeyDown(KeyEvent &event) {
     view.shiftDown = event.shift;
     view.altDown = event.alt;
+    setModifiers(event.shift, event.alt);
     if (event.code == SHELL_KEY_SPACE) {
         if (view.hoverState == TUNING_HOVER_CENTER) {
             GetCubicSDR().showFrequencyInput(FDIALOG_TARGET_CENTERFREQ);
@@ -202,6 +203,7 @@ void TuningCanvas::OnKeyDown(KeyEvent &event) {
 void TuningCanvas::OnKeyUp(KeyEvent &event) {
     view.shiftDown = event.shift;
     view.altDown = event.alt;
+    PanelView::syncModifiers(event.shift, event.alt);
 }
 
 TuningCanvas::ActiveState TuningCanvas::getHoverState() {

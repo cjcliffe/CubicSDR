@@ -45,8 +45,9 @@ WaterfallCanvas::WaterfallCanvas(const std::string &windowName)
       nextDragState(WF_DRAG_NONE), hoverDemod(nullptr), fft_size(0), new_fft_size(0), waterfall_lines(0),
       dragOfs(0), mouseZoom(1.0f), zoom(1.0f), freqMoving(false), freqMove(0.0), hoverAlpha(1.0f), scaleMove(0.0f),
       rightDragDist(0.0f), midZooming(false), midZoomStartY(0), dragBW(0), shiftDown(false), altDown(false),
-      ctrlDown(false), leftDown(false), rightDown(false), originX01(0.0f), originY01(0.0f), lastX01(0.0f),
-      lastY01(0.0f), lastDragX01(0.0f), mouseX01(0.0f), minBandwidth(30000), fft_size_changed(false) {
+      leftDown(false), rightDown(false), originX01(0.0f), originY01(0.0f), lastX01(0.0f),
+      lastY01(0.0f), lastDragX01(0.0f), mouseX01(0.0f), lastHoverShift(false), lastHoverAlt(false),
+      minBandwidth(30000), fft_size_changed(false) {
     tex[0] = BGFX_INVALID_HANDLE;
     tex[1] = BGFX_INVALID_HANDLE;
     pacer.setLinesPerSecond(DEFAULT_WATERFALL_LPS);
@@ -395,6 +396,12 @@ void WaterfallCanvas::onEnterView() {
     requestFocus();
 }
 
+void WaterfallCanvas::syncModifiers(bool shift, bool alt) {
+    PanelView::syncModifiers(shift, alt);
+    shiftDown = shiftDown && shift;
+    altDown = altDown && alt;
+}
+
 void WaterfallCanvas::onLeaveView() {
     requestCursor(SHELL_CURSOR_CROSS);
     hoverDemod = nullptr;
@@ -402,6 +409,10 @@ void WaterfallCanvas::onLeaveView() {
     mouseZoom = 1.0f;
     leftDown = false;
     rightDown = false;
+    shiftDown = false;
+    altDown = false;
+    scaleMove = 0.0f;
+    freqMoving = false;
     if (midZooming) {
         midZooming = false;
         zoom = 1.0f;
@@ -415,7 +426,7 @@ void WaterfallCanvas::setMouseZoom(float mouseZoom_in) {
 void WaterfallCanvas::OnKeyUp(KeyEvent& event) {
     shiftDown = event.shift;
     altDown = event.alt;
-    ctrlDown = event.ctrl;
+    PanelView::syncModifiers(event.shift, event.alt);
     switch (event.code) {
     case SHELL_KEY_UP:
     case SHELL_KEY_NUMPAD_UP:
@@ -445,7 +456,7 @@ void WaterfallCanvas::OnKeyUp(KeyEvent& event) {
 void WaterfallCanvas::OnKeyDown(KeyEvent& event) {
     shiftDown = event.shift;
     altDown = event.alt;
-    ctrlDown = event.ctrl;
+    PanelView::syncModifiers(event.shift, event.alt);
 
     long long originalFreq = getCenterFrequency();
     long long freq = originalFreq;
@@ -790,6 +801,14 @@ void WaterfallCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
         lastY01 = my01;
         updateHoverState(mx01);
     }
+    bool shiftNow = shiftDown || isShiftDown();
+    bool altNow = altDown || isAltDown();
+    if (hovered && !leftDown && !rightDown && !midZooming
+        && (shiftNow != lastHoverShift || altNow != lastHoverAlt)) {
+        updateHoverState(mx01);
+    }
+    lastHoverShift = shiftNow;
+    lastHoverAlt = altNow;
 
     long double currentZoom = zoom;
 

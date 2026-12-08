@@ -1034,6 +1034,10 @@ const std::vector<std::string> &AppFrame::getMenuAntennaNames() {
 }
 
 void AppFrame::toggleBookmarks() {
+    if (isBookmarksPanelVisible()) {
+        bookmarkView->commitEditors();
+        bookmarkView->takeEdges();
+    }
     shell->layout().setPanelVisible(SP_BOOKMARKS, !isBookmarksPanelVisible());
 }
 
@@ -2380,7 +2384,8 @@ int AppFrame::OnGlobalKeyDown(KeyEvent &event) {
         return ctrlChord ? 1 : -1;
     }
 
-    if (bookmarkView && (bookmarkView->isMouseInView() || bookmarkView->capturesKeys())) {
+    if (bookmarkView && isBookmarksPanelVisible()
+        && (bookmarkView->isMouseInView() || bookmarkView->capturesKeys())) {
         forwardNavKey(event, bookmarkView);
         return -1;
     }
@@ -2513,6 +2518,7 @@ int AppFrame::OnGlobalKeyUp(KeyEvent &event) {
 
     if (shell != nullptr) {
         shell->feedBackendKey(event, false);
+        shell->broadcastModifiers(event.shift, event.alt);
     }
     if (anyOverlayOpen()) {
         return 1;
@@ -2531,7 +2537,8 @@ int AppFrame::OnGlobalKeyUp(KeyEvent &event) {
         return 1;
     }
 
-    if (bookmarkView && (bookmarkView->isMouseInView() || bookmarkView->capturesKeys())) {
+    if (bookmarkView && isBookmarksPanelVisible()
+        && (bookmarkView->isMouseInView() || bookmarkView->capturesKeys())) {
         return -1;
     }
 
