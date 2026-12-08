@@ -343,12 +343,10 @@ void DemodulatorThread::run() {
     iqInputQueue->flush();
     audioOutputQueue->flush();
 
-    if (cModem != nullptr && cModemKit != nullptr) {
-        cModem->disposeKit(cModemKit);
-        cModemKit = nullptr;
-    }
-    delete cModem;
+    // The final pair is disposed by instance teardown after every
+    // thread has joined; the pre-thread and UI may still reference it.
     cModem = nullptr;
+    cModemKit = nullptr;
 
 //    std::cout << "Demodulator thread done." << std::endl;
 }
