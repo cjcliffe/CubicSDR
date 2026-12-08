@@ -64,6 +64,8 @@ public:
     virtual bool isMiddleDown() const;
 
     virtual void queueKey(EditKey key);
+    virtual void syncModifiers(bool shift, bool alt);
+    void setModifiers(bool shift, bool alt);
 
     ViewSize viewSize() const;
     ImVec2 viewOrigin() const;
@@ -181,6 +183,16 @@ inline void PanelView::queueKey(EditKey key) {
     }
 }
 
+inline void PanelView::syncModifiers(bool shift, bool alt) {
+    shiftDown = shiftDown && shift;
+    altDown = altDown && alt;
+}
+
+inline void PanelView::setModifiers(bool shift, bool alt) {
+    shiftDown = shift;
+    altDown = alt;
+}
+
 inline ViewSize PanelView::viewSize() const {
     return ViewSize{(int)sizeW, (int)sizeH};
 }
@@ -292,6 +304,8 @@ inline void PanelView::feedEnter(bool shift, bool alt) {
 
 inline void PanelView::feedLeave() {
     pending.mouseLeft = true;
+    shiftDown = false;
+    altDown = false;
     leftDown = false;
     rightDown = false;
     middleDown = false;

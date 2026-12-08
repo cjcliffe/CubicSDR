@@ -193,6 +193,14 @@ void ShellCanvas::feedBackendKey(const KeyEvent &event, bool down) {
     queueDialogKey(mapBackendKey(event.code), down);
 }
 
+void ShellCanvas::broadcastModifiers(bool shift, bool alt) {
+    for (auto &kv : panels) {
+        if (kv.second != nullptr) {
+            kv.second->syncModifiers(shift, alt);
+        }
+    }
+}
+
 void ShellCanvas::feedBackendText(const char *utf8) {
     if (utf8 != nullptr) {
         size_t have = std::strlen(dialogText);

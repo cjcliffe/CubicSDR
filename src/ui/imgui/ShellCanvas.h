@@ -41,6 +41,7 @@ public:
     void feedFocus(bool focused);
     void feedBackendKey(const KeyEvent &event, bool down);
     void feedBackendText(const char *utf8);
+    void broadcastModifiers(bool shift, bool alt);
 
     std::function<void(int, float)> onSplitChanged;
     std::function<void(int)> onSplitDoubleClick;

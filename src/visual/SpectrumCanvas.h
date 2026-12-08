@@ -23,6 +23,7 @@ public:
     // Public because AppFrame::OnGlobalKeyDown/OnGlobalKeyUp forward here.
     void OnKeyDown(KeyEvent& event);
     void OnKeyUp(KeyEvent& event);
+    void syncModifiers(bool shift, bool alt) override;
 
     void attachWaterfallCanvas(WaterfallCanvas *canvas_in);
     void moveCenterFrequency(long long freqChange);
@@ -85,7 +86,7 @@ private:
     int bwChange;
     bool resetScaleFactor, scaleFactorEnabled;
 
-    bool shiftDown, altDown, ctrlDown;
+    bool shiftDown, altDown;
     bool leftDown, rightDown;
     float lastPanX01, lastGainY01, rightOriginY01;
     float mouseX01;

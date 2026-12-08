@@ -60,7 +60,7 @@ SpectrumCanvas::SpectrumCanvas(const std::string &windowName)
     : PanelView(), waterfallCanvas(nullptr), viewName(windowName), floorValue(0.0f), ceilValue(1.0f),
       fftSize(DEFAULT_FFT_SIZE), showDb(true), useDbOfs(true), isView(false), centerFreq(0), bandwidth(0),
       lastBandwidth(0), scaleFactor(1.0f), bwChange(0), resetScaleFactor(false), scaleFactorEnabled(false),
-      shiftDown(false), altDown(false), ctrlDown(false), leftDown(false), rightDown(false), lastPanX01(0.0f),
+      shiftDown(false), altDown(false), leftDown(false), rightDown(false), lastPanX01(0.0f),
       lastGainY01(0.0f), rightOriginY01(0.0f), mouseX01(0.0f), lastStatusX(-FLT_MAX),
       lastStatusY(-FLT_MAX), lastCursor(-1) {
     visualDataQueue->set_max_num_items(1);
@@ -255,10 +255,15 @@ void SpectrumCanvas::onLeaveView() {
     rightDown = false;
 }
 
+void SpectrumCanvas::syncModifiers(bool shift, bool alt) {
+    PanelView::syncModifiers(shift, alt);
+    shiftDown = shiftDown && shift;
+    altDown = altDown && alt;
+}
+
 void SpectrumCanvas::OnKeyDown(KeyEvent& event) {
     shiftDown = event.shift;
     altDown = event.alt;
-    ctrlDown = event.ctrl;
 
     switch (event.code) {
     case 'B':
@@ -272,7 +277,6 @@ void SpectrumCanvas::OnKeyDown(KeyEvent& event) {
 void SpectrumCanvas::OnKeyUp(KeyEvent& event) {
     shiftDown = event.shift;
     altDown = event.alt;
-    ctrlDown = event.ctrl;
 }
 
 void SpectrumCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
@@ -318,6 +322,8 @@ void SpectrumCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
     if (edges.mouseLeft) {
         leftDown = false;
         rightDown = false;
+        shiftDown = false;
+        altDown = false;
     }
     if (edges.leftPressed && hovered && !rightDown) {
         leftDown = true;
