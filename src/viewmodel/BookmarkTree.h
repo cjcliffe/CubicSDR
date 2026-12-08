@@ -123,7 +123,8 @@ inline std::vector<TreeRow> buildRows(const TreeInput &in) {
         branch.type = ItemType::Branch;
         branch.branch = order[b];
         branch.token = branchToken(order[b]);
-        branch.label = std::wstring(branchName(order[b]).begin(), branchName(order[b]).end());
+        std::string branchLabel = branchName(order[b]);
+        branch.label = std::wstring(branchLabel.begin(), branchLabel.end());
         branch.depth = 0;
         bool stored = in.branchExpanded[b];
         if (order[b] == Branch::Active) {
