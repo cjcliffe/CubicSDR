@@ -360,7 +360,7 @@ void ModemPropsCanvas::drawPropRow(ModemProps::GridRow &row, bool escNow, bool &
     }
 }
 
-void ModemPropsCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
+void ModemPropsCanvas::drawView(const BgfxEdges &edges, float /*mx*/, float my) {
     ViewSize size = viewSize();
     ImGui::SetNextWindowPos(viewOrigin(), ImGuiCond_Always);
     ImGui::SetNextWindowSize(ImVec2((float)size.x, (float)size.y), ImGuiCond_Always);

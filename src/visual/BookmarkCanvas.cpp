@@ -26,7 +26,6 @@ namespace {
 const float kSearchH = 28.0f;
 const float kPropsH = 166.0f;
 const float kIndent = 18.0f;
-const float kLabelH = 24.0f;
 const float kValH = 20.0f;
 const float kBtnH = 26.0f;
 const float kFontPx = 15.0f;
@@ -765,7 +764,6 @@ void BookmarkCanvas::drawView(const BgfxEdges &edges, float /*mx*/, float /*my*/
     float fontPx = kFontPx * fs;
     float searchH = kSearchH * fs;
     float propsH = kPropsH * fs;
-    float labelH = kLabelH * fs;
     float valH = kValH * fs;
     float btnH = kBtnH * fs;
     float padX = 8.0f * fs;
