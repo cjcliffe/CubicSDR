@@ -5,6 +5,7 @@
 
 #include <imgui.h>
 
+#include "ui/imgui/UiTheme.h"
 #include "ui/imgui/imgui_draw_util.h"
 #include "CubicSDR.h"
 #include "AppFrame.h"
@@ -19,7 +20,6 @@
 
 namespace {
 
-const float kRowH = 22.0f;
 const float kHeaderH = 24.0f;
 const float kFontPx = 15.0f;
 const float kScrollW = 12.0f;
@@ -40,14 +40,26 @@ ModemProps::ArgKind kindFor(const ModemArgInfo &arg) {
     }
 }
 
-const char *allowedFor(ModemProps::ArgKind kind) {
-    if (kind == ModemProps::ArgKind::Int) {
-        return "0123456789+-";
-    }
-    if (kind == ModemProps::ArgKind::Float) {
-        return "0123456789.+-eE";
+ModemProps::GridRow *findRow(std::vector<ModemProps::GridRow> &rows, const std::string &key) {
+    for (auto &row : rows) {
+        if (row.key == key) {
+            return &row;
+        }
     }
     return nullptr;
+}
+
+bool enumCombo(const char *id, int *index, std::vector<std::string> &names) {
+    return ImGui::Combo(
+        id, index,
+        [](void *data, int idx) -> const char * {
+            auto *list = (std::vector<std::string> *)data;
+            if (idx < 0 || idx >= (int)list->size()) {
+                return "";
+            }
+            return (*list)[(size_t)idx].c_str();
+        },
+        &names, (int)names.size());
 }
 
 } // namespace
@@ -60,10 +72,8 @@ ModemPropsCanvas::~ModemPropsCanvas() = default;
 void ModemPropsCanvas::initProperties(ModemArgInfoList newArgs, const DemodulatorInstancePtr &demodInstance) {
     demodContext = demodInstance;
     rows.clear();
-    editRow = -1;
-    dropRow = -1;
-    scrollY = 0.0f;
-    tipRow = -2;
+    rebuildEpoch++;
+    editingUI = false;
 
     if (!demodInstance) {
         title = "Modem Settings";
@@ -113,38 +123,32 @@ void ModemPropsCanvas::initProperties(ModemArgInfoList newArgs, const Demodulato
         rows.push_back(row);
     }
 
-    fitColumns();
+    for (auto &row : rows) {
+        for (size_t i = 0; i < row.options.size(); i++) {
+            row.displayNames.push_back(ModemProps::enumDisplayAt(row, (int)i));
+        }
+        std::strncpy(row.textBuf, row.value.c_str(), sizeof(row.textBuf) - 1);
+        row.textBuf[sizeof(row.textBuf) - 1] = '\0';
+        row.committedText = row.value;
+        if (!ModemProps::parseIntValue(row.value, row.intValue)) {
+            row.intValue = 0;
+        }
+        row.committedInt = row.intValue;
+        if (!ModemProps::parseFloatValue(row.value, row.doubleValue)) {
+            row.doubleValue = 0.0;
+        }
+        row.committedDouble = row.doubleValue;
+        row.boolValue = row.value == "true";
+        row.choiceIndex = ModemProps::enumIndexForValue(row, row.value);
+    }
 }
 
 void ModemPropsCanvas::setCollapsed(bool state) {
     collapsed = state;
-    editRow = -1;
-    dropRow = -1;
 }
 
 bool ModemPropsCanvas::isCollapsed() const {
     return collapsed;
-}
-
-void ModemPropsCanvas::fitColumns(int widthPx) {
-    int width = widthPx > 0 ? widthPx : viewSize().x;
-    if (width <= 0) {
-        return;
-    }
-    float fontPx = kFontPx * (float)FontScale::getScaleFactor();
-    ImFont *font = imguiSansFont();
-    float maxW = 0.0f;
-    for (const auto &row : rows) {
-        maxW = std::max(maxW, font->CalcTextSizeA(fontPx, FLT_MAX, 0.0f, row.name.c_str()).x);
-    }
-    float frac = (maxW + 32.0f) / (float)width;
-    if (frac < 0.25f) {
-        frac = 0.25f;
-    }
-    if (frac > 0.65f) {
-        frac = 0.65f;
-    }
-    labelFrac = frac;
 }
 
 void ModemPropsCanvas::updateTheme() {
@@ -163,33 +167,37 @@ int ModemPropsCanvas::expandedWidth() const {
     return 320 + 80 * steps;
 }
 
-void ModemPropsCanvas::beginEditRow(int row) {
-    if (row < 0 || row >= (int)rows.size()) {
-        editRow = -1;
-        return;
+void ModemPropsCanvas::commitRowValue(ModemProps::GridRow &row) {
+    if (row.kind == ModemProps::ArgKind::Text) {
+        ModemProps::CommitResult r = ModemProps::commitValue(row, row.textBuf);
+        if (r.ok && r.value != row.committedText) {
+            row.value = r.value;
+            row.committedText = r.value;
+            applyWrite(row.key, r.value);
+        }
+    } else if (row.kind == ModemProps::ArgKind::Int) {
+        int v = ModemProps::clampIntValue(row.intValue, row);
+        row.intValue = v;
+        if (v != row.committedInt) {
+            row.value = std::to_string(v);
+            row.committedInt = v;
+            applyWrite(row.key, row.value);
+        }
+    } else if (row.kind == ModemProps::ArgKind::Float) {
+        double v = ModemProps::clampFloatValue(row.doubleValue, row);
+        row.doubleValue = v;
+        if (v != row.committedDouble) {
+            row.value = ModemProps::formatFloatValue(v);
+            row.committedDouble = v;
+            applyWrite(row.key, row.value);
+        }
     }
-    std::strncpy(editBuf, rows[(size_t)row].value.c_str(), sizeof(editBuf) - 1);
-    editBuf[sizeof(editBuf) - 1] = '\0';
-    editRow = row;
-    editEpoch++;
-}
-
-void ModemPropsCanvas::commitEditRow() {
-    if (editRow < 0 || editRow >= (int)rows.size()) {
-        editRow = -1;
-        return;
-    }
-    ModemProps::GridRow &row = rows[(size_t)editRow];
-    ModemProps::CommitResult r = ModemProps::commitValue(row, editBuf);
-    if (r.ok) {
-        row.value = r.value;
-        applyWrite(row.key, r.value);
-    }
-    editRow = -1;
 }
 
 void ModemPropsCanvas::commitEditors() {
-    commitEditRow();
+    for (auto &row : rows) {
+        commitRowValue(row);
+    }
 }
 
 void ModemPropsCanvas::applyWrite(const std::string &key, const std::string &value) {
@@ -216,8 +224,143 @@ void ModemPropsCanvas::applyWrite(const std::string &key, const std::string &val
     demodContext->writeModemSetting(key, value);
 }
 
+void ModemPropsCanvas::drawPropRow(ModemProps::GridRow &row, bool escNow, bool &anyHover) {
+    ImGui::TableNextRow();
+    ImGui::TableNextColumn();
+    ImGui::TextUnformatted(row.name.c_str());
+    if (!row.description.empty() && ImGui::IsItemHovered()) {
+        showHelpTip(row.description);
+    }
+    ImGui::TableNextColumn();
+    ImGui::SetNextItemWidth(-FLT_MIN);
+    std::string id = "##mp" + row.key;
+    std::string key = row.key;
+    int epoch = rebuildEpoch;
+    if (row.kind == ModemProps::ArgKind::Text) {
+        bool done = ImGui::InputText(
+            id.c_str(), row.textBuf, sizeof(ModemProps::GridRow::textBuf),
+            ImGuiInputTextFlags_EnterReturnsTrue);
+        if (ImGui::IsItemFocused() || ImGui::IsItemActive()) {
+            editingUI = true;
+        }
+        if (done || (ImGui::IsItemDeactivatedAfterEdit() && !escNow)) {
+            deferAction([this, key, epoch]() {
+                if (epoch != rebuildEpoch) {
+                    return;
+                }
+                ModemProps::GridRow *live = findRow(rows, key);
+                if (live != nullptr) {
+                    commitRowValue(*live);
+                }
+            });
+        }
+        if (ImGui::IsItemHovered()) {
+            anyHover = true;
+            requestCursor(SHELL_CURSOR_IBEAM);
+            if (!row.description.empty()) {
+                showHelpTip(row.description);
+            }
+        }
+    } else if (row.kind == ModemProps::ArgKind::Int) {
+        bool done = ImGui::InputInt(id.c_str(), &row.intValue, 1, 10, ImGuiInputTextFlags_EnterReturnsTrue);
+        if (ImGui::IsItemFocused() || ImGui::IsItemActive()) {
+            editingUI = true;
+        }
+        if (done || (ImGui::IsItemDeactivatedAfterEdit() && !escNow)) {
+            deferAction([this, key, epoch]() {
+                if (epoch != rebuildEpoch) {
+                    return;
+                }
+                ModemProps::GridRow *live = findRow(rows, key);
+                if (live != nullptr) {
+                    commitRowValue(*live);
+                }
+            });
+        }
+        if (ImGui::IsItemHovered()) {
+            anyHover = true;
+            requestCursor(SHELL_CURSOR_IBEAM);
+            if (!row.description.empty()) {
+                showHelpTip(row.description);
+            }
+        }
+    } else if (row.kind == ModemProps::ArgKind::Float) {
+        bool done = ImGui::InputDouble(
+            id.c_str(), &row.doubleValue, 0.0, 0.0, "%g", ImGuiInputTextFlags_EnterReturnsTrue);
+        if (ImGui::IsItemFocused() || ImGui::IsItemActive()) {
+            editingUI = true;
+        }
+        if (done || (ImGui::IsItemDeactivatedAfterEdit() && !escNow)) {
+            deferAction([this, key, epoch]() {
+                if (epoch != rebuildEpoch) {
+                    return;
+                }
+                ModemProps::GridRow *live = findRow(rows, key);
+                if (live != nullptr) {
+                    commitRowValue(*live);
+                }
+            });
+        }
+        if (ImGui::IsItemHovered()) {
+            anyHover = true;
+            requestCursor(SHELL_CURSOR_IBEAM);
+            if (!row.description.empty()) {
+                showHelpTip(row.description);
+            }
+        }
+    } else if (row.kind == ModemProps::ArgKind::Bool) {
+        if (ImGui::Checkbox(id.c_str(), &row.boolValue)) {
+            row.value = row.boolValue ? "true" : "false";
+            std::string value = row.value;
+            deferAction([this, key, value, epoch]() {
+                if (epoch != rebuildEpoch) {
+                    return;
+                }
+                if (findRow(rows, key) != nullptr) {
+                    applyWrite(key, value);
+                }
+            });
+        }
+        if (ImGui::IsItemFocused() || ImGui::IsItemActive()) {
+            editingUI = true;
+        }
+        if (ImGui::IsItemHovered()) {
+            anyHover = true;
+            requestCursor(SHELL_CURSOR_HAND);
+            if (!row.description.empty()) {
+                showHelpTip(row.description);
+            }
+        }
+    } else if (row.kind == ModemProps::ArgKind::Enum) {
+        if (enumCombo(id.c_str(), &row.choiceIndex, row.displayNames)
+            && row.choiceIndex >= 0 && (size_t)row.choiceIndex < row.options.size()) {
+            row.value = row.options[(size_t)row.choiceIndex];
+            std::string value = row.value;
+            deferAction([this, key, value, epoch]() {
+                if (epoch != rebuildEpoch) {
+                    return;
+                }
+                if (findRow(rows, key) != nullptr) {
+                    applyWrite(key, value);
+                }
+            });
+        }
+        if (ImGui::IsItemFocused() || ImGui::IsItemActive()) {
+            editingUI = true;
+        }
+        if (ImGui::IsItemHovered()) {
+            anyHover = true;
+            requestCursor(SHELL_CURSOR_HAND);
+            if (!row.description.empty()) {
+                showHelpTip(row.description);
+            }
+        }
+    } else {
+        ImGui::TextUnformatted(row.value.c_str());
+    }
+}
+
 void ModemPropsCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
-    using namespace ModemProps;
     ViewSize size = viewSize();
     ImGui::SetNextWindowPos(viewOrigin(), ImGuiCond_Always);
     ImGui::SetNextWindowSize(ImVec2((float)size.x, (float)size.y), ImGuiCond_Always);
@@ -226,7 +369,8 @@ void ModemPropsCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
     ImGui::Begin("ModemProps", nullptr,
         ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize
             | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoBringToFrontOnFocus
-            | ImGuiWindowFlags_NoFocusOnAppearing);
+            | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoScrollbar
+            | ImGuiWindowFlags_NoScrollWithMouse);
     ImVec2 origin = ImGui::GetWindowPos();
     ImVec2 wsize = ImGui::GetWindowSize();
     ImDrawList *dl = ImGui::GetWindowDrawList();
@@ -234,199 +378,29 @@ void ModemPropsCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
     const RGBA4f &bg = ThemeMgr::mgr.currentTheme->generalBackground;
     const RGBA4f &text = ThemeMgr::mgr.currentTheme->text;
     const RGBA4f &uiBtn = ThemeMgr::mgr.currentTheme->uiButton;
-    const RGBA4f &uiHl = ThemeMgr::mgr.currentTheme->uiHover;
-    const RGBA4f &uiFld = ThemeMgr::mgr.currentTheme->uiField;
-    const RGBA4f &uiBrd = ThemeMgr::mgr.currentTheme->uiBorder;
     ImU32 bgCol = packColor(bg.r, bg.g, bg.b);
     ImU32 headerCol = packColor(uiBtn.r, uiBtn.g, uiBtn.b);
-    ImU32 hoverCol = packColor(uiHl.r, uiHl.g, uiHl.b);
-    ImU32 trackCol = packColor(bg.r + 0.06f, bg.g + 0.06f, bg.b + 0.06f);
-    ImU32 selectCol = packColor(uiHl.r, uiHl.g, uiHl.b);
-    ImU32 lineCol = packColor(uiBrd.r, uiBrd.g, uiBrd.b);
     ImU32 textCol = packColor(text.r, text.g, text.b);
-    ImU32 dimCol = packColor(text.r * 0.65f, text.g * 0.65f, text.b * 0.65f);
-    ImU32 fieldCol = packColor(uiFld.r, uiFld.g, uiFld.b);
-    ImU32 bandCol = packColor(uiHl.r, uiHl.g, uiHl.b, 0.35f);
 
     float fs = (float)FontScale::getScaleFactor();
     float fontPx = kFontPx * fs;
-    float rowH = kRowH * fs;
     float headerH = kHeaderH * fs;
     float ox = origin.x;
     float oy = origin.y;
     float w = wsize.x;
     float h = wsize.y;
-    float lx = mx - ox;
     float ly = my - oy;
     bool inPanel = isMouseInView();
-    int n = (int)rows.size();
-    float contentH = contentHeight(n, rowH, headerH, collapsed);
-    scrollY = clampScroll(scrollY, contentH, h);
-    float splitX = ox + w * labelFrac;
-
-    if (inPanel && edges.wheelRotV != 0 && !collapsed) {
-        float notches = (float)edges.wheelRotV / 120.0f;
-        if (dropRow >= 0) {
-            dropScroll -= notches * rowH;
-        } else {
-            scrollY = clampScroll(scrollY - notches * rowH * 3.0f, contentH, h);
-        }
-    }
-
-    float listY = 0.0f;
-    float listH = 0.0f;
-    int numOpts = 0;
-    if (dropRow >= 0 && dropRow < n) {
-        numOpts = (int)rows[(size_t)dropRow].options.size();
-        listY = oy + headerH + (float)(dropRow + 1) * rowH - scrollY;
-        listH = (float)numOpts * rowH;
-        float maxH = 8.0f * rowH;
-        if (listH > maxH) {
-            listH = maxH;
-        }
-        float maxScroll = (float)numOpts * rowH - listH;
-        if (dropScroll < 0.0f) {
-            dropScroll = 0.0f;
-        }
-        if (dropScroll > maxScroll) {
-            dropScroll = maxScroll > 0.0f ? maxScroll : 0.0f;
-        }
-    }
-
-    auto commitEdit = [&]() { commitEditRow(); };
-
-    if (dropRow >= 0) {
-        for (int i = 0; i < edges.numKeys; i++) {
-            if (edges.keys[i] == EditKey::Escape) {
-                dropRow = -1;
-            }
-        }
-        if (edges.leftPressed && inPanel) {
-            int opt = -1;
-            if (my >= listY && my < listY + listH) {
-                opt = (int)((my - listY + dropScroll) / rowH);
-            }
-            if (opt >= 0 && opt < numOpts) {
-                GridRow &row = rows[(size_t)dropRow];
-                row.value = row.options[(size_t)opt];
-                applyWrite(row.key, row.value);
-                dropRow = -1;
-            } else {
-                float rowTop = oy + headerH + (float)dropRow * rowH - scrollY;
-                bool onRow = my >= rowTop && my < rowTop + rowH && mx >= splitX;
-                if (!onRow) {
-                    dropRow = -1;
-                }
-            }
-        }
-    } else if (edges.leftPressed && inPanel && !(contentH > h && lx >= w - kScrollW)) {
-        if (collapsed) {
-            collapsed = false;
-        } else if (hitHeader(ly, 0.0f, headerH, scrollY)) {
-            commitEdit();
-            dropRow = -1;
-            collapsed = !collapsed;
-        } else {
-            int row = hitRow(ly, 0.0f, headerH, rowH, n, scrollY, collapsed);
-            if (row < 0 || lx < splitX) {
-                commitEdit();
-            } else {
-                GridRow &r = rows[(size_t)row];
-                if (r.kind == ArgKind::Bool) {
-                    commitEdit();
-                    r.value = toggleBoolValue(r.value);
-                    applyWrite(r.key, r.value);
-                } else if (r.kind == ArgKind::Enum) {
-                    commitEdit();
-                    dropRow = row;
-                    int sel = enumIndexForValue(r, r.value);
-                    dropScroll = sel > 0 ? (float)sel * rowH : 0.0f;
-                } else if (r.kind == ArgKind::Int || r.kind == ArgKind::Float || r.kind == ArgKind::Text) {
-                    if (editRow != row) {
-                        commitEdit();
-                        beginEditRow(row);
-                    }
-                } else {
-                    commitEdit();
-                }
-            }
-        }
-    }
-
-    if (contentH > h) {
-        float thumbH = h * h / contentH;
-        if (thumbH < 20.0f) {
-            thumbH = 20.0f;
-        }
-        float thumbY = oy + scrollY / contentH * h;
-        if (edges.leftPressed && inPanel && lx >= w - kScrollW) {
-            if (my >= thumbY && my < thumbY + thumbH) {
-                dragScroll = true;
-                dragGrabY = my - thumbY;
-            } else {
-                scrollY = clampScroll((ly / h) * contentH - h * 0.5f, contentH, h);
-            }
-        }
-    }
-    if (dragScroll) {
-        if (edges.leftReleased) {
-            dragScroll = false;
-        } else if (contentH > h) {
-            scrollY = clampScroll((my - dragGrabY) / h * contentH, contentH, h);
-        }
-    }
-
-    if (editRow >= 0 && editRow < n && !anyOverlayOpen() && ImGui::IsKeyPressed(ImGuiKey_Tab)) {
-        int from = editRow;
-        commitEdit();
-        int next = -1;
-        for (int step = 1; step <= n; step++) {
-            int cand = (from + step) % n;
-            ArgKind k = rows[(size_t)cand].kind;
-            if (k == ArgKind::Int || k == ArgKind::Float || k == ArgKind::Text) {
-                next = cand;
-                break;
-            }
-        }
-        if (next >= 0) {
-            beginEditRow(next);
-        }
-    }
-
-    int hover = -1;
-    if (inPanel) {
-        hover = hitRow(ly, 0.0f, headerH, rowH, n, scrollY, collapsed);
-    }
-    bool dropCovers = dropRow >= 0 && dropRow < n && numOpts > 0 && mx >= splitX
-        && mx < ox + w - kScrollW && my >= listY && my < listY + listH;
-    if (dropCovers) {
-        hover = -1;
-    }
-    if (hover != tipRow) {
-        tipRow = hover;
-        if (hover >= 0 && !rows[(size_t)hover].description.empty()) {
-            showHelpTip(rows[(size_t)hover].description);
-        }
-    }
-    if (editRow >= 0) {
-        requestCursor(SHELL_CURSOR_IBEAM);
-    } else if (dropCovers) {
-        requestCursor(SHELL_CURSOR_HAND);
-    } else if (hover >= 0 && hover < n) {
-        ModemProps::ArgKind kind = rows[(size_t)hover].kind;
-        if (kind == ModemProps::ArgKind::Enum || kind == ModemProps::ArgKind::Bool) {
-            requestCursor(SHELL_CURSOR_HAND);
-        } else if (kind == ModemProps::ArgKind::None) {
-            requestCursor(SHELL_CURSOR_ARROW);
-        } else {
-            requestCursor(SHELL_CURSOR_IBEAM);
-        }
-    } else {
-        requestCursor(SHELL_CURSOR_ARROW);
-    }
 
     dl->AddRectFilled(ImVec2(ox, oy), ImVec2(ox + w, oy + h), bgCol);
-    dl->PushClipRect(ImVec2(ox, oy), ImVec2(ox + w, oy + h), true);
+
+    bool escNow = false;
+    for (int i = 0; i < edges.numKeys; i++) {
+        if (edges.keys[i] == EditKey::Escape) {
+            escNow = true;
+        }
+    }
+
     if (collapsed) {
         dl->AddRectFilled(ImVec2(ox, oy), ImVec2(ox + w, oy + h), headerCol);
         float triCx = ox + 11.0f * fs;
@@ -434,140 +408,59 @@ void ModemPropsCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
         dl->AddTriangleFilled(ImVec2(triCx - 4.0f, triCy - 5.0f), ImVec2(triCx - 4.0f, triCy + 5.0f),
             ImVec2(triCx + 4.0f, triCy), textCol);
         drawVerticalText(dl, title.c_str(), ox + 7.0f * fs, oy + 24.0f * fs, fontPx, textCol);
-    } else {
-        dl->AddRectFilled(ImVec2(ox, oy - scrollY), ImVec2(ox + w, oy - scrollY + headerH), headerCol);
-        float triCx = ox + 12.0f * fs;
-        float triCy = oy - scrollY + headerH * 0.5f;
-        dl->AddTriangleFilled(ImVec2(triCx - 5.0f, triCy - 3.0f), ImVec2(triCx + 5.0f, triCy - 3.0f),
-            ImVec2(triCx, triCy + 4.0f), textCol);
-        drawProportionalText(dl, title.c_str(), ox + 24.0f * fs, oy - scrollY + headerH * 0.5f, fontPx,
-            textCol, TextAlign::Left);
+        if (edges.leftPressed && inPanel) {
+            collapsed = false;
+        }
+        editingUI = false;
+        ImGui::End();
+        ImGui::PopStyleVar(2);
+        return;
     }
 
-    if (!collapsed) {
-        for (int i = 0; i < n; i++) {
-            const GridRow &row = rows[(size_t)i];
-            float ry = oy - scrollY + headerH + (float)i * rowH;
-            if (ry + rowH < oy || ry > oy + h) {
-                continue;
-            }
-            if (i == hover) {
-                dl->AddRectFilled(ImVec2(ox, ry), ImVec2(ox + w, ry + rowH), hoverCol);
-            }
-            drawProportionalText(
-                dl, row.name.c_str(), ox + 8.0f * fs, ry + rowH * 0.5f, fontPx, textCol, TextAlign::Left);
-            float vx = splitX + 8.0f * fs;
-            if (row.kind == ArgKind::Bool) {
-                float bx = vx;
-                float by = ry + (rowH - 12.0f * fs) * 0.5f;
-                dl->AddRect(ImVec2(bx, by), ImVec2(bx + 12.0f * fs, by + 12.0f * fs), dimCol);
-                if (row.value == "true") {
-                    dl->AddRectFilled(ImVec2(bx + 2.0f * fs, by + 2.0f * fs),
-                        ImVec2(bx + 10.0f * fs, by + 10.0f * fs), textCol);
-                }
-                drawProportionalText(dl, row.value.c_str(), bx + 18.0f * fs, ry + rowH * 0.5f, fontPx,
-                    textCol, TextAlign::Left);
-            } else if (row.kind == ArgKind::Enum) {
-                int sel = enumIndexForValue(row, row.value);
-                std::string disp = sel >= 0 ? enumDisplayAt(row, sel) : row.value;
-                drawProportionalText(dl, disp.c_str(), vx, ry + rowH * 0.5f, fontPx, textCol, TextAlign::Left);
-                float ax = ox + w - kScrollW - 14.0f * fs;
-                float ay = ry + rowH * 0.5f;
-                dl->AddTriangleFilled(ImVec2(ax - 5.0f, ay - 3.0f), ImVec2(ax + 5.0f, ay - 3.0f),
-                    ImVec2(ax, ay + 4.0f), dimCol);
-            } else {
-                bool editing = (i == editRow);
-                if (editing) {
-                    if (!anyOverlayOpen()) {
-                        ImGui::SetKeyboardFocusHere();
+    if (edges.leftPressed && inPanel && ModemProps::hitHeader(ly, 0.0f, headerH, 0.0f)) {
+        collapsed = !collapsed;
+    }
+
+    ImGui::PushFont(imguiSansFont(), fontPx);
+    int themeColors = pushUiThemeColors();
+    editingUI = false;
+    bool anyHover = false;
+    float padX = 8.0f * fs;
+    float padTop = 6.0f * fs;
+    if (h > headerH + padTop && w > 2.0f * padX) {
+        ImGui::SetCursorPos(ImVec2(0.0f, headerH + padTop));
+        if (ImGui::BeginChild("##mpprops", ImVec2(w, h - headerH - padTop),
+                ImGuiChildFlags_None)) {
+            ImGui::SetCursorPosX(padX);
+            if (ImGui::BeginChild("##mpcontent", ImVec2(w - 2.0f * padX, 0.0f),
+                    ImGuiChildFlags_AutoResizeY)) {
+                if (ImGui::BeginTable("##mprows", 2, ImGuiTableFlags_SizingStretchProp)) {
+                    ImGui::TableSetupColumn("##mplabel", ImGuiTableColumnFlags_WidthFixed);
+                    ImGui::TableSetupColumn("##mpcontrol", ImGuiTableColumnFlags_WidthStretch);
+                    ImGui::PushID(rebuildEpoch);
+                    for (size_t i = 0; i < rows.size(); i++) {
+                        drawPropRow(rows[i], escNow, anyHover);
                     }
-                    ImGui::SetCursorPos(ImVec2(vx - ox, ry - oy));
-                    ImGui::SetNextItemWidth(ox + w - vx - 4.0f * fs);
-                    ImGui::PushFont(imguiSansFont(), fontPx);
-                    ImGui::PushStyleColor(ImGuiCol_FrameBg, fieldCol);
-                    ImGui::PushStyleColor(ImGuiCol_Text, textCol);
-                    ImGui::PushStyleColor(ImGuiCol_TextSelectedBg, bandCol);
-                    ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.0f);
-                    ImGui::PushStyleVar(
-                        ImGuiStyleVar_FramePadding, ImVec2(0.0f, (rowH - fontPx) * 0.5f));
-                    ImGuiInputTextFlags editFlags = ImGuiInputTextFlags_EnterReturnsTrue
-                        | ImGuiInputTextFlags_AutoSelectAll;
-                    const char *allowed = allowedFor(row.kind);
-                    ImGuiInputTextCallback filter = nullptr;
-                    if (allowed != nullptr) {
-                        editFlags |= ImGuiInputTextFlags_CallbackCharFilter;
-                        filter = inputCharFilter;
-                    }
-                    ImGui::PushID(i);
-                    ImGui::PushID(editEpoch);
-                    bool done = ImGui::InputText(
-                        "##edit", editBuf, sizeof(editBuf), editFlags, filter, (void *)allowed);
                     ImGui::PopID();
-                    ImGui::PopID();
-                    ImGui::PopStyleVar(2);
-                    ImGui::PopStyleColor(3);
-                    ImGui::PopFont();
-                    if (done) {
-                        commitEdit();
-                    } else if (!anyOverlayOpen() && ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
-                        editRow = -1;
-                    }
-                } else {
-                    drawProportionalText(
-                        dl, row.value.c_str(), vx, ry + rowH * 0.5f, fontPx, textCol, TextAlign::Left);
+                    ImGui::EndTable();
                 }
             }
-            dl->AddLine(ImVec2(ox, ry + rowH), ImVec2(ox + w, ry + rowH), lineCol);
+            ImGui::EndChild();
         }
-        dl->AddLine(ImVec2(splitX, oy), ImVec2(splitX, oy + h), lineCol);
+        ImGui::EndChild();
     }
-
-    if (contentH > h) {
-        float thumbH = h * h / contentH;
-        if (thumbH < 20.0f) {
-            thumbH = 20.0f;
-        }
-        float thumbY = oy + scrollY / contentH * h;
-        dl->AddRectFilled(ImVec2(ox + w - kScrollW, oy), ImVec2(ox + w, oy + h), trackCol);
-        dl->AddRectFilled(ImVec2(ox + w - kScrollW + 2.0f, thumbY), ImVec2(ox + w - 2.0f, thumbY + thumbH),
-            dimCol);
+    dl->AddRectFilled(ImVec2(ox, oy), ImVec2(ox + w, oy + headerH), headerCol);
+    float triCx = ox + 12.0f * fs;
+    float triCy = oy + headerH * 0.5f;
+    dl->AddTriangleFilled(ImVec2(triCx - 5.0f, triCy - 3.0f), ImVec2(triCx + 5.0f, triCy - 3.0f),
+        ImVec2(triCx, triCy + 4.0f), textCol);
+    drawProportionalText(dl, title.c_str(), ox + 24.0f * fs, oy + headerH * 0.5f, fontPx,
+        textCol, TextAlign::Left);
+    if (!anyHover) {
+        requestCursor(SHELL_CURSOR_ARROW);
     }
-
-    if (dropRow >= 0 && dropRow < n) {
-        const GridRow &row = rows[(size_t)dropRow];
-        int numOpts = (int)row.options.size();
-        float listY = oy + headerH + (float)(dropRow + 1) * rowH - scrollY;
-        float listH = (float)numOpts * rowH;
-        float maxH = 8.0f * rowH;
-        if (listH > maxH) {
-            listH = maxH;
-        }
-        float listX = splitX;
-        float listW = ox + w - kScrollW - splitX;
-        dl->AddRectFilled(ImVec2(listX, listY), ImVec2(listX + listW, listY + listH), bgCol);
-        dl->AddRect(ImVec2(listX, listY), ImVec2(listX + listW, listY + listH), lineCol);
-        dl->PushClipRect(ImVec2(listX, listY), ImVec2(listX + listW, listY + listH), true);
-        int sel = enumIndexForValue(row, row.value);
-        for (int i = 0; i < numOpts; i++) {
-            float iy = listY - dropScroll + (float)i * rowH;
-            if (iy + rowH < listY || iy > listY + listH) {
-                continue;
-            }
-            bool hovOpt = inPanel && mx >= listX && mx < listX + listW && my >= iy && my < iy + rowH;
-            if (hovOpt) {
-                dl->AddRectFilled(ImVec2(listX, iy), ImVec2(listX + listW, iy + rowH), hoverCol);
-            }
-            if (i == sel) {
-                dl->AddRectFilled(ImVec2(listX, iy), ImVec2(listX + 3.0f, iy + rowH), selectCol);
-            }
-            drawProportionalText(
-                dl, enumDisplayAt(row, i).c_str(), listX + 8.0f * fs, iy + rowH * 0.5f, fontPx, textCol,
-                TextAlign::Left);
-        }
-        dl->PopClipRect();
-    }
-    dl->PopClipRect();
-
+    ImGui::PopStyleColor(themeColors);
+    ImGui::PopFont();
     ImGui::End();
     ImGui::PopStyleVar(2);
 }

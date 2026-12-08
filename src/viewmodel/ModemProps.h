@@ -28,6 +28,15 @@ struct GridRow {
     bool hasRange = false;
     std::vector<std::string> options;
     std::vector<std::string> optionNames;
+    std::vector<std::string> displayNames;
+    char textBuf[256] = {0};
+    std::string committedText;
+    int intValue = 0;
+    int committedInt = 0;
+    double doubleValue = 0.0;
+    double committedDouble = 0.0;
+    bool boolValue = false;
+    int choiceIndex = -1;
 };
 
 inline int enumIndexForValue(const GridRow &row, const std::string &value) {

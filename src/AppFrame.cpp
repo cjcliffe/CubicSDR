@@ -1716,7 +1716,6 @@ void AppFrame::handleModemProperties() {
 
         modemProps->initProperties(demod->getModemArgs(), demod);
         modemProps->updateTheme();
-        modemProps->fitColumns();
 #if ENABLE_DIGITAL_LAB
         if (demod->getModemType() == "digital") {
             auto *outp = (ModemDigitalOutputConsole *) demod->getOutput();
@@ -1739,7 +1738,6 @@ void AppFrame::handleModemProperties() {
     if (wantPropsWidth != propsAppliedWidth) {
         propsAppliedWidth = wantPropsWidth;
         shell->layout().setFixed(splitProps, (float)wantPropsWidth);
-        modemProps->fitColumns(wantPropsWidth);
     }
 }
 
