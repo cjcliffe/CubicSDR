@@ -5,6 +5,7 @@
 
 #include <imgui.h>
 
+#include "ui/imgui/UiTheme.h"
 #include "ui/imgui/imgui_draw_util.h"
 #include "CubicSDR.h"
 #include "AppFrame.h"
@@ -22,7 +23,6 @@
 
 namespace {
 
-const float kRowH = 22.0f;
 const float kSearchH = 28.0f;
 const float kPropsH = 166.0f;
 const float kIndent = 18.0f;
@@ -126,14 +126,14 @@ void BookmarkCanvas::pollUpdates() {
 }
 
 bool BookmarkCanvas::capturesKeys() const {
-    return labelEditing || searchFocused || groupDropOpen || menuOpen;
+    return labelEditing || searchActive;
 }
 
 void BookmarkCanvas::commitEditors() {
     if (labelEditing) {
         commitLabel();
     }
-    searchFocused = false;
+    searchActive = false;
 }
 
 void BookmarkCanvas::rebuild() {
@@ -319,8 +319,6 @@ std::string BookmarkCanvas::modeFor(const std::string &token, BookmarkTree::Item
 void BookmarkCanvas::selectRow(int row) {
     using namespace BookmarkTree;
     sel = row;
-    labelEditing = false;
-    groupDropOpen = false;
     if (row < 0 || row >= (int)rows.size()) {
         return;
     }
@@ -336,6 +334,8 @@ void BookmarkCanvas::selectRow(int row) {
         std::string seeded = wstringToUtf8(initial);
         std::strncpy(labelBuf, seeded.c_str(), sizeof(labelBuf) - 1);
         labelBuf[sizeof(labelBuf) - 1] = '\0';
+        committedLabel = labelBuf;
+        labelEpoch++;
     }
 }
 
@@ -460,26 +460,25 @@ void BookmarkCanvas::removeRow(int row) {
 
 void BookmarkCanvas::commitLabel() {
     using namespace BookmarkTree;
-    if (!labelEditing || sel < 0 || sel >= (int)rows.size()) {
-        labelEditing = false;
+    if (sel < 0 || sel >= (int)rows.size()) {
         return;
     }
     const TreeRow &r = rows[(size_t)sel];
     if (r.type == ItemType::Branch) {
-        labelEditing = false;
         return;
     }
+    committedLabel = labelBuf;
     std::wstring value = utf8ToWstring(labelBuf);
     if (r.type == ItemType::Active) {
         auto it = demods.find(r.token);
-        if (it != demods.end()) {
+        if (it != demods.end() && value != it->second->getDemodulatorUserLabel()) {
             it->second->setDemodulatorUserLabel(value);
             GetCubicSDR().getBookmarkMgr().updateActiveList();
         }
     } else if (r.type == ItemType::Bookmark || r.type == ItemType::Recent) {
         auto &map = r.type == ItemType::Bookmark ? bookmarks : recents;
         auto it = map.find(r.token);
-        if (it != map.end()) {
+        if (it != map.end() && value != it->second->label) {
             it->second->label = value;
             it->second->node->child("user_label")->element()->set(value);
             if (r.type == ItemType::Bookmark) {
@@ -490,7 +489,7 @@ void BookmarkCanvas::commitLabel() {
         }
     } else if (r.type == ItemType::Range) {
         auto it = ranges.find(r.token);
-        if (it != ranges.end()) {
+        if (it != ranges.end() && value != it->second->label) {
             it->second->label = value;
             GetCubicSDR().getBookmarkMgr().updateActiveList();
         }
@@ -501,7 +500,6 @@ void BookmarkCanvas::commitLabel() {
             GetCubicSDR().getBookmarkMgr().updateBookmarks();
         }
     }
-    labelEditing = false;
 }
 
 void BookmarkCanvas::pressButton(BookmarkTree::PropButton id) {
@@ -512,8 +510,6 @@ void BookmarkCanvas::pressButton(BookmarkTree::PropButton id) {
     const TreeRow &r = rows[(size_t)sel];
     switch (id) {
     case PropButton::GroupChoice:
-        groupDropOpen = !groupDropOpen;
-        groupDropScroll = 0.0f;
         break;
     case PropButton::StartRecording: {
         auto it = demods.find(r.token);
@@ -576,7 +572,6 @@ void BookmarkCanvas::pressButton(BookmarkTree::PropButton id) {
         re->label = std::wstring(name.begin(), name.end());
         GetCubicSDR().getBookmarkMgr().addRange(re);
         hints.focusToken = ptrToken(re.get(), 'g');
-        labelEditing = false;
         GetCubicSDR().getBookmarkMgr().updateActiveList();
         break;
     }
@@ -628,13 +623,122 @@ void BookmarkCanvas::addGroupHere(const std::string &name) {
     hints.focusToken = "group:" + name;
     GetCubicSDR().getBookmarkMgr().updateBookmarks();
     GetCubicSDR().getBookmarkMgr().updateActiveList();
-    rebuild();
+    doUpdate.store(true);
     labelBuf[0] = '\0';
-    labelEditing = true;
+    committedLabel.clear();
+    focusLabelOnce = true;
     labelEpoch++;
 }
 
-void BookmarkCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
+void BookmarkCanvas::acceptDrop(const BookmarkTree::TreeRow &dst) {
+    using namespace BookmarkTree;
+    if (!ImGui::BeginDragDropTarget()) {
+        return;
+    }
+    const ImGuiPayload *pl = ImGui::AcceptDragDropPayload("BM_ROW");
+    if (pl != nullptr && pl->Data != nullptr) {
+        std::string srcToken = (const char *)pl->Data;
+        ItemType srcType = ItemType::Branch;
+        for (const auto &row : rows) {
+            if (row.token == srcToken) {
+                srcType = row.type;
+                break;
+            }
+        }
+        if (resolveDrop(srcType, dst.type, dst.branch) != DropAction::None) {
+            std::string group = dst.group;
+            if (group.empty() && dst.type == ItemType::Branch) {
+                group = "Unnamed";
+            }
+            bookmarkInto(srcToken, group);
+        }
+    }
+    ImGui::EndDragDropTarget();
+}
+
+void BookmarkCanvas::drawTreeRow(int i, bool &ctxOpen) {
+    using namespace BookmarkTree;
+    const TreeRow &r = rows[(size_t)i];
+    float fs = (float)FontScale::getScaleFactor();
+    float stepIndent = kIndent * fs;
+    std::string utf8 = wstringToUtf8(r.label);
+    ImGui::PushID(r.token.c_str());
+    float rowIndent = (float)r.depth * stepIndent;
+    if (rowIndent > 0.0f) {
+        ImGui::Indent(rowIndent);
+    }
+    if (r.type == ItemType::Branch || r.type == ItemType::Group) {
+        ImGui::SetNextItemOpen(r.expanded, ImGuiCond_Always);
+        ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_OpenOnArrow
+            | ImGuiTreeNodeFlags_OpenOnDoubleClick | ImGuiTreeNodeFlags_NoTreePushOnOpen
+            | ImGuiTreeNodeFlags_SpanFullWidth;
+        if (i == sel) {
+            flags |= ImGuiTreeNodeFlags_Selected;
+        }
+        ImGui::TreeNodeEx(utf8.c_str(), flags);
+        if (ImGui::IsItemToggledOpen()) {
+            if (r.type == ItemType::Branch) {
+                branchExpanded[(int)r.branch] = !r.expanded;
+            } else {
+                GetCubicSDR().getBookmarkMgr().setExpandState(r.group, !r.expanded);
+            }
+            doUpdate.store(true);
+        } else if (ImGui::IsItemClicked(ImGuiMouseButton_Left)) {
+            selectRow(i);
+        }
+        if (r.type == ItemType::Branch && r.branch == Branch::Bookmarks) {
+            if (ImGui::BeginPopupContextItem("##bmctx")) {
+                ctxOpen = true;
+                if (ImGui::MenuItem("Add Group")) {
+                    std::string name = "Group " + std::to_string(rows.size() + 1);
+                    deferAction([this, name]() { addGroupHere(name); });
+                }
+                ImGui::EndPopup();
+            }
+            acceptDrop(r);
+        } else if (r.type == ItemType::Group) {
+            acceptDrop(r);
+        }
+    } else {
+        ImGuiTreeNodeFlags leafFlags = ImGuiTreeNodeFlags_Leaf | ImGuiTreeNodeFlags_NoTreePushOnOpen
+            | ImGuiTreeNodeFlags_SpanFullWidth;
+        if (i == sel) {
+            leafFlags |= ImGuiTreeNodeFlags_Selected;
+        }
+        float dotCx = 0.0f;
+        if (r.recording) {
+            dotCx = ImGui::GetCursorScreenPos().x + 7.0f * fs;
+        }
+        ImGui::TreeNodeEx(utf8.c_str(), leafFlags);
+        if (ImGui::IsItemClicked(ImGuiMouseButton_Left)) {
+            selectRow(i);
+        }
+        if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
+            activateRow(i);
+        }
+        if (r.recording) {
+            ImDrawList *rdl = ImGui::GetWindowDrawList();
+            ImVec2 rmin = ImGui::GetItemRectMin();
+            ImVec2 rmax = ImGui::GetItemRectMax();
+            rdl->AddCircleFilled(
+                ImVec2(dotCx, (rmin.y + rmax.y) * 0.5f), 4.0f * fs, IM_COL32(255, 60, 60, 255));
+        }
+        if (dragSourceAllowed(r.type) && ImGui::BeginDragDropSource()) {
+            ImGui::SetDragDropPayload("BM_ROW", r.token.c_str(), r.token.size() + 1);
+            ImGui::TextUnformatted(utf8.c_str());
+            ImGui::EndDragDropSource();
+        }
+        if (r.type == ItemType::Bookmark) {
+            acceptDrop(r);
+        }
+    }
+    if (rowIndent > 0.0f) {
+        ImGui::Unindent(rowIndent);
+    }
+    ImGui::PopID();
+}
+
+void BookmarkCanvas::drawView(const BgfxEdges &edges, float /*mx*/, float /*my*/) {
     using namespace BookmarkTree;
     ViewSize size = viewSize();
     ImGui::SetNextWindowPos(viewOrigin(), ImGuiCond_Always);
@@ -644,646 +748,228 @@ void BookmarkCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
     ImGui::Begin("Bookmarks", nullptr,
         ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize
             | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoBringToFrontOnFocus
-            | ImGuiWindowFlags_NoFocusOnAppearing);
+            | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoScrollbar
+            | ImGuiWindowFlags_NoScrollWithMouse);
     ImVec2 origin = ImGui::GetWindowPos();
     ImVec2 wsize = ImGui::GetWindowSize();
     ImDrawList *dl = ImGui::GetWindowDrawList();
 
     const RGBA4f &bg = ThemeMgr::mgr.currentTheme->generalBackground;
     const RGBA4f &text = ThemeMgr::mgr.currentTheme->text;
-    const RGBA4f &uiBtn = ThemeMgr::mgr.currentTheme->uiButton;
-    const RGBA4f &uiHl = ThemeMgr::mgr.currentTheme->uiHover;
-    const RGBA4f &uiFld = ThemeMgr::mgr.currentTheme->uiField;
     const RGBA4f &uiBrd = ThemeMgr::mgr.currentTheme->uiBorder;
     ImU32 bgCol = packColor(bg.r, bg.g, bg.b);
     ImU32 lineCol = packColor(uiBrd.r, uiBrd.g, uiBrd.b);
-    ImU32 hoverCol = packColor(uiHl.r, uiHl.g, uiHl.b);
-    ImU32 trackCol = packColor(bg.r + 0.06f, bg.g + 0.06f, bg.b + 0.06f);
     ImU32 dimCol = packColor(text.r * 0.65f, text.g * 0.65f, text.b * 0.65f);
-    ImU32 textCol = packColor(text.r, text.g, text.b);
-    ImU32 selectCol = packColor(uiBtn.r, uiBtn.g, uiBtn.b);
-    ImU32 fieldCol = packColor(uiFld.r, uiFld.g, uiFld.b);
-    ImU32 bandCol = packColor(uiHl.r, uiHl.g, uiHl.b, 0.35f);
-    ImU32 btnCol = packColor(uiBtn.r, uiBtn.g, uiBtn.b);
-    ImU32 recCol = IM_COL32(255, 60, 60, 255);
 
     float fs = (float)FontScale::getScaleFactor();
     float fontPx = kFontPx * fs;
-    float rowH = kRowH * fs;
     float searchH = kSearchH * fs;
     float propsH = kPropsH * fs;
-    float indent = kIndent * fs;
     float labelH = kLabelH * fs;
     float valH = kValH * fs;
     float btnH = kBtnH * fs;
+    float padX = 8.0f * fs;
     float ox = origin.x;
     float oy = origin.y;
     float w = wsize.x;
     float h = wsize.y;
-    float lx = mx - ox;
-    float ly = my - oy;
-    bool inPanel = isMouseInView();
-    float pTop = oy + h - propsH;
-    float treeY = oy + searchH + 2.0f * fs;
-    float treeH = pTop - treeY;
-    bool inTree = inPanel && ly >= treeY - oy && ly < treeY - oy + treeH;
-    int n = (int)rows.size();
 
-    bool searchHasText = searchBuf[0] != '\0';
-    if (edges.leftPressed && inPanel && ly < searchH) {
-        float dx = lx - (w - 14.0f * fs);
-        float dy = ly - searchH * 0.5f;
-        float rr = 10.0f * fs;
-        if (searchHasText && dx * dx + dy * dy <= rr * rr) {
-            searchBuf[0] = '\0';
-            searchFocused = false;
-        } else {
-            commitLabel();
-            labelEditing = false;
-            if (!searchFocused) {
-                searchFocused = true;
-                searchEpoch++;
-            }
+    dl->AddRectFilled(ImVec2(ox, oy), ImVec2(ox + w, oy + h), bgCol);
+
+    ImGui::PushFont(imguiSansFont(), fontPx);
+    int themeColors = pushUiThemeColors();
+    bool anyHand = false;
+    bool anyText = false;
+    bool comboOpen = false;
+    bool ctxOpen = false;
+    bool escNow = false;
+    for (int i = 0; i < edges.numKeys; i++) {
+        if (edges.keys[i] == EditKey::Escape) {
+            escNow = true;
         }
     }
 
+    bool searchHasText = searchBuf[0] != '\0';
+    float clearW = searchH - 8.0f * fs;
+    ImGui::SetCursorPos(ImVec2(padX, 4.0f * fs));
+    ImGui::SetNextItemWidth(w - 2.0f * padX - (searchHasText ? clearW + 4.0f * fs : 0.0f));
+    ImGui::PushID(searchEpoch);
+    ImGui::InputTextWithHint(
+        "##bmsearch", "Search..", searchBuf, sizeof(searchBuf), ImGuiInputTextFlags_AutoSelectAll);
+    searchActive = ImGui::IsItemActive() || ImGui::IsItemFocused();
+    if (ImGui::IsItemHovered()) {
+        anyText = true;
+    }
+    if (searchActive && !anyOverlayOpen() && ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
+        std::strncpy(searchBuf, lastSearch.c_str(), sizeof(searchBuf) - 1);
+        searchBuf[sizeof(searchBuf) - 1] = '\0';
+        searchEpoch++;
+    }
+    ImGui::PopID();
+    if (searchHasText) {
+        ImGui::SetCursorPos(ImVec2(w - padX - clearW, 4.0f * fs));
+        if (ImGui::Button("\xc3\x97", ImVec2(clearW, 0.0f))) {
+            searchBuf[0] = '\0';
+            searchEpoch++;
+        }
+        if (ImGui::IsItemHovered()) {
+            anyHand = true;
+        }
+    }
     if (searchBuf != lastSearch) {
         lastSearch = searchBuf;
         rebuild();
-        n = (int)rows.size();
+    }
+    int n = (int)rows.size();
+
+    dl->AddLine(ImVec2(ox, oy + searchH), ImVec2(ox + w, oy + searchH), lineCol);
+    float treeTop = searchH + 2.0f * fs;
+    float pTop = h - propsH;
+    float treeH = pTop - 2.0f * fs - treeTop;
+    if (treeH > 0.0f) {
+        ImGui::SetCursorPos(ImVec2(0.0f, treeTop));
+        if (ImGui::BeginChild("##bmtree", ImVec2(w, treeH), ImGuiChildFlags_None)) {
+            ImGui::SetCursorPosX(padX);
+            if (ImGui::BeginChild(
+                    "##bmrows", ImVec2(w - 2.0f * padX, 0.0f), ImGuiChildFlags_AutoResizeY)) {
+                for (int i = 0; i < n; i++) {
+                    drawTreeRow(i, ctxOpen);
+                }
+            }
+            ImGui::EndChild();
+        }
+        ImGui::EndChild();
     }
 
-    bool showLabel = false;
+    dl->AddLine(ImVec2(ox, oy + pTop), ImVec2(ox + w, oy + pTop), lineCol);
+    const TreeRow *selPtr = nullptr;
     PropsFields fields;
     if (sel >= 0 && sel < n) {
-        const TreeRow &r = rows[(size_t)sel];
-        fields = propsFieldsFor(r.type, r.branch);
-        showLabel = fields.showLabel;
+        selPtr = &rows[(size_t)sel];
+        fields = propsFieldsFor(selPtr->type, selPtr->branch);
     }
-    float labelY = pTop + 6.0f * fs;
-    float labelX = 68.0f * fs;
-    if (showLabel && edges.leftPressed && inPanel && ly >= labelY - oy && ly < labelY - oy + labelH
-        && lx >= labelX) {
-        searchFocused = false;
-        if (!labelEditing) {
-            labelEditing = true;
+    if (selPtr != nullptr && fields.showLabel) {
+        float labelY = pTop + 6.0f * fs;
+        ImGui::SetCursorPos(ImVec2(padX, labelY + 2.0f * fs));
+        ImGui::PushStyleColor(ImGuiCol_Text, dimCol);
+        ImGui::TextUnformatted("Label");
+        ImGui::PopStyleColor();
+        ImGui::SetCursorPos(ImVec2(68.0f * fs, labelY));
+        ImGui::SetNextItemWidth(w - 68.0f * fs - padX);
+        if (focusLabelOnce) {
+            if (!anyOverlayOpen()) {
+                ImGui::SetKeyboardFocusHere();
+            }
+            focusLabelOnce = false;
+        }
+        ImGui::PushID(labelEpoch);
+        bool done =
+            ImGui::InputText("##bmlabel", labelBuf, sizeof(labelBuf), ImGuiInputTextFlags_EnterReturnsTrue);
+        labelEditing = ImGui::IsItemActive() || ImGui::IsItemFocused();
+        if (ImGui::IsItemHovered()) {
+            anyText = true;
+        }
+        if (done || (ImGui::IsItemDeactivatedAfterEdit() && !escNow)) {
+            commitLabel();
+        }
+        if (labelEditing && !anyOverlayOpen() && ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
+            std::strncpy(labelBuf, committedLabel.c_str(), sizeof(labelBuf) - 1);
+            labelBuf[sizeof(labelBuf) - 1] = '\0';
             labelEpoch++;
         }
-    } else if (labelEditing && edges.leftPressed && inPanel) {
-        commitLabel();
+        ImGui::PopID();
+    } else {
+        labelEditing = false;
+        focusLabelOnce = false;
     }
-
-    bool labelWasEditing = labelEditing;
-    bool searchWasFocused = searchFocused;
+    if (selPtr != nullptr) {
+        float vy = pTop + 34.0f * fs;
+        auto valueRow = [&](const char *cap, const std::string &val) {
+            ImGui::SetCursorPos(ImVec2(padX, vy + 1.0f * fs));
+            ImGui::PushStyleColor(ImGuiCol_Text, dimCol);
+            ImGui::TextUnformatted(cap);
+            ImGui::PopStyleColor();
+            ImGui::SetCursorPos(ImVec2(68.0f * fs, vy + 1.0f * fs));
+            ImGui::TextUnformatted(val.c_str());
+        };
+        if (fields.showFreq) {
+            valueRow("Freq", freqFor(selPtr->token, selPtr->type));
+            vy += valH;
+        }
+        if (fields.showBw) {
+            valueRow("BW", bwFor(selPtr->token, selPtr->type));
+            vy += valH;
+        }
+        if (fields.showMode) {
+            valueRow("Type", modeFor(selPtr->token, selPtr->type));
+        }
+    }
 
     ButtonRect rects[4];
     int nBtn = 0;
+    if (selPtr != nullptr) {
+        std::vector<PropButton> buttons = buttonsFor(selPtr->type, selPtr->branch, selPtr->recording);
+        nBtn = layoutButtons(buttons, selPtr->type, 8.0f * fs, w - 16.0f * fs, fontPx, rects, 4);
+    }
     float btnBaseY = pTop + propsH - 58.0f * fs;
-    if (sel >= 0 && sel < n) {
-        const TreeRow &r = rows[(size_t)sel];
-        bool rec = r.recording;
-        std::vector<PropButton> buttons = buttonsFor(r.type, r.branch, rec);
-        nBtn = layoutButtons(buttons, r.type, 8.0f * fs, w - 16.0f * fs, fontPx, rects, 4);
-    }
-
-    std::vector<std::string> dropItems;
-    float dropX = 0.0f;
-    float dropY = 0.0f;
-    float dropW = 0.0f;
-    float dropH = 0.0f;
-    bool dropWasOpen = groupDropOpen;
-    bool menuWasOpen = menuOpen;
-    if (groupDropOpen) {
-        dropX = 8.0f * fs;
-        dropW = 200.0f * fs;
-        std::vector<std::string> items;
-        bool isBookmark = sel >= 0 && rows[(size_t)sel].type == ItemType::Bookmark;
-        items.push_back(isBookmark ? "Move to.." : "Bookmark..");
-        BookmarkNames groupNames;
-        GetCubicSDR().getBookmarkMgr().getGroups(groupNames);
-        for (size_t g = 0; g < groupNames.size(); g++) {
-            items.push_back(groupNames[g]);
-        }
-        items.push_back("(New Group..)");
-        float listH = (float)items.size() * rowH;
-        float maxH = 8.0f * rowH;
-        if (listH > maxH) {
-            listH = maxH;
-        }
-        float choiceTop = btnBaseY - oy;
-        for (int i = 0; i < nBtn; i++) {
-            if (rects[i].id == PropButton::GroupChoice) {
-                choiceTop = btnBaseY - oy + (float)rects[i].row * (btnH + 6.0f * fs);
-            }
-        }
-        dropY = choiceTop - 4.0f * fs - listH;
-        if (dropY < searchH + 4.0f * fs) {
-            dropY = searchH + 4.0f * fs;
-        }
-        if (inPanel && edges.wheelRotV != 0) {
-            groupDropScroll -= (float)edges.wheelRotV / 120.0f * rowH;
-        }
-        float maxDrop = (float)items.size() * rowH - listH;
-        if (groupDropScroll < 0.0f) {
-            groupDropScroll = 0.0f;
-        }
-        if (groupDropScroll > maxDrop) {
-            groupDropScroll = maxDrop > 0.0f ? maxDrop : 0.0f;
-        }
-        dropItems = items;
-        dropH = listH;
-        if (edges.leftPressed && inPanel) {
-            int opt = -1;
-            if (lx >= dropX && lx < dropX + dropW && ly >= dropY && ly < dropY + listH) {
-                opt = (int)((ly - dropY + groupDropScroll) / rowH);
-            }
-            if (opt >= 1 && opt < (int)items.size() - 1) {
-                if (sel >= 0) {
-                    bookmarkInto(rows[(size_t)sel].token, items[(size_t)opt]);
-                }
-                groupDropOpen = false;
-            } else if (opt == (int)items.size() - 1) {
-                std::string src;
-                if (sel >= 0) {
-                    src = rows[(size_t)sel].token;
-                }
-                BookmarkNames names;
-                GetCubicSDR().getBookmarkMgr().getGroups(names);
-                std::string name = "Group " + std::to_string(names.size() + 1);
-                GetCubicSDR().getBookmarkMgr().addGroup(name);
-                if (!src.empty()) {
-                    bookmarkInto(src, name);
-                }
-                groupDropOpen = false;
-            } else {
-                bool onButton = false;
-                for (int i = 0; i < nBtn; i++) {
-                    if (rects[i].id == PropButton::GroupChoice) {
-                        float by = btnBaseY + (float)rects[i].row * (btnH + 6.0f * fs);
-                        if (lx >= rects[i].x0 && lx < rects[i].x1 && ly >= by && ly < by + btnH) {
-                            onButton = true;
-                        }
+    for (int i = 0; i < nBtn; i++) {
+        float by = btnBaseY + (float)rects[i].row * (btnH + 6.0f * fs);
+        ImGui::SetCursorPos(ImVec2(rects[i].x0, by));
+        if (rects[i].id == PropButton::GroupChoice && selPtr != nullptr) {
+            ImGui::SetNextItemWidth(rects[i].x1 - rects[i].x0);
+            std::string preview = buttonLabel(PropButton::GroupChoice, selPtr->type);
+            if (ImGui::BeginCombo("##bmgroup", preview.c_str())) {
+                comboOpen = true;
+                ImGui::Selectable(preview.c_str(), false, ImGuiSelectableFlags_Disabled);
+                BookmarkNames groupNames;
+                GetCubicSDR().getBookmarkMgr().getGroups(groupNames);
+                for (size_t g = 0; g < groupNames.size(); g++) {
+                    if (ImGui::Selectable(groupNames[g].c_str())) {
+                        bookmarkInto(selPtr->token, groupNames[g]);
                     }
                 }
-                if (!onButton) {
-                    groupDropOpen = false;
+                if (ImGui::Selectable("(New Group..)")) {
+                    BookmarkNames names;
+                    GetCubicSDR().getBookmarkMgr().getGroups(names);
+                    std::string name = "Group " + std::to_string(names.size() + 1);
+                    GetCubicSDR().getBookmarkMgr().addGroup(name);
+                    bookmarkInto(selPtr->token, name);
                 }
+                ImGui::EndCombo();
             }
-        }
-        for (int i = 0; i < edges.numKeys; i++) {
-            if (edges.keys[i] == EditKey::Escape) {
-                groupDropOpen = false;
+            if (ImGui::IsItemHovered()) {
+                anyHand = true;
             }
-        }
-    }
-
-    if (edges.leftPressed && inPanel && !dropWasOpen && !menuOpen) {
-        for (int i = 0; i < nBtn; i++) {
-            float by = btnBaseY + (float)rects[i].row * (btnH + 6.0f * fs);
-            if (lx >= rects[i].x0 && lx < rects[i].x1 && ly >= by - oy && ly < by - oy + btnH) {
+        } else if (selPtr != nullptr) {
+            std::string label = buttonLabel(rects[i].id, selPtr->type);
+            if (ImGui::Button(label.c_str(), ImVec2(rects[i].x1 - rects[i].x0, btnH))) {
                 pressButton(rects[i].id);
-                n = (int)rows.size();
-                break;
+            }
+            if (ImGui::IsItemHovered()) {
+                anyHand = true;
             }
         }
     }
 
-    if (!dropWasOpen && !menuOpen) {
-        float contentH = (float)n * rowH;
-        if (scrollY < 0.0f) {
-            scrollY = 0.0f;
-        }
-        float maxScroll = contentH - treeH;
-        if (maxScroll < 0.0f) {
-            maxScroll = 0.0f;
-        }
-        if (scrollY > maxScroll) {
-            scrollY = maxScroll;
-        }
-        if (inTree && edges.wheelRotV != 0) {
-            scrollY -= (float)edges.wheelRotV / 120.0f * rowH * 3.0f;
-            if (scrollY < 0.0f) {
-                scrollY = 0.0f;
-            }
-            if (scrollY > maxScroll) {
-                scrollY = maxScroll;
-            }
-        }
-        bool onScrollBar = contentH > treeH && inPanel && lx >= w - 12.0f * fs
-            && ly >= treeY - oy && ly < treeY - oy + treeH;
-        if (contentH > treeH) {
-            float thumbH = treeH * treeH / contentH;
-            if (thumbH < 20.0f) {
-                thumbH = 20.0f;
-            }
-            float thumbTop = treeY - oy + scrollY / contentH * treeH;
-            if (edges.leftPressed && onScrollBar) {
-                if (ly >= thumbTop && ly < thumbTop + thumbH) {
-                    dragScroll = true;
-                    dragGrabY = ly - thumbTop;
-                } else {
-                    scrollY = (ly - (treeY - oy)) / treeH * contentH - treeH * 0.5f;
-                    if (scrollY < 0.0f) {
-                        scrollY = 0.0f;
-                    }
-                    if (scrollY > maxScroll) {
-                        scrollY = maxScroll;
-                    }
-                }
-            }
-        }
-        if (dragScroll) {
-            if (edges.leftReleased) {
-                dragScroll = false;
-            } else if (contentH > treeH) {
-                scrollY = (ly - (treeY - oy) - dragGrabY) / treeH * contentH;
-                if (scrollY < 0.0f) {
-                    scrollY = 0.0f;
-                }
-                if (scrollY > maxScroll) {
-                    scrollY = maxScroll;
-                }
-            }
-        }
-        int hover = -1;
-        if (inTree) {
-            int row = (int)((ly - (treeY - oy) + scrollY) / rowH);
-            if (row >= 0 && row < n) {
-                hover = row;
-            }
-        }
-        bool doublePressed = edges.leftPressed && edges.leftClicks >= 2;
-        if (doublePressed && inTree && hover >= 0 && !onScrollBar) {
-            const TreeRow &r = rows[(size_t)hover];
-            if (r.type == ItemType::Branch) {
-                branchExpanded[(int)r.branch] = !branchExpanded[(int)r.branch];
-                rebuild();
-                n = (int)rows.size();
-            } else if (r.type == ItemType::Group) {
-                bool exp = GetCubicSDR().getBookmarkMgr().getExpandState(r.group);
-                GetCubicSDR().getBookmarkMgr().setExpandState(r.group, !exp);
-                rebuild();
-                n = (int)rows.size();
-            } else {
-                activateRow(hover);
-            }
-        } else if (edges.leftPressed && inTree && hover >= 0 && !onScrollBar) {
-            const TreeRow &r = rows[(size_t)hover];
-            float twistX = 12.0f * fs + (float)r.depth * (18.0f * fs);
-            bool expandable = r.type == ItemType::Branch || r.type == ItemType::Group;
-            if (expandable && lx < twistX + 8.0f * fs) {
-                if (r.type == ItemType::Branch) {
-                    branchExpanded[(int)r.branch] = !branchExpanded[(int)r.branch];
-                } else {
-                    bool exp = GetCubicSDR().getBookmarkMgr().getExpandState(r.group);
-                    GetCubicSDR().getBookmarkMgr().setExpandState(r.group, !exp);
-                }
-                rebuild();
-                n = (int)rows.size();
-            } else {
-                selectRow(hover);
-                if (dragSourceAllowed(r.type)) {
-                    dragArmed = true;
-                    dragRow = hover;
-                    pressX = lx;
-                    pressY = ly;
-                }
-            }
-        }
-        if (dragArmed && !dragging && edges.leftReleased) {
-            dragArmed = false;
-            dragRow = -1;
-        }
-    }
-
-    if (dragArmed && !dragging && (lx != pressX || ly != pressY)) {
-        float dx = lx - pressX;
-        float dy = ly - pressY;
-        if (dx * dx + dy * dy > 16.0f * fs * fs) {
-            dragging = true;
-        }
-    }
-    if (dragging && edges.leftReleased) {
-        dragging = false;
-        dragArmed = false;
-        int target = -1;
-        if (inTree) {
-            int row = (int)((ly - (treeY - oy) + scrollY) / rowH);
-            if (row >= 0 && row < n) {
-                target = row;
-            }
-        }
-        if (target >= 0 && dragRow >= 0 && dragRow < n) {
-            const TreeRow &src = rows[(size_t)dragRow];
-            const TreeRow &dst = rows[(size_t)target];
-            if (resolveDrop(src.type, dst.type, dst.branch) != DropAction::None) {
-                std::string group = dst.group;
-                if (group.empty() && dst.type == ItemType::Branch) {
-                    group = "Unnamed";
-                }
-                bookmarkInto(src.token, group);
-            }
-        }
-        dragRow = -1;
-    }
-
-    if (edges.rightPressed && inTree && !menuWasOpen && !dropWasOpen
-        && ((float)n * rowH <= treeH || lx < w - 12.0f * fs)) {
-        int row = (int)((ly - (treeY - oy) + scrollY) / rowH);
-        if (row >= 0 && row < n) {
-            const TreeRow &r = rows[(size_t)row];
-            if (r.type == ItemType::Branch && r.branch == Branch::Bookmarks) {
-                selectRow(row);
-                menuOpen = true;
-                menuX = lx;
-                menuY = ly;
-            }
-        }
-    }
-    if (menuOpen) {
-        if ((edges.leftPressed || edges.rightPressed) && inPanel) {
-            if (edges.leftPressed && lx >= menuX && lx < menuX + 160.0f * fs && ly >= menuY
-                && ly < menuY + rowH) {
-                addGroupHere("Group " + std::to_string(rows.size() + 1));
-            }
-            menuOpen = false;
-        }
-        for (int i = 0; i < edges.numKeys; i++) {
-            if (edges.keys[i] == EditKey::Escape) {
-                menuOpen = false;
-            }
-        }
-    }
-
-    bool takeTreeKeys =
-        !searchWasFocused && !labelWasEditing && !dropWasOpen && !menuWasOpen;
-    if (takeTreeKeys) {
+    if (!searchActive && !labelEditing && !comboOpen && !ctxOpen) {
         for (int i = 0; i < edges.numKeys; i++) {
             if (edges.keys[i] == EditKey::Delete) {
                 removeRow(sel);
             } else if (edges.keys[i] == EditKey::Enter) {
                 activateRow(sel);
-            } else if (edges.keys[i] == EditKey::Escape) {
-                dragging = false;
-                dragArmed = false;
-                dragRow = -1;
             }
         }
     }
 
-    dl->AddRectFilled(ImVec2(ox, oy), ImVec2(ox + w, oy + h), bgCol);
-    dl->PushClipRect(ImVec2(ox, oy), ImVec2(ox + w, oy + h), true);
-
-    float clearX = ox + w - 14.0f * fs;
-    float clearY = oy + searchH * 0.5f;
-    dl->AddRectFilled(
-        ImVec2(ox, oy + 2.0f * fs), ImVec2(ox + w, oy + searchH - 2.0f * fs), fieldCol, 4.0f);
-    dl->AddRect(
-        ImVec2(ox, oy + 2.0f * fs), ImVec2(ox + w, oy + searchH - 2.0f * fs), lineCol, 4.0f);
-    float textRight = searchHasText ? clearX - 12.0f * fs : ox + w;
-    if (searchFocused) {
-        if (!anyOverlayOpen()) {
-            ImGui::SetKeyboardFocusHere();
-        }
-        ImGui::SetCursorPos(ImVec2(6.0f * fs, 2.0f * fs));
-        ImGui::SetNextItemWidth(textRight - ox - 6.0f * fs);
-        ImGui::PushFont(imguiSansFont(), fontPx);
-        ImGui::PushStyleColor(ImGuiCol_FrameBg, IM_COL32(0, 0, 0, 0));
-        ImGui::PushStyleColor(ImGuiCol_Text, textCol);
-        ImGui::PushStyleColor(ImGuiCol_TextDisabled, dimCol);
-        ImGui::PushStyleColor(ImGuiCol_TextSelectedBg, bandCol);
-        ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.0f);
-        ImGui::PushStyleVar(
-            ImGuiStyleVar_FramePadding, ImVec2(0.0f, (searchH - 4.0f * fs - fontPx) * 0.5f));
-        ImGui::PushID(searchEpoch);
-        ImGui::InputTextWithHint(
-            "##search", "Search..", searchBuf, sizeof(searchBuf), ImGuiInputTextFlags_AutoSelectAll);
-        bool escOut = !anyOverlayOpen() && ImGui::IsKeyPressed(ImGuiKey_Escape, false)
-            && ImGui::IsItemDeactivated();
-        ImGui::PopID();
-        ImGui::PopStyleVar(2);
-        ImGui::PopStyleColor(4);
-        ImGui::PopFont();
-        if (escOut) {
-            std::strncpy(searchBuf, lastSearch.c_str(), sizeof(searchBuf) - 1);
-            searchBuf[sizeof(searchBuf) - 1] = '\0';
-            searchFocused = false;
-            searchEpoch++;
-        }
-    } else {
-        dl->PushClipRect(ImVec2(ox, oy), ImVec2(textRight, oy + searchH), true);
-        if (searchHasText) {
-            drawProportionalText(
-                dl, searchBuf, ox + 6.0f * fs, clearY, fontPx, textCol, TextAlign::Left);
-        } else {
-            drawProportionalText(dl, "Search..", ox + 6.0f * fs, clearY, fontPx, dimCol, TextAlign::Left);
-        }
-        dl->PopClipRect();
-    }
-    if (searchHasText) {
-        float dx = lx + ox - clearX;
-        float dy = ly + oy - clearY;
-        float rr = 10.0f * fs;
-        bool hovX = inPanel && dx * dx + dy * dy <= rr * rr;
-        dl->AddCircleFilled(ImVec2(clearX, clearY), 8.0f * fs, hovX ? textCol : dimCol);
-        dl->AddLine(ImVec2(clearX - 3.5f * fs, clearY - 3.5f * fs),
-            ImVec2(clearX + 3.5f * fs, clearY + 3.5f * fs), bgCol, 2.0f);
-        dl->AddLine(ImVec2(clearX + 3.5f * fs, clearY - 3.5f * fs),
-            ImVec2(clearX - 3.5f * fs, clearY + 3.5f * fs), bgCol, 2.0f);
-    }
-    dl->AddLine(ImVec2(ox, oy + searchH), ImVec2(ox + w, oy + searchH), lineCol);
-
-    int hover = -1;
-    if (inTree && !groupDropOpen && !menuOpen) {
-        int row = (int)((ly - (treeY - oy) + scrollY) / rowH);
-        if (row >= 0 && row < n) {
-            hover = row;
-        }
-    }
-    dl->PushClipRect(ImVec2(ox, treeY), ImVec2(ox + w, treeY + treeH), true);
-    for (int i = 0; i < n; i++) {
-        const TreeRow &r = rows[(size_t)i];
-        float ry = treeY - scrollY + (float)i * rowH;
-        if (ry + rowH < treeY || ry > treeY + treeH) {
-            continue;
-        }
-        if (i == sel) {
-            dl->AddRectFilled(ImVec2(ox, ry), ImVec2(ox + w, ry + rowH), selectCol);
-        } else if (i == hover) {
-            dl->AddRectFilled(ImVec2(ox, ry), ImVec2(ox + w, ry + rowH), hoverCol);
-        }
-        float baseIndent = (float)r.depth * indent;
-        if (r.type == ItemType::Branch || r.type == ItemType::Group) {
-            float tx = ox + 12.0f * fs + baseIndent;
-            float ty = ry + rowH * 0.5f;
-            if (r.expanded) {
-                dl->AddTriangleFilled(ImVec2(tx - 5.0f, ty - 3.0f), ImVec2(tx + 5.0f, ty - 3.0f),
-                    ImVec2(tx, ty + 4.0f), dimCol);
-            } else {
-                dl->AddTriangleFilled(ImVec2(tx - 3.0f, ty - 5.0f), ImVec2(tx - 3.0f, ty + 5.0f),
-                    ImVec2(tx + 4.0f, ty), dimCol);
-            }
-        }
-        float lx0 = ox + 24.0f * fs + baseIndent;
-        if (r.recording) {
-            dl->AddCircleFilled(ImVec2(lx0 + 4.0f * fs, ry + rowH * 0.5f), 4.0f * fs, recCol);
-            lx0 += 14.0f * fs;
-        }
-        drawProportionalText(
-            dl, wstringToUtf8(r.label).c_str(), lx0, ry + rowH * 0.5f, fontPx, textCol, TextAlign::Left);
-    }
-    dl->PopClipRect();
-
-    if (dragging && dragRow >= 0 && dragRow < n && inPanel) {
-        std::string utf8 = wstringToUtf8(rows[(size_t)dragRow].label);
-        float gw = imguiSansFont()->CalcTextSizeA(fontPx, FLT_MAX, 0.0f, utf8.c_str()).x + 16.0f * fs;
-        float gx = ox + lx + 8.0f * fs;
-        float gy = oy + ly;
-        dl->AddRectFilled(
-            ImVec2(gx, gy - 11.0f * fs), ImVec2(gx + gw, gy + 11.0f * fs), fieldCol, 4.0f);
-        dl->AddRect(ImVec2(gx, gy - 11.0f * fs), ImVec2(gx + gw, gy + 11.0f * fs), lineCol, 4.0f);
-        drawProportionalText(dl, utf8.c_str(), gx + 6.0f * fs, gy, fontPx, textCol, TextAlign::Left);
-    }
-
-    float contentH = (float)n * rowH;
-    if (contentH > treeH) {
-        float thumbH = treeH * treeH / contentH;
-        if (thumbH < 20.0f) {
-            thumbH = 20.0f;
-        }
-        float thumbY = treeY + scrollY / contentH * treeH;
-        dl->AddRectFilled(
-            ImVec2(ox + w - 12.0f * fs, treeY), ImVec2(ox + w, treeY + treeH), trackCol, 4.0f);
-        dl->AddRectFilled(ImVec2(ox + w - 10.0f * fs, thumbY), ImVec2(ox + w - 2.0f * fs, thumbY + thumbH),
-            dimCol, 4.0f);
-    }
-    dl->AddLine(ImVec2(ox, pTop), ImVec2(ox + w, pTop), lineCol);
-
-    if (showLabel) {
-        drawProportionalText(
-            dl, "Label", ox + 8.0f * fs, labelY + labelH * 0.5f, fontPx, dimCol, TextAlign::Left);
-        dl->AddRectFilled(ImVec2(ox + 68.0f * fs, labelY), ImVec2(ox + w - 8.0f * fs, labelY + labelH),
-            fieldCol, 4.0f);
-        dl->AddRect(ImVec2(ox + 68.0f * fs, labelY), ImVec2(ox + w - 8.0f * fs, labelY + labelH), lineCol,
-            4.0f);
-        if (labelEditing) {
-            if (!anyOverlayOpen()) {
-                ImGui::SetKeyboardFocusHere();
-            }
-            ImGui::SetCursorPos(ImVec2(74.0f * fs, labelY - oy));
-            ImGui::SetNextItemWidth(ox + w - 8.0f * fs - (ox + 74.0f * fs));
-            ImGui::PushFont(imguiSansFont(), fontPx);
-            ImGui::PushStyleColor(ImGuiCol_FrameBg, IM_COL32(0, 0, 0, 0));
-            ImGui::PushStyleColor(ImGuiCol_Text, textCol);
-            ImGui::PushStyleColor(ImGuiCol_TextSelectedBg, bandCol);
-            ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.0f);
-            ImGui::PushStyleVar(
-                ImGuiStyleVar_FramePadding, ImVec2(0.0f, (labelH - fontPx) * 0.5f));
-            ImGui::PushID(labelEpoch);
-            bool done = ImGui::InputText(
-                "##label", labelBuf, sizeof(labelBuf), ImGuiInputTextFlags_EnterReturnsTrue);
-            ImGui::PopID();
-            ImGui::PopStyleVar(2);
-            ImGui::PopStyleColor(3);
-            ImGui::PopFont();
-            if (done) {
-                commitLabel();
-            } else if (!anyOverlayOpen() && ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
-                labelEditing = false;
-            }
-        } else {
-            drawProportionalText(dl, labelBuf, ox + 74.0f * fs, labelY + labelH * 0.5f, fontPx, textCol,
-                TextAlign::Left);
-        }
-    }
-    bool anyBtnHover = false;
-    if (sel >= 0 && sel < n) {
-        const TreeRow &r = rows[(size_t)sel];
-        float vy = pTop + 34.0f * fs;
-        auto valueAt = [&](const std::string &text) {
-            drawProportionalText(
-                dl, text.c_str(), ox + 68.0f * fs, vy + valH * 0.5f, fontPx, textCol, TextAlign::Left);
-        };
-        if (fields.showFreq) {
-            drawProportionalText(
-                dl, "Freq", ox + 8.0f * fs, vy + valH * 0.5f, fontPx, dimCol, TextAlign::Left);
-            valueAt(freqFor(r.token, r.type));
-            vy += valH;
-        }
-        if (fields.showBw) {
-            drawProportionalText(dl, "BW", ox + 8.0f * fs, vy + valH * 0.5f, fontPx, dimCol, TextAlign::Left);
-            valueAt(bwFor(r.token, r.type));
-            vy += valH;
-        }
-        if (fields.showMode) {
-            drawProportionalText(
-                dl, "Type", ox + 8.0f * fs, vy + valH * 0.5f, fontPx, dimCol, TextAlign::Left);
-            valueAt(modeFor(r.token, r.type));
-        }
-        for (int i = 0; i < nBtn; i++) {
-            float by = btnBaseY + (float)rects[i].row * (btnH + 6.0f * fs);
-            bool hovBtn = inPanel && lx >= rects[i].x0 && lx < rects[i].x1 && ly >= by - oy
-                && ly < by - oy + btnH;
-            anyBtnHover = anyBtnHover || hovBtn;
-            dl->AddRectFilled(ImVec2(ox + rects[i].x0, by), ImVec2(ox + rects[i].x1, by + btnH),
-                hovBtn ? hoverCol : btnCol, 4.0f);
-            dl->AddRect(
-                ImVec2(ox + rects[i].x0, by), ImVec2(ox + rects[i].x1, by + btnH), lineCol, 4.0f);
-            drawProportionalText(dl, buttonLabel(rects[i].id, r.type).c_str(),
-                ox + (rects[i].x0 + rects[i].x1) * 0.5f, by + btnH * 0.5f, fontPx, textCol,
-                TextAlign::Center);
-        }
-    }
-
-    if (groupDropOpen) {
-        dl->AddRectFilled(ImVec2(ox + dropX, oy + dropY), ImVec2(ox + dropX + dropW, oy + dropY + dropH),
-            fieldCol, 4.0f);
-        dl->AddRect(ImVec2(ox + dropX, oy + dropY), ImVec2(ox + dropX + dropW, oy + dropY + dropH), lineCol,
-            4.0f);
-        dl->PushClipRect(ImVec2(ox + dropX, oy + dropY), ImVec2(ox + dropX + dropW, oy + dropY + dropH),
-            true);
-        for (size_t i = 0; i < dropItems.size(); i++) {
-            float iy = oy + dropY - groupDropScroll + (float)i * rowH;
-            if (iy + rowH < oy + dropY || iy > oy + dropY + dropH) {
-                continue;
-            }
-            bool hovOpt = inPanel && lx >= dropX && lx < dropX + dropW && ly >= iy - oy
-                && ly < iy - oy + rowH;
-            if (hovOpt) {
-                dl->AddRectFilled(
-                    ImVec2(ox + dropX, iy), ImVec2(ox + dropX + dropW, iy + rowH), hoverCol);
-            }
-            drawProportionalText(dl, dropItems[i].c_str(), ox + dropX + 8.0f * fs, iy + rowH * 0.5f, fontPx,
-                i == 0 ? dimCol : textCol, TextAlign::Left);
-        }
-        dl->PopClipRect();
-    }
-
-    if (menuOpen) {
-        float mX = ox + menuX;
-        float mY = oy + menuY;
-        dl->AddRectFilled(ImVec2(mX, mY), ImVec2(mX + 160.0f * fs, mY + rowH), fieldCol, 4.0f);
-        dl->AddRect(ImVec2(mX, mY), ImVec2(mX + 160.0f * fs, mY + rowH), lineCol, 4.0f);
-        bool hovItem = inPanel && lx >= menuX && lx < menuX + 160.0f * fs && ly >= menuY
-            && ly < menuY + rowH;
-        if (hovItem) {
-            dl->AddRectFilled(ImVec2(mX, mY), ImVec2(mX + 160.0f * fs, mY + rowH), hoverCol, 4.0f);
-        }
-        drawProportionalText(
-            dl, "Add Group", mX + 8.0f * fs, mY + rowH * 0.5f, fontPx, textCol, TextAlign::Left);
-    }
-    bool hovSearch = inPanel && ly >= 0.0f && ly < searchH;
-    bool hovLabel = showLabel && inPanel && lx >= labelX && lx < w - 8.0f * fs && ly >= labelY - oy
-        && ly < labelY - oy + labelH;
-    if (anyBtnHover) {
+    if (anyHand) {
         requestCursor(SHELL_CURSOR_HAND);
-    } else if (hovSearch || hovLabel) {
+    } else if (anyText) {
         requestCursor(SHELL_CURSOR_IBEAM);
     } else {
         requestCursor(SHELL_CURSOR_ARROW);
     }
-    dl->PopClipRect();
-
+    ImGui::PopStyleColor(themeColors);
+    ImGui::PopFont();
     ImGui::End();
     ImGui::PopStyleVar(2);
 }
