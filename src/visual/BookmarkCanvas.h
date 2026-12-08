@@ -32,6 +32,8 @@ public:
 
 private:
     void drawView(const BgfxEdges &edges, float mx, float my) override;
+    void drawTreeRow(int row, bool &ctxOpen);
+    void acceptDrop(const BookmarkTree::TreeRow &dst);
     void rebuild();
     void selectRow(int row);
     void activateRow(int row);
@@ -57,26 +59,15 @@ private:
     bool branchExpanded[4] = {true, true, true, true};
 
     int sel = -1;
-    float scrollY = 0.0f;
     char searchBuf[256] = {0};
-    bool searchFocused = false;
+    bool searchActive = false;
     int searchEpoch = 0;
     std::string lastSearch;
     char labelBuf[256] = {0};
+    std::string committedLabel;
     bool labelEditing = false;
+    bool focusLabelOnce = false;
     int labelEpoch = 0;
-    bool groupDropOpen = false;
-    float groupDropScroll = 0.0f;
-    bool dragging = false;
-    bool dragArmed = false;
-    bool dragScroll = false;
-    float dragGrabY = 0.0f;
-    float pressX = 0.0f;
-    float pressY = 0.0f;
-    int dragRow = -1;
-    bool menuOpen = false;
-    float menuX = 0.0f;
-    float menuY = 0.0f;
 
     std::atomic<bool> doUpdate{false};
 };
