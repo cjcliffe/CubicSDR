@@ -20,8 +20,7 @@ public:
     void initProperties(ModemArgInfoList newArgs, const DemodulatorInstancePtr &demodInstance);
     void setCollapsed(bool state);
     bool isCollapsed() const;
-    void fitColumns(int widthPx = -1);
-    bool capturesKeys() const { return editRow >= 0 || dropRow >= 0; }
+    bool capturesKeys() const { return editingUI; }
     void updateTheme();
     int collapsedWidth() const;
     int expandedWidth() const;
@@ -29,24 +28,16 @@ public:
 private:
     void drawView(const BgfxEdges &edges, float mx, float my) override;
     void applyWrite(const std::string &key, const std::string &value);
-    void beginEditRow(int row);
-    void commitEditRow();
+    void commitRowValue(ModemProps::GridRow &row);
+    void drawPropRow(ModemProps::GridRow &row, bool escNow, bool &anyHover);
     void commitEditors() override;
 
     std::string title = "Modem Settings";
     std::vector<ModemProps::GridRow> rows;
     DemodulatorInstancePtr demodContext;
     bool collapsed = false;
-    float scrollY = 0.0f;
-    float labelFrac = 0.45f;
-    int editRow = -1;
-    char editBuf[512] = {0};
-    int editEpoch = 0;
-    int dropRow = -1;
-    float dropScroll = 0.0f;
-    bool dragScroll = false;
-    float dragGrabY = 0.0f;
-    int tipRow = -2;
+    int rebuildEpoch = 0;
+    bool editingUI = false;
 
     bool audioEnumerated = false;
     std::vector<std::pair<std::string, std::string>> audioOutputs;
