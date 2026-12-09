@@ -341,6 +341,9 @@ AppConfig::AppConfig() {
     fontScale.store(0);
     snap.store(1);
     centerFreq.store(98000000); // Middle of the FM broadcast band (88-108 MHz).
+    viewCenterFreq.store(98000000);
+    viewBandwidth.store(300000);
+    viewZoomed.store(false);
     waterfallLinesPerSec.store(DEFAULT_WATERFALL_LPS);
     spectrumAvgSpeed.store(0.5f);
     dbOffset.store(0);
@@ -505,6 +508,30 @@ void AppConfig::setCenterFreq(long long freqVal) {
 
 long long AppConfig::getCenterFreq() {
     return centerFreq.load();
+}
+
+void AppConfig::setViewCenterFreq(long long freqVal) {
+    viewCenterFreq.store(freqVal);
+}
+
+long long AppConfig::getViewCenterFreq() {
+    return viewCenterFreq.load();
+}
+
+void AppConfig::setViewBandwidth(long long bandwidthVal) {
+    viewBandwidth.store(bandwidthVal);
+}
+
+long long AppConfig::getViewBandwidth() {
+    return viewBandwidth.load();
+}
+
+void AppConfig::setViewZoomed(bool zoomed) {
+    viewZoomed.store(zoomed);
+}
+
+bool AppConfig::getViewZoomed() {
+    return viewZoomed.load();
 }
 
 
@@ -688,6 +715,9 @@ bool AppConfig::save() {
     *window_node->newChild("font_scale") = fontScale.load();
     *window_node->newChild("snap") = snap.load();
     *window_node->newChild("center_freq") = centerFreq.load();
+    *window_node->newChild("view_center_freq") = viewCenterFreq.load();
+    *window_node->newChild("view_bandwidth") = viewBandwidth.load();
+    *window_node->newChild("view_zoomed") = viewZoomed.load();
     *window_node->newChild("last_device") = lastDeviceId;
     *window_node->newChild("waterfall_lps") = waterfallLinesPerSec.load();
     *window_node->newChild("spectrum_avg") = spectrumAvgSpeed.load();
@@ -886,6 +916,24 @@ bool AppConfig::load() {
             long long freqVal = 0;
             win_node->getNext("center_freq")->element()->get(freqVal);
             centerFreq.store(freqVal);
+        }
+
+        if (win_node->hasAnother("view_center_freq")) {
+            long long viewFreqVal = 0;
+            win_node->getNext("view_center_freq")->element()->get(viewFreqVal);
+            viewCenterFreq.store(viewFreqVal);
+        }
+
+        if (win_node->hasAnother("view_bandwidth")) {
+            long long viewBandwidthVal = 0;
+            win_node->getNext("view_bandwidth")->element()->get(viewBandwidthVal);
+            viewBandwidth.store(viewBandwidthVal);
+        }
+
+        if (win_node->hasAnother("view_zoomed")) {
+            int viewZoomedVal = 0;
+            win_node->getNext("view_zoomed")->element()->get(viewZoomedVal);
+            viewZoomed.store(viewZoomedVal != 0);
         }
 
         if (win_node->hasAnother("last_device")) {
