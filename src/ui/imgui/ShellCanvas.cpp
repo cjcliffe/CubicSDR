@@ -160,7 +160,12 @@ void ShellCanvas::attachPanel(int panelId, PanelView *panel) {
             }
         };
         panel->onFocusRequest = [panel]() { panel->setFocused(true); };
-        panel->onHelpTip = [](const std::string &tip) { menuState().statusText = tip; };
+        panel->onHelpTip = [](const std::string &tip) {
+            if (GetCubicSDR().getConfig()->getShowTips()) {
+                menuState().statusText = tip;
+            }
+        };
+        panel->onToast = [this](const std::string &tip) { showToast(tip); };
         panel->onDeferAction = [this](std::function<void()> action) { deferred.push_back(action); };
     }
 }
@@ -441,6 +446,7 @@ void ShellCanvas::render() {
     drawMenuStrip(0.0f, 0.0f, (float)clientW, kMenuStripH,
         [this](std::function<void()> action) { deferred.push_back(action); });
     drawStatusStrip(0.0f, (float)clientH - kStatusStripH, (float)clientW, kStatusStripH);
+    drawToast((float)clientW, (float)clientH, nowS);
 #if ENABLE_DIGITAL_LAB
     drawDigitalConsoles((float)clientW, (float)clientH);
 #endif
@@ -558,6 +564,9 @@ void ShellCanvas::feedMotion(float x, float y, bool shift, bool alt) {
     lastMouseX = x;
     lastMouseY = y;
     mouseIn = true;
+    lastMouseMoveS =
+        std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    toastText.clear();
     if (inputCaptured(lastMouseX, lastMouseY)) {
         return;
     }
@@ -679,6 +688,9 @@ void ShellCanvas::feedWheel(float x, float y, float rotX, float rotY, bool shift
     altDown = alt;
     lastMouseX = x;
     lastMouseY = y;
+    lastMouseMoveS =
+        std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    toastText.clear();
     if (inputCaptured(lastMouseX, lastMouseY)) {
         wheelX += rotX;
         wheelY += rotY;
@@ -721,6 +733,80 @@ void ShellCanvas::feedLeave() {
     lastMouseX = -1.0f;
     lastMouseY = -1.0f;
     applyCursor(-1);
+    clearToast();
+}
+
+void ShellCanvas::showToast(const std::string &tip) {
+    if (tip.empty()) {
+        return;
+    }
+    if (!GetCubicSDR().getConfig()->getShowTips()) {
+        return;
+    }
+    toastPending = tip;
+}
+
+void ShellCanvas::clearToast() {
+    toastText.clear();
+    toastPending.clear();
+    toastShownS = 0.0;
+}
+
+void ShellCanvas::drawToast(float ww, float wh, double nowS) {
+    if (!toastPending.empty() && nowS - lastMouseMoveS >= 0.5) {
+        if (!leftDown && !rightDown && !middleDown) {
+            toastText = toastPending;
+            toastShownS = nowS;
+        }
+        toastPending.clear();
+    }
+    if (toastText.empty()) {
+        return;
+    }
+    if (!GetCubicSDR().getConfig()->getShowTips()) {
+        return;
+    }
+    float alpha = (float)((nowS - toastShownS) / 0.25);
+    if (alpha > 1.0f) {
+        alpha = 1.0f;
+    }
+    ImGui::PushFont(imguiSansFont(), 18.0f);
+    ImVec2 textSize = ImGui::CalcTextSize(toastText.c_str());
+    ImGui::PopFont();
+    float padX = 14.0f;
+    float boxW = textSize.x + padX * 2.0f;
+    const float maxBoxW = 560.0f;
+    if (boxW > maxBoxW) {
+        boxW = maxBoxW;
+    }
+    ImGui::PushStyleVar(ImGuiStyleVar_Alpha, alpha);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(padX, 10.0f));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 8.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 1.0f);
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, IM_COL32(18, 18, 26, 235));
+    ImGui::PushStyleColor(ImGuiCol_Border, IM_COL32(255, 255, 255, 48));
+    ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32(240, 240, 245, 255));
+    ImGui::SetNextWindowPos(ImVec2(ww * 0.5f, wh - kStatusStripH - 10.0f), ImGuiCond_Always, ImVec2(0.5f, 1.0f));
+    ImGui::SetNextWindowSize(ImVec2(boxW, 0.0f), ImGuiCond_Always);
+    bool begun = ImGui::Begin("##hovertip", nullptr,
+        ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove
+            | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse
+            | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoInputs
+            | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_AlwaysAutoResize);
+    if (begun) {
+        ImGui::PushFont(imguiSansFont(), 18.0f);
+        ImGui::TextWrapped("%s", toastText.c_str());
+        ImGui::PopFont();
+        ImGui::Spacing();
+        ImGui::PushFont(imguiSansFont(), 13.0f);
+        ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32(150, 150, 160, 255));
+        ImGui::TextWrapped("%s", "You can turn these popups off under Settings > Show Hover Tips.");
+        ImGui::PopStyleColor();
+        ImGui::PopFont();
+    }
+    ImGui::End();
+    ImGui::PopStyleColor(3);
+    ImGui::PopStyleVar(4);
 }
 
 void ShellCanvas::feedFocus(bool focused) {

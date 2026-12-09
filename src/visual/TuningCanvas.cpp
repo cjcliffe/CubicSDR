@@ -527,7 +527,7 @@ void TuningCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
 
     bool haveTip = view.hoverState != TUNING_HOVER_NONE;
     const char *tip = haveTip ? hoverTip(view.hoverState) : "";
-    if (!haveTip && !view.helpTip.empty()) {
+    if (!haveTip && !view.helpTip.empty() && isMouseInView()) {
         tip = view.helpTip.c_str();
         haveTip = true;
     }
@@ -541,6 +541,9 @@ void TuningCanvas::onEnterView() {
     view.hoverIndex = 0;
     view.hoverState = TUNING_HOVER_NONE;
     view.currentPPM = GetCubicSDR().getPPM();
+    if (!view.helpTip.empty()) {
+        showHelpTip(view.helpTip);
+    }
     requestCursor(SHELL_CURSOR_ARROW);
     requestFocus();
 }

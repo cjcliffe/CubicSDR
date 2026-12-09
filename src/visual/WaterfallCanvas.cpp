@@ -392,6 +392,7 @@ void WaterfallCanvas::updateHoverState(float mx01) {
 }
 
 void WaterfallCanvas::onEnterView() {
+    PanelView::onEnterView();
     requestCursor(SHELL_CURSOR_CROSS);
     requestFocus();
 }

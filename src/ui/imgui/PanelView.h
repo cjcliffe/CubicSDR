@@ -99,6 +99,7 @@ public:
     std::function<void(int)> onCursorRequest;
     std::function<void()> onFocusRequest;
     std::function<void(const std::string &)> onHelpTip;
+    std::function<void(const std::string &)> onToast;
     std::function<void(std::function<void()>)> onDeferAction;
 
 protected:
@@ -125,6 +126,7 @@ private:
     float sizeH;
     float scaleFactor;
     int lastCursor = -1;
+    bool toastArmed = false;
 };
 
 inline PanelView::PanelView()
@@ -259,6 +261,9 @@ inline void PanelView::showHelpTip(const std::string &tip) {
     if (onHelpTip) {
         onHelpTip(tip);
     }
+    if (toastArmed && !tip.empty() && onToast) {
+        onToast(tip);
+    }
 }
 
 inline void PanelView::requestFocus() {
@@ -330,7 +335,9 @@ inline void PanelView::feedEnter(bool shift, bool alt) {
     shiftDown = shift;
     altDown = alt;
     mouseInView = true;
+    toastArmed = true;
     onEnterView();
+    toastArmed = false;
 }
 
 inline void PanelView::feedLeave() {

@@ -261,6 +261,7 @@ void GainCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
 }
 
 void GainCanvas::onEnterView() {
+    PanelView::onEnterView();
     requestCursor(SHELL_CURSOR_CROSS);
     requestFocus();
 }

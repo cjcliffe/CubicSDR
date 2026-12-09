@@ -243,6 +243,7 @@ void SpectrumCanvas::updateCursor(bool left, bool right) {
 }
 
 void SpectrumCanvas::onEnterView() {
+    PanelView::onEnterView();
     requestCursor(SHELL_CURSOR_CROSS);
     lastCursor = (int)SHELL_CURSOR_CROSS;
     requestFocus();

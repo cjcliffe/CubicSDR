@@ -217,6 +217,7 @@ void MeterCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
 }
 
 void MeterCanvas::onEnterView() {
+    PanelView::onEnterView();
     requestCursor(SHELL_CURSOR_CROSS);
     requestFocus();
 }

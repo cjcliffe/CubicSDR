@@ -15,6 +15,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <string>
 #include <vector>
 
 class ShellCanvas {
@@ -42,6 +43,8 @@ public:
     void feedBackendKey(const KeyEvent &event, bool down);
     void feedBackendText(const char *utf8);
     void broadcastModifiers(bool shift, bool alt);
+    void showToast(const std::string &tip);
+    void clearToast();
 
     std::function<void(int, float)> onSplitChanged;
     std::function<void(int)> onSplitDoubleClick;
@@ -62,6 +65,7 @@ private:
     void refreshLayout();
     int dividerAt(float x, float y) const;
     void updateHover(PanelView *hovered, bool shift, bool alt);
+    void drawToast(float ww, float wh, double nowS);
 
     SizerLayout::Layout tree;
     std::map<int, std::unique_ptr<PanelView>> panels;
@@ -98,6 +102,11 @@ private:
     bool cursorSuppressed = false;
     bool vsyncEnabled = true;
     std::vector<std::function<void()>> deferred;
+
+    std::string toastText;
+    std::string toastPending;
+    double toastShownS = 0.0;
+    double lastMouseMoveS = 0.0;
 
     ImguiKeyPress dialogKeys[16];
     int numDialogKeys;
