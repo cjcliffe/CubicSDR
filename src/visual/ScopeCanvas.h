@@ -20,8 +20,8 @@ public:
     ~ScopeCanvas() override;
 
     // Public because AppFrame::OnGlobalKeyDown/OnGlobalKeyUp forward here.
-    void OnKeyDown(KeyEvent& event);
-    void OnKeyUp(KeyEvent& event);
+    void OnKeyDown(KeyEvent& event) override;
+    void OnKeyUp(KeyEvent& event) override;
 
     void setDeviceName(std::string device_name);
     void setPPMMode(bool ppmMode_in);

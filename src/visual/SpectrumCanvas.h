@@ -21,8 +21,8 @@ public:
     ~SpectrumCanvas() override;
 
     // Public because AppFrame::OnGlobalKeyDown/OnGlobalKeyUp forward here.
-    void OnKeyDown(KeyEvent& event);
-    void OnKeyUp(KeyEvent& event);
+    void OnKeyDown(KeyEvent& event) override;
+    void OnKeyUp(KeyEvent& event) override;
     void syncModifiers(bool shift, bool alt) override;
 
     void attachWaterfallCanvas(WaterfallCanvas *canvas_in);

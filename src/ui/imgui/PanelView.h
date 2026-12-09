@@ -10,6 +10,8 @@
 #include <functional>
 #include <string>
 
+struct KeyEvent;
+
 enum class EditKey { Delete, Enter, Escape };
 
 enum ShellCursor : int {
@@ -89,6 +91,8 @@ public:
     virtual void feedEnter(bool shift, bool alt);
     virtual void feedLeave();
     virtual void feedFocus(bool focused);
+    virtual void OnKeyDown(KeyEvent &event);
+    virtual void OnKeyUp(KeyEvent &event);
 
     virtual BgfxEdges takeEdges();
 
@@ -344,6 +348,12 @@ inline void PanelView::feedLeave() {
 
 inline void PanelView::feedFocus(bool focusedIn) {
     setFocused(focusedIn);
+}
+
+inline void PanelView::OnKeyDown(KeyEvent &) {
+}
+
+inline void PanelView::OnKeyUp(KeyEvent &) {
 }
 
 inline BgfxEdges PanelView::takeEdges() {

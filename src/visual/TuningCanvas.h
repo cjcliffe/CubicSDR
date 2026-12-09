@@ -29,8 +29,8 @@ public:
 
     void setHelpTip(std::string tip);
     void setHalfBand(bool hb);
-    void OnKeyDown(KeyEvent &event);
-    void OnKeyUp(KeyEvent &event);
+    void OnKeyDown(KeyEvent &event) override;
+    void OnKeyUp(KeyEvent &event) override;
     ActiveState getHoverState();
 
     void frameUpdate() override;

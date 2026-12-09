@@ -2469,22 +2469,13 @@ int AppFrame::OnGlobalKeyDown(KeyEvent &event) {
     //Re-dispatch the key events if the mouse cursor is within a given
     //widget region, effectively activating its specific key shortcuts,
     //which else are overridden by this global key handler.
-    if (demodTuner->isMouseInView()) {
-        demodTuner->OnKeyDown(event);
-    } else if (waterfallCanvas->isMouseInView()) {
-        waterfallCanvas->OnKeyDown(event);
-    }
-    else if (spectrumCanvas->isMouseInView()) {
-        spectrumCanvas->OnKeyDown(event);
-    }
-    else if (scopeCanvas->isMouseInView()) {
-        scopeCanvas->OnKeyDown(event);
-    }
-    else if (demodWaterfallCanvas && demodWaterfallCanvas->isMouseInView()) {
-        demodWaterfallCanvas->OnKeyDown(event);
-    }
-    else if (demodSpectrumCanvas && demodSpectrumCanvas->isMouseInView()) {
-        demodSpectrumCanvas->OnKeyDown(event);
+    PanelView *keyTargets[] = {demodTuner, waterfallCanvas, spectrumCanvas, scopeCanvas, demodWaterfallCanvas,
+        demodSpectrumCanvas};
+    for (PanelView *target : keyTargets) {
+        if (target != nullptr && target->isMouseInView()) {
+            target->OnKeyDown(event);
+            break;
+        }
     }
 
     // Unmatched keys pass through so their CHAR event still generates;
@@ -2669,26 +2660,14 @@ int AppFrame::OnGlobalKeyUp(KeyEvent &event) {
     //Re-dispatch the key events if the mouse cursor is within a given
     //widget region, effectively activating its specific key shortcuts,
     //which else are overridden by this global key handler.
-    if (demodTuner->isMouseInView()) {
-        demodTuner->OnKeyUp(event);
+    PanelView *keyTargets[] = {demodTuner, waterfallCanvas, spectrumCanvas, scopeCanvas, demodWaterfallCanvas,
+        demodSpectrumCanvas};
+    for (PanelView *target : keyTargets) {
+        if (target != nullptr && target->isMouseInView()) {
+            target->OnKeyUp(event);
+            break;
+        }
     }
-    else if (waterfallCanvas->isMouseInView()) {
-        waterfallCanvas->OnKeyUp(event);
-    }
-    else if (spectrumCanvas->isMouseInView()) {
-        spectrumCanvas->OnKeyUp(event);
-    }
-    else if (scopeCanvas->isMouseInView()) {
-        scopeCanvas->OnKeyUp(event);
-    }
-    else if (demodWaterfallCanvas && demodWaterfallCanvas->isMouseInView()) {
-        demodWaterfallCanvas->OnKeyUp(event);
-    }
-    else if (demodSpectrumCanvas && demodSpectrumCanvas->isMouseInView()) {
-        demodSpectrumCanvas->OnKeyUp(event);
-    }
-    
-    // TODO: Catch key-ups outside of original target
 
     return 1;
 }
