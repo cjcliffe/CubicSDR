@@ -18,9 +18,8 @@
 
 ModeSelectorCanvas::ModeSelectorCanvas(const std::string &windowName)
     : PanelView(), viewName(windowName), numChoices(0), currentSelection(-1), toggleMode(false),
-      inputChanged(false), padX(4), padY(4), highlightColor(1, 1, 1), highlightOverride(false),
-      pulseMode(false), pulsePhase(0), disabled(false), pressed(false), originX(0.0f), lastMx(-FLT_MAX),
-      lastMy(-FLT_MAX) {
+      inputChanged(false), highlightColor(1, 1, 1), highlightOverride(false),
+      pulseMode(false), pulsePhase(0), disabled(false) {
     requestCursor(SHELL_CURSOR_HAND);
 }
 
@@ -44,10 +43,9 @@ void ModeSelectorCanvas::onEnterView() {
 
 void ModeSelectorCanvas::onLeaveView() {
     requestCursor(SHELL_CURSOR_CROSS);
-    pressed = false;
 }
 
-void ModeSelectorCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
+void ModeSelectorCanvas::drawView(const BgfxEdges &/*edges*/, float /*mx*/, float /*my*/) {
     ViewSize size = viewSize();
     ImGui::SetNextWindowPos(viewOrigin(), ImGuiCond_Always);
     ImGui::SetNextWindowSize(ImVec2((float)size.x, (float)size.y), ImGuiCond_Always);
@@ -55,109 +53,122 @@ void ModeSelectorCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
     ImGui::PushStyleVar(ImGuiStyleVar_WindowMinSize, ImVec2(0.0f, 0.0f));
     ImGui::Begin(viewName.c_str(), nullptr,
         ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize
-            | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoBringToFrontOnFocus);
+            | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoBringToFrontOnFocus
+            | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoScrollbar
+            | ImGuiWindowFlags_NoScrollWithMouse);
     ImVec2 origin = ImGui::GetWindowPos();
     ImVec2 wsize = ImGui::GetWindowSize();
     ImDrawList *dl = ImGui::GetWindowDrawList();
-    float lx = mx - origin.x;
-    float ly = my - origin.y;
-    bool hovered = isMouseInView() && lx >= 0.0f && ly >= 0.0f && lx < wsize.x && ly < wsize.y;
-    lastMx = lx;
-    lastMy = ly;
-    float my01b = 1.0f - ly / wsize.y;
-    int yval = ModeSelector::hoveredRow(my01b, numChoices, hovered);
 
-    if (edges.mouseLeft) {
-        pressed = false;
-    }
-    if (edges.leftPressed && hovered) {
-        pressed = true;
-        originX = mx;
-    }
-    if (edges.leftReleased && pressed) {
-        pressed = false;
-        bool isClick = ((mx - originX) / wsize.x) < 2.0f / wsize.y;
-        ModeSelector::ReleaseResult result =
-            ModeSelector::resolveRelease(currentSelection, yval, toggleMode, isClick, disabled);
-        if (result.changed) {
-            inputChanged = true;
+    const RGBA4f &bg = ThemeMgr::mgr.currentTheme->generalBackground;
+    const RGBA4f &text = ThemeMgr::mgr.currentTheme->text;
+    const RGBA4f &uiBtn = ThemeMgr::mgr.currentTheme->uiButton;
+    const RGBA4f &uiHov = ThemeMgr::mgr.currentTheme->uiHover;
+    const RGBA4f &offHue = highlightOverride ? highlightColor : uiHov;
+    const RGBA4f &onFill = highlightOverride ? highlightColor : uiBtn;
+    ImU32 bgCol = packColor(bg.r, bg.g, bg.b);
+    ImU32 black = packColor(0.0f, 0.0f, 0.0f);
+    ImU32 foreCol = packColor(text.r, text.g, text.b);
+    float w = wsize.x;
+    float h = wsize.y;
+    float ox = origin.x;
+    float oy = origin.y;
+    dl->AddRectFilled(ImVec2(ox, oy), ImVec2(ox + w, oy + h), bgCol);
+
+    float fontPx = (w < 30.0f || h < 200.0f) ? 16.0f : 18.0f;
+    int n = numChoices;
+    float rowH = n > 0 ? h / (float)n : h;
+    for (int i = 0; i < n; i++) {
+        float y0 = (float)i * rowH;
+        float y1 = (float)(i + 1) * rowH;
+        if (y1 <= y0 || w <= 0.0f) {
+            continue;
         }
-        currentSelection = result.selection;
-        requestCursor(SHELL_CURSOR_HAND);
-    }
-
-    ColorTheme *theme = ThemeMgr::mgr.currentTheme;
-    ImGui::GetWindowDrawList()->AddRectFilled(origin, ImVec2(origin.x + wsize.x, origin.y + wsize.y),
-        packColor(theme->generalBackground.r, theme->generalBackground.g,
-            theme->generalBackground.b));
-
-    for (int i = 0; i < numChoices; i++) {
-        ModeSelector::SelectorCell cell =
-            ModeSelector::selectorCell(i, numChoices, (double)wsize.x, (double)wsize.y, padX, padY);
-        float x0 = origin.x + (cell.outline[0] + 1.0f) * 0.5f * wsize.x;
-        float y0 = origin.y + (1.0f - cell.outline[1]) * 0.5f * wsize.y;
-        float x1 = origin.x + (cell.outline[4] + 1.0f) * 0.5f * wsize.x;
-        float y1 = origin.y + (1.0f - cell.outline[5]) * 0.5f * wsize.y;
-        float rx0 = roundf(x0 < x1 ? x0 : x1);
-        float ry0 = roundf(y0 < y1 ? y0 : y1);
-        float rx1 = roundf(x0 < x1 ? x1 : x0);
-        float ry1 = roundf(y0 < y1 ? y1 : y0);
-        float labelY = origin.y + (1.0f - cell.labelY) * 0.5f * wsize.y;
-        float labelX = origin.x + wsize.x * 0.5f;
-        bool rowHovered = (yval == i && !highlightOverride && !disabled);
-        if (rowHovered) {
-            ImU32 hc = packColor(theme->buttonHighlight.r, theme->buttonHighlight.g, theme->buttonHighlight.b);
-            dl->AddRectFilled(ImVec2(rx0, ry0), ImVec2(rx1, ry1), hc);
-            drawCenterText(dl, selections[i].label.c_str(), labelX, labelY, (float)cell.fontSize,
-                IM_COL32(0, 0, 0, 255));
+        bool on = (i == currentSelection);
+        bool pulsing = pulseMode && on && !disabled;
+        const char *label = selections[(size_t)i].label.c_str();
+        ImGui::PushID(i);
+        ImGui::SetCursorPos(ImVec2(0.0f, y0));
+        bool clicked = ImGui::InvisibleButton("##msbtn", ImVec2(w, y1 - y0));
+        bool hov = ImGui::IsItemHovered();
+        ImVec2 rmin = ImGui::GetItemRectMin();
+        ImVec2 rmax = ImGui::GetItemRectMax();
+        ImU32 bgc = 0;
+        bool fillIt = false;
+        if (!disabled && hov && !highlightOverride && !pulsing) {
+            bgc = packColor(uiHov.r, uiHov.g, uiHov.b);
+            fillIt = true;
+        } else if (on && !pulsing) {
+            bgc = disabled ? packColor(onFill.r, onFill.g, onFill.b, 0.3f)
+                           : packColor(onFill.r, onFill.g, onFill.b);
+            fillIt = true;
+        }
+        if (fillIt) {
+            dl->AddRectFilled(rmin, rmax, bgc, 0.0f);
+        }
+        if (!disabled && clicked) {
+            ModeSelector::ReleaseResult result =
+                ModeSelector::resolveRelease(currentSelection, i, toggleMode, true, disabled);
+            if (result.changed) {
+                inputChanged = true;
+            }
+            currentSelection = result.selection;
+        }
+        ImU32 ink;
+        if (disabled) {
+            ink = on ? packColor(0.0f, 0.0f, 0.0f, 0.3f)
+                     : packColor(offHue.r, offHue.g, offHue.b, 0.3f);
+        } else if (on && !pulsing) {
+            ink = highlightOverride ? black : foreCol;
         } else {
-            RGBA4f hc = theme->button;
-            if (highlightOverride) {
-                hc = highlightColor;
+            ink = (hov && !highlightOverride) ? foreCol : packColor(offHue.r, offHue.g, offHue.b);
+        }
+        drawProportionalText(
+            dl, label, (rmin.x + rmax.x) * 0.5f, (rmin.y + rmax.y) * 0.5f, fontPx, ink, TextAlign::Center);
+        if (pulsing) {
+            float blend = ModeSelector::pulseBlend(pulsePhase);
+            ImU32 fill = packColor(offHue.r, offHue.g, offHue.b, blend);
+            ImU32 over = packColor(0.0f, 0.0f, 0.0f, blend);
+            dl->AddRectFilled(rmin, rmax, fill, 0.0f);
+            drawProportionalText(dl, label, (rmin.x + rmax.x) * 0.5f, (rmin.y + rmax.y) * 0.5f,
+                fontPx, over, TextAlign::Center);
+        }
+        ImGui::PopID();
+    }
+    if (n > 0 && w > 1.0f && h > 1.0f) {
+        float dimA = disabled ? 0.3f : 1.0f;
+        ImU32 line = packColor(offHue.r, offHue.g, offHue.b, dimA);
+        auto need = [&](int r) {
+            bool onr = (r == currentSelection);
+            return !onr || (pulseMode && onr && !disabled);
+        };
+        float xa = ox + 0.5f;
+        float xb = ox + w - 0.5f;
+        auto yb = [&](int k) { return oy + roundf((float)k * rowH) + 0.5f; };
+        if (need(0)) {
+            dl->AddLine(ImVec2(xa, oy + 0.5f), ImVec2(xb, oy + 0.5f), line);
+        }
+        if (need(n - 1)) {
+            dl->AddLine(ImVec2(xa, oy + h - 0.5f), ImVec2(xb, oy + h - 0.5f), line);
+        }
+        for (int i = 1; i < n; i++) {
+            if (need(i - 1) || need(i)) {
+                dl->AddLine(ImVec2(xa, yb(i)), ImVec2(xb, yb(i)), line);
             }
-            if (pulseMode && i == currentSelection) {
-                ImU32 off = packColor(hc.r, hc.g, hc.b);
-                dl->AddRect(ImVec2(rx0, ry0), ImVec2(rx1, ry1), off, 0.0f, 0, 1.0f);
-                drawCenterText(
-                    dl, selections[i].label.c_str(), labelX, labelY, (float)cell.fontSize, off);
-                float blend = ModeSelector::pulseBlend(pulsePhase);
-                ImU32 on = packColor(hc.r, hc.g, hc.b, blend);
-                dl->AddRectFilled(ImVec2(rx0, ry0), ImVec2(rx1, ry1), on);
-                drawCenterText(dl, selections[i].label.c_str(), labelX, labelY, (float)cell.fontSize,
-                    packColor(0.0f, 0.0f, 0.0f, blend));
-            } else {
-                float alpha = 1.0f;
-                if (disabled) {
-                    hc = theme->button;
-                    alpha = 0.3f;
-                }
-                bool on = (i == currentSelection);
-                ImU32 col = packColor(hc.r, hc.g, hc.b, alpha);
-                if (on) {
-                    dl->AddRectFilled(ImVec2(rx0, ry0), ImVec2(rx1, ry1), col);
-                    drawCenterText(dl, selections[i].label.c_str(), labelX, labelY,
-                        (float)cell.fontSize, packColor(0.0f, 0.0f, 0.0f, alpha));
-                } else {
-                    dl->AddRect(ImVec2(rx0, ry0), ImVec2(rx1, ry1), col, 0.0f, 0, 1.0f);
-                    drawCenterText(
-                        dl, selections[i].label.c_str(), labelX, labelY, (float)cell.fontSize, col);
-                }
+        }
+        for (int i = 0; i < n; i++) {
+            if (!need(i)) {
+                continue;
             }
+            float ya = (i == 0) ? oy + 0.5f : yb(i);
+            float yb2 = (i == n - 1) ? oy + h - 0.5f : yb(i + 1);
+            dl->AddLine(ImVec2(xa, ya), ImVec2(xa, yb2), line);
+            dl->AddLine(ImVec2(xb, ya), ImVec2(xb, yb2), line);
         }
     }
     ImGui::End();
     ImGui::PopStyleVar(2);
 }
-
-int ModeSelectorCanvas::getHoveredSelection() {
-    ViewSize size = viewSize();
-    if (size.x <= 0 || size.y <= 0) {
-        return -1;
-    }
-    float my01b = 1.0f - lastMy / (float)size.y;
-    return ModeSelector::hoveredRow(my01b, numChoices, isMouseInView());
-}
-
 void ModeSelectorCanvas::setHelpTip(std::string tip) {
     helpTip = tip;
 }
@@ -217,11 +228,6 @@ bool ModeSelectorCanvas::modeChanged() const {
 
 void ModeSelectorCanvas::clearModeChanged() {
     inputChanged = false;
-}
-
-void ModeSelectorCanvas::setPadding(float padX_in, float padY_in) {
-    padX = padX_in;
-    padY = padY_in;
 }
 
 void ModeSelectorCanvas::setHighlightColor(const RGBA4f& hc) {
