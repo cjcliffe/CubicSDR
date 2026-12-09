@@ -828,18 +828,10 @@ bool LogoPanel::valid() const {
 }
 
 void LogoPanel::drawView(const BgfxEdges & /*edges*/, float /*mx*/, float /*my*/) {
-    ViewSize size = viewSize();
-    ImGui::SetNextWindowPos(viewOrigin(), ImGuiCond_Always);
-    ImGui::SetNextWindowSize(ImVec2((float)size.x, (float)size.y), ImGuiCond_Always);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowMinSize, ImVec2(0.0f, 0.0f));
-    ImGui::Begin("Logo", nullptr,
-        ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize
-            | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBackground
-            | ImGuiWindowFlags_NoBringToFrontOnFocus);
-    ImVec2 origin = ImGui::GetWindowPos();
-    ImVec2 wsize = ImGui::GetWindowSize();
-    ImDrawList *dl = ImGui::GetWindowDrawList();
+    ImVec2 origin;
+    ImVec2 wsize;
+    ImDrawList *dl = nullptr;
+    beginPanelView("Logo", origin, wsize, dl);
     dl->AddRectFilled(origin, ImVec2(origin.x + wsize.x, origin.y + wsize.y), bgColor);
     if (!attempted && bgfxBackendIsReady() && !imagePath.empty()) {
         attempted = true;
@@ -861,6 +853,5 @@ void LogoPanel::drawView(const BgfxEdges & /*edges*/, float /*mx*/, float /*my*/
         ImVec2 minPt(origin.x + (wsize.x - dw) * 0.5f, origin.y + (wsize.y - dh) * 0.5f);
         dl->AddImage(imguiTextureId(tex), minPt, ImVec2(minPt.x + dw, minPt.y + dh));
     }
-    ImGui::End();
-    ImGui::PopStyleVar(2);
+    endPanelView();
 }

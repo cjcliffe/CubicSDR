@@ -362,16 +362,10 @@ void TuningCanvas::frameUpdate() {
 }
 
 void TuningCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
-    ViewSize size = viewSize();
-    ImGui::SetNextWindowPos(viewOrigin(), ImGuiCond_Always);
-    ImGui::SetNextWindowSize(ImVec2((float)size.x, (float)size.y), ImGuiCond_Always);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowMinSize, ImVec2(0.0f, 0.0f));
-    ImGui::Begin("Tuner", nullptr,
-        ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize
-            | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoBringToFrontOnFocus);
-    ImVec2 origin = ImGui::GetWindowPos();
-    ImVec2 wsize = ImGui::GetWindowSize();
+    ImVec2 origin;
+    ImVec2 wsize;
+    ImDrawList *dl = nullptr;
+    beginPanelView("Tuner", origin, wsize, dl);
     float lx = mx - origin.x;
     float ly = my - origin.y;
     bool tunerHovered = isMouseInView() && lx >= 0.0f && ly >= 0.0f && lx < wsize.x && ly < wsize.y;
@@ -461,7 +455,7 @@ void TuningCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
     ThemeColor barDown{theme->tuningBarDown.r, theme->tuningBarDown.g, theme->tuningBarDown.b};
     ThemeColor bg{theme->generalBackground.r, theme->generalBackground.g, theme->generalBackground.b};
     ImU32 textCol = packColor(theme->text.r, theme->text.g, theme->text.b);
-    ImGui::GetWindowDrawList()->AddRectFilled(
+    dl->AddRectFilled(
         origin, ImVec2(origin.x + wsize.x, origin.y + wsize.y), packColor(bg.r, bg.g, bg.b));
 
     auto activeDemod = GetCubicSDR().getDemodMgr().getCurrentModem();
@@ -473,7 +467,7 @@ void TuningCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
     long long center = GetCubicSDR().getFrequency();
     int snap = GetCubicSDR().getFrequencySnap();
 
-    TunerFrame f{ImGui::GetWindowDrawList(), origin.x, origin.y, wsize.x, wsize.y};
+    TunerFrame f{dl, origin.x, origin.y, wsize.x, wsize.y};
     ThemeColor clr = view.top ? barUp : barDown;
     for (const BarGroup &g : kBarGroups) {
         drawBarQuads(f, TunerLayout::tunerBarQuads(g.start, g.end, g.count, g.dp, g.w, true, true),
@@ -529,8 +523,7 @@ void TuningCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
     drawTunerGrid(f, kBwCount, kBwDP, kBwW);
     drawTunerDigits(f, center, kFreqCount, kCenterDP, kCenterW, fontScale, textCol);
     drawTunerGrid(f, kFreqCount, kCenterDP, kCenterW);
-    ImGui::End();
-    ImGui::PopStyleVar(2);
+    endPanelView();
 
     bool haveTip = view.hoverState != TUNING_HOVER_NONE;
     const char *tip = haveTip ? hoverTip(view.hoverState) : "";

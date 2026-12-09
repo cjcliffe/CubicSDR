@@ -131,16 +131,10 @@ void GainCanvas::setLevel(float mx01, float my01) {
 }
 
 void GainCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
-    ViewSize size = viewSize();
-    ImGui::SetNextWindowPos(viewOrigin(), ImGuiCond_Always);
-    ImGui::SetNextWindowSize(ImVec2((float)size.x, (float)size.y), ImGuiCond_Always);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowMinSize, ImVec2(0.0f, 0.0f));
-    ImGui::Begin("Gain", nullptr,
-        ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize
-            | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoBringToFrontOnFocus);
-    ImVec2 origin = ImGui::GetWindowPos();
-    ImVec2 wsize = ImGui::GetWindowSize();
+    ImVec2 origin;
+    ImVec2 wsize;
+    ImDrawList *dl = nullptr;
+    beginPanelView("Gain", origin, wsize, dl);
     float lx = mx - origin.x;
     float ly = my - origin.y;
     bool hovered = isMouseInView() && lx >= 0.0f && ly >= 0.0f && lx < wsize.x && ly < wsize.y;
@@ -210,10 +204,10 @@ void GainCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
     ColorTheme *theme = ThemeMgr::mgr.currentTheme;
     ThemeColor bg{theme->generalBackground.r, theme->generalBackground.g, theme->generalBackground.b};
     ThemeColor level{theme->meterLevel.r, theme->meterLevel.g, theme->meterLevel.b};
-    ImGui::GetWindowDrawList()->AddRectFilled(
+    dl->AddRectFilled(
         origin, ImVec2(origin.x + wsize.x, origin.y + wsize.y), packColor(bg.r, bg.g, bg.b));
 
-    PanelFrame f{ImGui::GetWindowDrawList(), origin.x, origin.y, wsize.x, wsize.y};
+    PanelFrame f{dl, origin.x, origin.y, wsize.x, wsize.y};
     ImU32 bgL = packColor(bg.r, bg.g, bg.b);
     ImU32 bgR = packColor(bg.r * 0.5f, bg.g * 0.5f, bg.b * 0.5f);
     f.dl->AddRectFilledMultiColor(ImVec2(f.nx(-1.0f), f.ny(1.0f)), ImVec2(f.nx(1.0f), f.ny(-1.0f)), bgL, bgR, bgR, bgL);
@@ -263,8 +257,7 @@ void GainCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
         centerText(f, g.name.c_str(), cx, f.ny((float)layout.labY), fontPx);
         centerText(f, GainSlider::gainLabelText(g.value).c_str(), cx, f.ny((float)layout.valY), fontPx);
     }
-    ImGui::End();
-    ImGui::PopStyleVar(2);
+    endPanelView();
 
     if (!gainPressedHere && !helpTip.empty() && hovered) {
         showHelpTip(helpTip);
