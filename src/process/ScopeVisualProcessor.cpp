@@ -122,6 +122,11 @@ void ScopeVisualProcessor::process() {
         if (spectrumEnabled) {
             iMax = audioInputData->data.size();
 
+            unsigned int wantFft = scopeSpectrumFftSize(audioInputData->inputRate);
+            if (wantFft != fftSize) {
+                setup((int)wantFft);
+            }
+
             if (audioInputData->channels==1) {
                 for (i = 0; i < fftSize; i++) {
                     if (i < iMax) {
@@ -191,16 +196,30 @@ void ScopeVisualProcessor::process() {
             fft_floor_ma = fft_floor_ma + (fft_floor - fft_floor_ma) * 0.05;
             fft_floor_maa = fft_floor_maa + (fft_floor_ma - fft_floor_maa) * 0.05;
 
-            unsigned int outSize = scopeSpectrumOutSize(fftSize / 2, renderData->sampleRate, renderData->inputRate);
-            
-            if (renderData->waveform_points.size() != outSize*2) {
-                renderData->waveform_points.resize(outSize*2);
+            unsigned int usedBins = scopeSpectrumOutSize(fftSize / 2, renderData->sampleRate, renderData->inputRate);
+            const unsigned int displayCount = SCOPE_SPECTRUM_DISPLAY_BINS;
+
+            if (spectrumNorm.size() < usedBins) {
+                spectrumNorm.resize(usedBins);
             }
-            
-            for (i = 0; i < outSize; i++) {
-                float v = (log10(fft_result_maa[i]+0.25 - (fft_floor_maa-0.75)) / log10((fft_ceil_maa+0.25) - (fft_floor_maa-0.75)));
-                renderData->waveform_points[i * 2] = scopePointX(i, outSize);
-                renderData->waveform_points[i * 2 + 1] = v;
+
+            for (i = 0; i < usedBins; i++) {
+                spectrumNorm[i] = (log10(fft_result_maa[i]+0.25 - (fft_floor_maa-0.75)) / log10((fft_ceil_maa+0.25) - (fft_floor_maa-0.75)));
+            }
+
+            if (spectrumValues.size() < displayCount) {
+                spectrumValues.resize(displayCount);
+            }
+
+            scopeResampleLinear(spectrumNorm.data(), usedBins, displayCount, spectrumValues.data());
+
+            if (renderData->waveform_points.size() != displayCount*2) {
+                renderData->waveform_points.resize(displayCount*2);
+            }
+
+            for (i = 0; i < displayCount; i++) {
+                renderData->waveform_points[i * 2] = scopePointX(i, displayCount);
+                renderData->waveform_points[i * 2 + 1] = spectrumValues[i];
             }
             
             renderData->fft_floor = fft_floor_maa;
