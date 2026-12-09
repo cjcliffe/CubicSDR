@@ -10,6 +10,8 @@
 #include <functional>
 #include <string>
 
+struct KeyEvent;
+
 enum class EditKey { Delete, Enter, Escape };
 
 enum ShellCursor : int {
@@ -69,11 +71,15 @@ public:
 
     ViewSize viewSize() const;
     ImVec2 viewOrigin() const;
+    void beginPanelView(const char *name, ImVec2 &origin, ImVec2 &wsize, ImDrawList* &dl,
+        ImGuiWindowFlags extra = ImGuiWindowFlags_None);
+    void endPanelView();
     float contentScale() const;
     void setViewRect(float x, float y, float w, float h, float scale);
     void requestCursor(int cursorId);
     int currentCursor() const;
     void requestFocus();
+    void setHelpTip(std::string tip);
     void showHelpTip(const std::string &tip);
     void deferAction(std::function<void()> action);
     virtual void commitEditors();
@@ -85,6 +91,8 @@ public:
     virtual void feedEnter(bool shift, bool alt);
     virtual void feedLeave();
     virtual void feedFocus(bool focused);
+    virtual void OnKeyDown(KeyEvent &event);
+    virtual void OnKeyUp(KeyEvent &event);
 
     virtual BgfxEdges takeEdges();
 
@@ -97,6 +105,8 @@ protected:
     virtual void drawView(const BgfxEdges &edges, float mx, float my) = 0;
     virtual void onEnterView();
     virtual void onLeaveView();
+
+    std::string helpTip;
 
 private:
     BgfxEdges pending;
@@ -199,6 +209,27 @@ inline ViewSize PanelView::viewSize() const {
 
 inline ImVec2 PanelView::viewOrigin() const {
     return ImVec2(originX, originY);
+}
+
+inline void PanelView::beginPanelView(const char *name, ImVec2 &origin, ImVec2 &wsize,
+    ImDrawList* &dl, ImGuiWindowFlags extra) {
+    ViewSize size = viewSize();
+    ImGui::SetNextWindowPos(viewOrigin(), ImGuiCond_Always);
+    ImGui::SetNextWindowSize(ImVec2((float)size.x, (float)size.y), ImGuiCond_Always);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowMinSize, ImVec2(0.0f, 0.0f));
+    ImGui::Begin(name, nullptr,
+        ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize
+            | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoBringToFrontOnFocus
+            | extra);
+    origin = ImGui::GetWindowPos();
+    wsize = ImGui::GetWindowSize();
+    dl = ImGui::GetWindowDrawList();
+}
+
+inline void PanelView::endPanelView() {
+    ImGui::End();
+    ImGui::PopStyleVar(2);
 }
 
 inline void PanelView::setViewRect(float x, float y, float w, float h, float scale) {
@@ -319,13 +350,26 @@ inline void PanelView::feedFocus(bool focusedIn) {
     setFocused(focusedIn);
 }
 
+inline void PanelView::OnKeyDown(KeyEvent &) {
+}
+
+inline void PanelView::OnKeyUp(KeyEvent &) {
+}
+
 inline BgfxEdges PanelView::takeEdges() {
     BgfxEdges edges = pending;
     pending = BgfxEdges();
     return edges;
 }
 
+inline void PanelView::setHelpTip(std::string tip) {
+    helpTip = tip;
+}
+
 inline void PanelView::onEnterView() {
+    if (!helpTip.empty()) {
+        showHelpTip(helpTip);
+    }
 }
 
 inline void PanelView::onLeaveView() {

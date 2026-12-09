@@ -280,17 +280,11 @@ void SpectrumCanvas::OnKeyUp(KeyEvent& event) {
 }
 
 void SpectrumCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
-    ViewSize size = viewSize();
-    ImGui::SetNextWindowPos(viewOrigin(), ImGuiCond_Always);
-    ImGui::SetNextWindowSize(ImVec2((float)size.x, (float)size.y), ImGuiCond_Always);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowMinSize, ImVec2(0.0f, 0.0f));
-    ImGui::Begin(viewName.c_str(), nullptr,
-        ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize
-            | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoBringToFrontOnFocus);
-    ImVec2 origin = ImGui::GetWindowPos();
-    ImVec2 wsize = ImGui::GetWindowSize();
-    SpecFrame f{ImGui::GetWindowDrawList(), origin.x, origin.y, wsize.x, wsize.y};
+    ImVec2 origin;
+    ImVec2 wsize;
+    ImDrawList *dl = nullptr;
+    beginPanelView(viewName.c_str(), origin, wsize, dl);
+    SpecFrame f{dl, origin.x, origin.y, wsize.x, wsize.y};
     float lx = mx - origin.x;
     float ly = my - origin.y;
     bool hovered = isMouseInView() && lx >= 0.0f && ly >= 0.0f && lx < wsize.x && ly < wsize.y;
@@ -601,6 +595,5 @@ void SpectrumCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
         drawTrackedText(f.dl, db.floor.c_str(), f.ox + chipW * 0.5f, f.oy + wsize.y - chipH * 0.5f,
             chipFontPx, IM_COL32_WHITE, TextAlign::Right);
     }
-    ImGui::End();
-    ImGui::PopStyleVar(2);
+    endPanelView();
 }

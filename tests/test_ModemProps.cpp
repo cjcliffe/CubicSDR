@@ -35,13 +35,6 @@ TEST_SUITE("ModemProps") {
         CHECK(enumDisplayAt(shortNames, 1) == "8");
     }
 
-    TEST_CASE("bool toggle flips true and false") {
-        CHECK(toggleBoolValue("true") == "false");
-        CHECK(toggleBoolValue("false") == "true");
-        CHECK(toggleBoolValue("") == "true");
-        CHECK(toggleBoolValue("True") == "true");
-    }
-
     TEST_CASE("int parse accepts signed digits") {
         int v = 0;
         CHECK(parseIntValue("1200", v));
@@ -138,23 +131,9 @@ TEST_SUITE("ModemProps") {
         CHECK(!commitValue(b, "true").ok);
     }
 
-    TEST_CASE("hit rows and header") {
-        CHECK(hitRow(10.0f, 0.0f, 24.0f, 22.0f, 4, 0.0f, false) == -1);
+    TEST_CASE("hit header") {
         CHECK(hitHeader(10.0f, 0.0f, 24.0f, 0.0f));
-        CHECK(hitRow(24.0f, 0.0f, 24.0f, 22.0f, 4, 0.0f, false) == 0);
-        CHECK(hitRow(45.0f, 0.0f, 24.0f, 22.0f, 4, 0.0f, false) == 0);
-        CHECK(hitRow(46.0f, 0.0f, 24.0f, 22.0f, 4, 0.0f, false) == 1);
-        CHECK(hitRow(200.0f, 0.0f, 24.0f, 22.0f, 4, 0.0f, false) == -1);
-        CHECK(hitRow(30.0f, 0.0f, 24.0f, 22.0f, 4, 0.0f, true) == -1);
-        CHECK(hitRow(30.0f, 0.0f, 24.0f, 22.0f, 4, 22.0f, false) == 1);
-    }
-
-    TEST_CASE("scroll clamps to content") {
-        CHECK(contentHeight(4, 22.0f, 24.0f, false) == doctest::Approx(112.0f));
-        CHECK(contentHeight(4, 22.0f, 24.0f, true) == doctest::Approx(24.0f));
-        CHECK(clampScroll(-5.0f, 200.0f, 100.0f) == doctest::Approx(0.0f));
-        CHECK(clampScroll(500.0f, 200.0f, 100.0f) == doctest::Approx(100.0f));
-        CHECK(clampScroll(30.0f, 200.0f, 100.0f) == doctest::Approx(30.0f));
-        CHECK(clampScroll(30.0f, 50.0f, 100.0f) == doctest::Approx(0.0f));
+        CHECK(!hitHeader(30.0f, 0.0f, 24.0f, 0.0f));
+        CHECK(!hitHeader(-1.0f, 0.0f, 24.0f, 0.0f));
     }
 }

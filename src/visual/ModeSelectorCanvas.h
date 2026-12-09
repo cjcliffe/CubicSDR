@@ -24,8 +24,6 @@ public:
     ModeSelectorCanvas(const std::string &windowName = "ModeSelector");
     ~ModeSelectorCanvas() override;
 
-    void setHelpTip(std::string tip);
-
     void addChoice(int value, std::string label);
     void addChoice(std::string label);
     void setSelection(const std::string& label);
@@ -51,7 +49,6 @@ private:
     void onLeaveView() override;
 
     std::string viewName;
-    std::string helpTip;
     int numChoices;
     int currentSelection;
     bool toggleMode;

@@ -26,8 +26,6 @@ public:
     void setShowUserInput(bool showUserInput_in);
     void setSnapOffset(float snapOffset_in);
 
-    void setHelpTip(std::string tip);
-
 private:
     void drawView(const BgfxEdges &edges, float mx, float my) override;
     void onEnterView() override;
@@ -48,5 +46,4 @@ private:
     bool showUserInput = true;
     bool pressedHere = false;
     bool rightPressedHere = false;
-    std::string helpTip;
 };

@@ -739,19 +739,11 @@ void BookmarkCanvas::drawTreeRow(int i, bool &ctxOpen) {
 
 void BookmarkCanvas::drawView(const BgfxEdges &edges, float /*mx*/, float /*my*/) {
     using namespace BookmarkTree;
-    ViewSize size = viewSize();
-    ImGui::SetNextWindowPos(viewOrigin(), ImGuiCond_Always);
-    ImGui::SetNextWindowSize(ImVec2((float)size.x, (float)size.y), ImGuiCond_Always);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowMinSize, ImVec2(0.0f, 0.0f));
-    ImGui::Begin("Bookmarks", nullptr,
-        ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize
-            | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoBringToFrontOnFocus
-            | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoScrollbar
-            | ImGuiWindowFlags_NoScrollWithMouse);
-    ImVec2 origin = ImGui::GetWindowPos();
-    ImVec2 wsize = ImGui::GetWindowSize();
-    ImDrawList *dl = ImGui::GetWindowDrawList();
+    ImVec2 origin;
+    ImVec2 wsize;
+    ImDrawList *dl = nullptr;
+    beginPanelView("Bookmarks", origin, wsize, dl,
+        ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
 
     const RGBA4f &bg = ThemeMgr::mgr.currentTheme->generalBackground;
     const RGBA4f &text = ThemeMgr::mgr.currentTheme->text;
@@ -968,6 +960,5 @@ void BookmarkCanvas::drawView(const BgfxEdges &edges, float /*mx*/, float /*my*/
     }
     ImGui::PopStyleColor(themeColors);
     ImGui::PopFont();
-    ImGui::End();
-    ImGui::PopStyleVar(2);
+    endPanelView();
 }

@@ -318,14 +318,8 @@ bool ScopeCanvas::getShowDb() const {
     return showDb;
 }
 
-void ScopeCanvas::setHelpTip(std::string tip) {
-    helpTip = tip;
-}
-
 void ScopeCanvas::onEnterView() {
-    if (!helpTip.empty()) {
-        showHelpTip(helpTip);
-    }
+    PanelView::onEnterView();
     requestCursor(SHELL_CURSOR_SIZEWE);
 }
 
@@ -347,17 +341,10 @@ void ScopeCanvas::OnKeyUp(KeyEvent& event) {
 }
 
 void ScopeCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
-    ViewSize size = viewSize();
-    ImGui::SetNextWindowPos(viewOrigin(), ImGuiCond_Always);
-    ImGui::SetNextWindowSize(ImVec2((float)size.x, (float)size.y), ImGuiCond_Always);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowMinSize, ImVec2(0.0f, 0.0f));
-    ImGui::Begin("Scope", nullptr,
-        ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize
-            | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoBringToFrontOnFocus);
-    ImVec2 origin = ImGui::GetWindowPos();
-    ImVec2 wsize = ImGui::GetWindowSize();
-    ImDrawList *dl = ImGui::GetWindowDrawList();
+    ImVec2 origin;
+    ImVec2 wsize;
+    ImDrawList *dl = nullptr;
+    beginPanelView("Scope", origin, wsize, dl);
     float lx = mx - origin.x;
     float ly = my - origin.y;
     bool hovered = isMouseInView() && lx >= 0.0f && ly >= 0.0f && lx < wsize.x && ly < wsize.y;
@@ -416,7 +403,7 @@ void ScopeCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
     ThemeColor text{theme->text.r, theme->text.g, theme->text.b};
     float fillAlpha = theme->fftFill.a;
     double fontScale = FontScale::getScaleFactor();
-    ImGui::GetWindowDrawList()->AddRectFilled(
+    dl->AddRectFilled(
         origin, ImVec2(origin.x + wsize.x, origin.y + wsize.y), packColor(bg.r, bg.g, bg.b));
 
     ImU32 bgTop = packColor(0.0f, 0.0f, 0.0f);
@@ -456,6 +443,5 @@ void ScopeCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
     drawCenterText(dl, "Bandwidth", origin.x + wsize.x * 0.5f, titleY, titleFontPx, titleCol);
     drawCenterText(
         dl, "Center Frequency", origin.x + (0.66f + 1.0f) * 0.5f * wsize.x, titleY, titleFontPx, titleCol);
-    ImGui::End();
-    ImGui::PopStyleVar(2);
+    endPanelView();
 }

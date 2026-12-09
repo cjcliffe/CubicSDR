@@ -78,10 +78,6 @@ void MeterCanvas::setSnapOffset(float snapOffset_in) {
     snapOffset = snapOffset_in;
 }
 
-void MeterCanvas::setHelpTip(std::string tip) {
-    helpTip = tip;
-}
-
 void MeterCanvas::resetToDefault() {
     if (hasDefault) {
         userInputValue = defaultValue;
@@ -103,16 +99,10 @@ void MeterCanvas::meterWheelStep(int rotation) {
 }
 
 void MeterCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
-    ViewSize size = viewSize();
-    ImGui::SetNextWindowPos(viewOrigin(), ImGuiCond_Always);
-    ImGui::SetNextWindowSize(ImVec2((float)size.x, (float)size.y), ImGuiCond_Always);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowMinSize, ImVec2(0.0f, 0.0f));
-    ImGui::Begin(windowName.c_str(), nullptr,
-        ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize
-            | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoBringToFrontOnFocus);
-    ImVec2 origin = ImGui::GetWindowPos();
-    ImVec2 wsize = ImGui::GetWindowSize();
+    ImVec2 origin;
+    ImVec2 wsize;
+    ImDrawList *dl = nullptr;
+    beginPanelView(windowName.c_str(), origin, wsize, dl);
     float lx = mx - origin.x;
     float ly = my - origin.y;
     bool hovered = isMouseInView() && lx >= 0.0f && ly >= 0.0f && lx < wsize.x && ly < wsize.y;
@@ -171,7 +161,7 @@ void MeterCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
     ThemeColor bg{theme->generalBackground.r, theme->generalBackground.g, theme->generalBackground.b};
     ThemeColor levelCol{theme->meterLevel.r, theme->meterLevel.g, theme->meterLevel.b};
     ThemeColor valueCol{theme->meterValue.r, theme->meterValue.g, theme->meterValue.b};
-    ImGui::GetWindowDrawList()->AddRectFilled(
+    dl->AddRectFilled(
         origin, ImVec2(origin.x + wsize.x, origin.y + wsize.y), packColor(bg.r, bg.g, bg.b));
 
     float levelPos = span > 0.0f ? (level - levelMin) / span : 0.0f;
@@ -197,7 +187,7 @@ void MeterCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
         }
         bands[j + 1] = key;
     }
-    PanelFrame f{ImGui::GetWindowDrawList(), origin.x, origin.y, wsize.x, wsize.y};
+    PanelFrame f{dl, origin.x, origin.y, wsize.x, wsize.y};
     float prev = 0.0f;
     for (int i = 0; i < bandCount; i++) {
         float top = bands[i].frac;
@@ -219,8 +209,7 @@ void MeterCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
             prev = top;
         }
     }
-    ImGui::End();
-    ImGui::PopStyleVar(2);
+    endPanelView();
 
     if (!pressedHere && !helpTip.empty() && hovered) {
         showHelpTip(helpTip);

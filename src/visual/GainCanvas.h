@@ -17,7 +17,6 @@ public:
     GainCanvas();
     ~GainCanvas() override;
 
-    void setHelpTip(std::string tip);
     void updateGainUI();
 
     void frameUpdate() override;
@@ -43,7 +42,6 @@ private:
     SDRRangeMap gains;
 
     float numGains;
-    std::string helpTip;
     bool gainPressedHere;
 
     std::atomic_bool userGainAsChanged;

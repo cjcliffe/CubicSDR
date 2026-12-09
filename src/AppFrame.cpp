@@ -623,34 +623,45 @@ SpectrumCanvas *AppFrame::makeSpectrumCanvas() {
     return pCanvas;
 }
 
-ModeSelectorCanvas *AppFrame::makePeakHoldButton() {
-    auto *pCanvas = new ModeSelectorCanvas("PeakHold");
-    pCanvas->addChoice(1, "P");
-    pCanvas->setHighlightColor(RGBA4f(0.2f, 0.8f, 0.2f));
-    pCanvas->setHelpTip("Peak Hold Toggle (P) - Enable to hold the spectrum peak values.");
+namespace {
+
+ModeSelectorCanvas *makeToggleButton(
+    const char *viewName, const char *label, const RGBA4f &highlight, const std::string &tip) {
+    auto *pCanvas = new ModeSelectorCanvas(viewName);
+    pCanvas->addChoice(1, label);
+    pCanvas->setHighlightColor(highlight);
+    if (!tip.empty()) {
+        pCanvas->setHelpTip(tip);
+    }
     pCanvas->setToggleMode(true);
     pCanvas->setSelection(-1);
     return pCanvas;
+}
+
+bool pollToggleButton(ModeSelectorCanvas *button, int &value) {
+    if (!button->modeChanged()) {
+        return false;
+    }
+    value = button->getSelection();
+    button->clearModeChanged();
+    return true;
+}
+
+} // namespace
+
+ModeSelectorCanvas *AppFrame::makePeakHoldButton() {
+    return makeToggleButton(
+        "PeakHold", "P", RGBA4f(0.2f, 0.8f, 0.2f), "Peak Hold Toggle (P) - Enable to hold the spectrum peak values.");
 }
 
 ModeSelectorCanvas *AppFrame::makeModemMuteButton() {
-    auto *pCanvas = new ModeSelectorCanvas("ModemMute");
-    pCanvas->addChoice(1, "M");
-    pCanvas->setHighlightColor(RGBA4f(0.8f, 0.2f, 0.2f));
-    pCanvas->setHelpTip("Demodulator Mute Toggle (M) - Enable to mute demodulator audio.");
-    pCanvas->setToggleMode(true);
-    pCanvas->setSelection(-1);
-    return pCanvas;
+    return makeToggleButton("ModemMute", "M", RGBA4f(0.8f, 0.2f, 0.2f),
+        "Demodulator Mute Toggle (M) - Enable to mute demodulator audio.");
 }
 
 ModeSelectorCanvas *AppFrame::makeSoloModeButton() {
-    auto *pCanvas = new ModeSelectorCanvas("SoloMode");
-    pCanvas->addChoice(1, "S");
-    pCanvas->setHighlightColor(RGBA4f(0.8f, 0.8f, 0.2f));
-    pCanvas->setHelpTip("Solo Mode Toggle (S) - Enable to listen to the selected demodulator only.");
-    pCanvas->setToggleMode(true);
-    pCanvas->setSelection(-1);
-    return pCanvas;
+    return makeToggleButton(
+        "SoloMode", "S", RGBA4f(0.8f, 0.8f, 0.2f), "Solo Mode Toggle (S) - Enable to listen to the selected demodulator only.");
 }
 
 MeterCanvas *AppFrame::makeModemGainMeter() {
@@ -668,23 +679,14 @@ TuningCanvas *AppFrame::makeModemTuner() {
 }
 
 ModeSelectorCanvas *AppFrame::makeDeltaLockButton() {
-    auto *pCanvas = new ModeSelectorCanvas("DeltaLock");
-    pCanvas->addChoice(1, "V");
-    pCanvas->setHighlightColor(RGBA4f(0.8f, 0.8f, 0.2f));
-    pCanvas->setHelpTip("Delta Lock Toggle (V) - Enable to lock modem relative to center frequency.");
-    pCanvas->setToggleMode(true);
-    pCanvas->setSelection(-1);
-    return pCanvas;
+    return makeToggleButton(
+        "DeltaLock", "V", RGBA4f(0.8f, 0.8f, 0.2f), "Delta Lock Toggle (V) - Enable to lock modem relative to center frequency.");
 }
 
 ModeSelectorCanvas *AppFrame::makeDemodRecordButton() {
-    auto *pCanvas = new ModeSelectorCanvas("DemodRecord");
-    pCanvas->addChoice(1, "R");
-    pCanvas->setHighlightColor(RGBA4f(0.2f, 0.8f, 0.2f));
+    auto *pCanvas = makeToggleButton("DemodRecord", "R", RGBA4f(0.2f, 0.8f, 0.2f), "");
     pCanvas->setPulseMode(true);
     updateRecordButtonState(pCanvas);
-    pCanvas->setToggleMode(true);
-    pCanvas->setSelection(-1);
     return pCanvas;
 }
 
@@ -1694,14 +1696,13 @@ void AppFrame::handleRigMenu() {
 
 void AppFrame::handlePeakHold() {
     int peakHoldMode = peakHoldButton->getSelection();
-    if (peakHoldButton->modeChanged()) {
+    if (pollToggleButton(peakHoldButton, peakHoldMode)) {
         GetCubicSDR().getSpectrumProcessor()->setPeakHold(peakHoldMode == 1);
 
         //make the peak hold act on the current dmod also, like a zoomed-in version.
         if (GetCubicSDR().getDemodSpectrumProcessor()) {
             GetCubicSDR().getDemodSpectrumProcessor()->setPeakHold(peakHoldMode == 1);
         }
-        peakHoldButton->clearModeChanged();
     }
 }
 
@@ -1801,38 +1802,23 @@ void AppFrame::handleScopeProcessor() {
 }
 
 void AppFrame::handleMuteButton() {
-    if (demodMuteButton->modeChanged()) {
-        int muteMode = demodMuteButton->getSelection();
-        if (muteMode == -1) {
-            GetCubicSDR().getDemodMgr().setLastMuted(false);
-        } else if (muteMode == 1) {
-            GetCubicSDR().getDemodMgr().setLastMuted(true);
-        }
-        demodMuteButton->clearModeChanged();
+    int muteMode = 0;
+    if (pollToggleButton(demodMuteButton, muteMode)) {
+        GetCubicSDR().getDemodMgr().setLastMuted(muteMode == 1);
     }
 }
 
 void AppFrame::handleDeltaLockButton() {
-    if (deltaLockButton->modeChanged()) {
-        int deltaMode = deltaLockButton->getSelection();
-        if (deltaMode == -1) {
-            GetCubicSDR().getDemodMgr().setLastDeltaLock(false);
-        } else if (deltaMode == 1) {
-            GetCubicSDR().getDemodMgr().setLastDeltaLock(true);
-        }
-        deltaLockButton->clearModeChanged();
+    int deltaMode = 0;
+    if (pollToggleButton(deltaLockButton, deltaMode)) {
+        GetCubicSDR().getDemodMgr().setLastDeltaLock(deltaMode == 1);
     }
 }
 
 void AppFrame::handleSoloButton() {
     int soloMode = soloModeButton->getSelection();
-    if (soloModeButton->modeChanged()) {
-        if (soloMode == 1) {
-            GetCubicSDR().setSoloMode(true);
-        } else {
-            GetCubicSDR().setSoloMode(false);
-        }
-        soloModeButton->clearModeChanged();
+    if (pollToggleButton(soloModeButton, soloMode)) {
+        GetCubicSDR().setSoloMode(soloMode == 1);
     } else {
         if (GetCubicSDR().getSoloMode() != (soloMode == 1)) {
             soloModeButton->setSelection(GetCubicSDR().getSoloMode() ? 1 : -1);
@@ -2483,22 +2469,13 @@ int AppFrame::OnGlobalKeyDown(KeyEvent &event) {
     //Re-dispatch the key events if the mouse cursor is within a given
     //widget region, effectively activating its specific key shortcuts,
     //which else are overridden by this global key handler.
-    if (demodTuner->isMouseInView()) {
-        demodTuner->OnKeyDown(event);
-    } else if (waterfallCanvas->isMouseInView()) {
-        waterfallCanvas->OnKeyDown(event);
-    }
-    else if (spectrumCanvas->isMouseInView()) {
-        spectrumCanvas->OnKeyDown(event);
-    }
-    else if (scopeCanvas->isMouseInView()) {
-        scopeCanvas->OnKeyDown(event);
-    }
-    else if (demodWaterfallCanvas && demodWaterfallCanvas->isMouseInView()) {
-        demodWaterfallCanvas->OnKeyDown(event);
-    }
-    else if (demodSpectrumCanvas && demodSpectrumCanvas->isMouseInView()) {
-        demodSpectrumCanvas->OnKeyDown(event);
+    PanelView *keyTargets[] = {demodTuner, waterfallCanvas, spectrumCanvas, scopeCanvas, demodWaterfallCanvas,
+        demodSpectrumCanvas};
+    for (PanelView *target : keyTargets) {
+        if (target != nullptr && target->isMouseInView()) {
+            target->OnKeyDown(event);
+            break;
+        }
     }
 
     // Unmatched keys pass through so their CHAR event still generates;
@@ -2683,26 +2660,14 @@ int AppFrame::OnGlobalKeyUp(KeyEvent &event) {
     //Re-dispatch the key events if the mouse cursor is within a given
     //widget region, effectively activating its specific key shortcuts,
     //which else are overridden by this global key handler.
-    if (demodTuner->isMouseInView()) {
-        demodTuner->OnKeyUp(event);
+    PanelView *keyTargets[] = {demodTuner, waterfallCanvas, spectrumCanvas, scopeCanvas, demodWaterfallCanvas,
+        demodSpectrumCanvas};
+    for (PanelView *target : keyTargets) {
+        if (target != nullptr && target->isMouseInView()) {
+            target->OnKeyUp(event);
+            break;
+        }
     }
-    else if (waterfallCanvas->isMouseInView()) {
-        waterfallCanvas->OnKeyUp(event);
-    }
-    else if (spectrumCanvas->isMouseInView()) {
-        spectrumCanvas->OnKeyUp(event);
-    }
-    else if (scopeCanvas->isMouseInView()) {
-        scopeCanvas->OnKeyUp(event);
-    }
-    else if (demodWaterfallCanvas && demodWaterfallCanvas->isMouseInView()) {
-        demodWaterfallCanvas->OnKeyUp(event);
-    }
-    else if (demodSpectrumCanvas && demodSpectrumCanvas->isMouseInView()) {
-        demodSpectrumCanvas->OnKeyUp(event);
-    }
-    
-    // TODO: Catch key-ups outside of original target
 
     return 1;
 }

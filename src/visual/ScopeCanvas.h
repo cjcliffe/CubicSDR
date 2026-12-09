@@ -20,8 +20,8 @@ public:
     ~ScopeCanvas() override;
 
     // Public because AppFrame::OnGlobalKeyDown/OnGlobalKeyUp forward here.
-    void OnKeyDown(KeyEvent& event);
-    void OnKeyUp(KeyEvent& event);
+    void OnKeyDown(KeyEvent& event) override;
+    void OnKeyUp(KeyEvent& event) override;
 
     void setDeviceName(std::string device_name);
     void setPPMMode(bool ppmMode_in);
@@ -32,8 +32,6 @@ public:
 
     bool scopeVisible();
     bool spectrumVisible();
-
-    void setHelpTip(std::string tip);
 
     ScopeRenderDataQueuePtr getInputQueue();
 
@@ -50,7 +48,6 @@ private:
     bool showDb;
     float panelSpacing;
     ScopeCarousel::CarouselState carousel;
-    std::string helpTip;
 
     bool leftDown;
     float lastX01;
