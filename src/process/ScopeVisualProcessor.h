@@ -58,4 +58,6 @@ protected:
     std::vector<double> fft_result;
     std::vector<double> fft_result_ma;
     std::vector<double> fft_result_maa;
+    std::vector<double> spectrumNorm;
+    std::vector<float> spectrumValues;
 };
