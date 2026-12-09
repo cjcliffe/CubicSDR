@@ -212,6 +212,7 @@ AppFrame::AppFrame() : lastHandledDemod(nullptr) {
     t_FFTData = new std::thread(&FFTVisualDataThread::threadMain, waterfallDataThread);
     waterfallSpeedMeter = makeWaterfallSpeedMeter();
     bookmarkView = new BookmarkCanvas();
+    bookmarkView->setHelpTip("Bookmarks. Click to select, double-click to activate, drag to reorganize.");
     waterfallCanvas->attachSpectrumCanvas(spectrumCanvas);
     spectrumCanvas->attachWaterfallCanvas(waterfallCanvas);
 
@@ -567,6 +568,7 @@ ModemPropsCanvas *AppFrame::makeModemProperties() {
     ModemArgInfoList dummyInfo;
     pProperties->initProperties(dummyInfo, nullptr);
     pProperties->updateTheme();
+    pProperties->setHelpTip("Modem properties. Hover a row for a description of each setting.");
     return pProperties;
 }
 
@@ -607,6 +609,9 @@ MeterCanvas *AppFrame::makeWaterfallSpeedMeter() {
 WaterfallCanvas *AppFrame::makeWaterfall() {
     auto *pCanvas = new WaterfallCanvas();
     pCanvas->setup(DEFAULT_FFT_SIZE, DEFAULT_MAIN_WATERFALL_LINES_NB);
+    pCanvas->setHelpTip("Click sets demodulator frequency, ALT-drag draws a range, SHIFT-click creates new. Arrows/wheel "
+        "navigate/zoom, C centers, TAB cycles selection. Right-drag or SHIFT+UP/DOWN adjusts visual gain, "
+        "right-click resets it. Middle-drag up/down to glide-zoom. Shift-R/M record/mute all.");
     return pCanvas;
 }
 
@@ -625,6 +630,9 @@ SpectrumCanvas *AppFrame::makeSpectrumCanvas() {
     pCanvas->setShowDb(true);
     pCanvas->setUseDBOfs(true);
     pCanvas->setScaleFactorEnabled(true);
+    pCanvas->setHelpTip("Drag horizontal to adjust center frequency. Arrow keys or wheel to navigate/zoom bandwidth. "
+        "Right-drag or SHIFT+UP/DOWN to adjust visual gain, right-click to reset it. 'B' to toggle decibels "
+        "display.");
     return pCanvas;
 }
 
@@ -680,6 +688,8 @@ MeterCanvas *AppFrame::makeModemGainMeter() {
 
 TuningCanvas *AppFrame::makeModemTuner() {
     auto *pCanvas = new TuningCanvas();
+    pCanvas->setHelpTip(
+        "Tuner. Click, wheel, or drag digits to tune; SPACE for direct input. Hover each section for more actions.");
     return pCanvas;
 }
 
@@ -1490,7 +1500,14 @@ void AppFrame::actionOnMenuIQSwap() {
 }
 
 void AppFrame::actionOnMenuTips() {
-    GetCubicSDR().getConfig()->setShowTips(!GetCubicSDR().getConfig()->getShowTips());
+    bool show = !GetCubicSDR().getConfig()->getShowTips();
+    GetCubicSDR().getConfig()->setShowTips(show);
+    if (!show) {
+        menuState().statusText.clear();
+        if (shell != nullptr) {
+            shell->clearToast();
+        }
+    }
 }
 
 void AppFrame::actionOnMenuFrameRate(const MenuAction &action) {
