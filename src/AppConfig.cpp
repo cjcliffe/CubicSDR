@@ -615,6 +615,14 @@ std::string AppConfig::getLastDeviceId() {
     return lastDeviceId;
 }
 
+void AppConfig::setLastDemodType(std::string type_in) {
+    lastDemodType = type_in;
+}
+
+std::string AppConfig::getLastDemodType() {
+    return lastDemodType;
+}
+
 bool AppConfig::isRecordingPathValid() {
     string recPathStr = getRecordingPath();
     
@@ -719,6 +727,7 @@ bool AppConfig::save() {
     *window_node->newChild("view_bandwidth") = viewBandwidth.load();
     *window_node->newChild("view_zoomed") = viewZoomed.load();
     *window_node->newChild("last_device") = lastDeviceId;
+    *window_node->newChild("last_demod_type") = lastDemodType;
     *window_node->newChild("waterfall_lps") = waterfallLinesPerSec.load();
     *window_node->newChild("spectrum_avg") = spectrumAvgSpeed.load();
     *window_node->newChild("modemprops_collapsed") = modemPropsCollapsed.load();
@@ -938,6 +947,10 @@ bool AppConfig::load() {
 
         if (win_node->hasAnother("last_device")) {
             lastDeviceId = win_node->getNext("last_device")->element()->toString();
+        }
+
+        if (win_node->hasAnother("last_demod_type")) {
+            lastDemodType = win_node->getNext("last_demod_type")->element()->toString();
         }
 
         if (win_node->hasAnother("waterfall_lps")) {

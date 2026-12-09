@@ -549,6 +549,22 @@ void AppFrame::initConfigurationSettings() {
     waterfallDataThread->setLinesPerSecond(wflps);
     waterfallCanvas->setLinesPerSecond(wflps);
 
+    // Restore the last modem mode selection
+    std::string savedDemodType = GetCubicSDR().getConfig()->getLastDemodType();
+    if (!savedDemodType.empty()) {
+        demodModeSelector->setSelection(savedDemodType);
+#ifdef ENABLE_DIGITAL_LAB
+        demodModeSelectorAdv->setSelection(savedDemodType);
+#endif
+    }
+    bool haveModeSelection = !demodModeSelector->getSelectionLabel().empty();
+#ifdef ENABLE_DIGITAL_LAB
+    haveModeSelection = haveModeSelection || !demodModeSelectorAdv->getSelectionLabel().empty();
+#endif
+    if (!haveModeSelection) {
+        demodModeSelector->setSelection(GetCubicSDR().getDemodMgr().getLastDemodulatorType());
+    }
+
     // Init modem property collapsed state
     int mpc =GetCubicSDR().getConfig()->getModemPropsCollapsed();
     if (mpc) {
@@ -1618,6 +1634,15 @@ void AppFrame::close() {
     GetCubicSDR().getConfig()->setFontScale(FontScale::getScale());
     GetCubicSDR().getConfig()->setSnap(GetCubicSDR().getFrequencySnap());
     GetCubicSDR().getConfig()->setCenterFreq(GetCubicSDR().getFrequency());
+    std::string exitDemodType = demodModeSelector->getSelectionLabel();
+#ifdef ENABLE_DIGITAL_LAB
+    if (exitDemodType.empty()) {
+        exitDemodType = demodModeSelectorAdv->getSelectionLabel();
+    }
+#endif
+    if (!exitDemodType.empty()) {
+        GetCubicSDR().getConfig()->setLastDemodType(exitDemodType);
+    }
     long long viewCenterFreq = 0, viewBandwidth = 0;
     if (GetCubicSDR().getMainZoomedView(viewCenterFreq, viewBandwidth)) {
         GetCubicSDR().getConfig()->setViewZoomed(true);

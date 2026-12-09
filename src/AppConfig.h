@@ -176,6 +176,8 @@ public:
     std::string getRecordingPath();
     void setLastDeviceId(std::string deviceId_in);
     std::string getLastDeviceId();
+    void setLastDemodType(std::string type_in);
+    std::string getLastDemodType();
 	bool isRecordingPathValid();
 	bool verifyRecordingPath();
 
@@ -245,6 +247,7 @@ private:
 
     std::string recordingPath;
     std::string lastDeviceId;
+    std::string lastDemodType;
 	int recordingSquelchOption = 0;
 	int recordingFileTimeLimitSeconds = 0;
 	int audioBufferFrames = 1024;

@@ -76,6 +76,7 @@ Global application configuration. Owned by the application object and reached th
 | `viewBandwidth` | `long long` | `window/view_bandwidth` | 300000 | Saved zoomed main-view span, applied only when `viewZoomed` is set |
 | `viewZoomed` | `bool` | `window/view_zoomed` | false | Whether a zoomed main view was active at exit |
 | `lastDeviceId` | `string` | `window/last_device` | *(empty)* | Id of the last started device, pre-selected by the devices dialog |
+| `lastDemodType` | `string` | `window/last_demod_type` | *(empty)* | Last modem mode, restored into the mode selector (falls back to the manager default when empty or unknown) |
 | `waterfallLinesPerSec` | `int` | `window/waterfall_lps` | 30 | Waterfall refresh rate |
 | `spectrumAvgSpeed` | `float` | `window/spectrum_avg` | 0.5 | Spectrum averaging speed |
 | `dbOffset` | `int` | `window/db_offset` | 0 | dB display offset |
@@ -373,6 +374,6 @@ Both `AppConfig` and `DeviceConfig` use `std::atomic` for scalar fields to allow
 
 ## Config Save Triggers
 
-- **On window close:** `AppFrame::OnClose()` snapshots selected UI state (window geometry, theme, font scale, snap, center frequency, zoomed main-view range, spectrum/waterfall speeds, manual devices, modem properties collapsed, shell divider positions, bookmarks visibility, and hamlib settings) into `AppConfig`, calls `config->save()`, then saves bookmarks via `BookmarkMgr::saveToFile()`. If the `saveDisabled` flag is set, the handler returns early without saving. Recording settings are not re-snapshotted here; they are already current in `AppConfig` from earlier menu handler calls.
+- **On window close:** `AppFrame::OnClose()` snapshots selected UI state (window geometry, theme, font scale, snap, center frequency, zoomed main-view range, last modem mode, spectrum/waterfall speeds, manual devices, modem properties collapsed, shell divider positions, bookmarks visibility, and hamlib settings) into `AppConfig`, calls `config->save()`, then saves bookmarks via `BookmarkMgr::saveToFile()`. If the `saveDisabled` flag is set, the handler returns early without saving. Recording settings are not re-snapshotted here; they are already current in `AppConfig` from earlier menu handler calls.
 - **On setting change:** various UI actions update the in-memory config immediately (e.g., PPM changes in `TuningCanvas` → `CubicSDR::setPPM()` → `SDRThread::setPPM()` → `DeviceConfig::setPPM()`). The config file is written only on window close — there are no eager saves, so a crash reverts to the last saved state.
 - **Session save:** explicit user action via File menu
