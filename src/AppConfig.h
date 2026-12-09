@@ -135,7 +135,16 @@ public:
     
     void setCenterFreq(long long freqVal);
     long long getCenterFreq();
-    
+
+    void setViewCenterFreq(long long freqVal);
+    long long getViewCenterFreq();
+
+    void setViewBandwidth(long long bandwidthVal);
+    long long getViewBandwidth();
+
+    void setViewZoomed(bool zoomed);
+    bool getViewZoomed();
+
     void setWaterfallLinesPerSec(int lps);
     int getWaterfallLinesPerSec();
     
@@ -220,6 +229,9 @@ private:
     std::atomic_int fontScale{};
     std::atomic_llong snap{};
     std::atomic_llong centerFreq{};
+    std::atomic_llong viewCenterFreq{};
+    std::atomic_llong viewBandwidth{};
+    std::atomic_bool viewZoomed{};
     std::atomic_int waterfallLinesPerSec{};
     std::atomic<float> spectrumAvgSpeed{}, mainSplit{}, visSplit{}, bookmarkSplit{};
     std::atomic_int dbOffset{};

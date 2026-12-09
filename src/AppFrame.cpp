@@ -532,6 +532,11 @@ void AppFrame::initConfigurationSettings() {
     // Init frequency snap
     GetCubicSDR().setFrequencySnap(GetCubicSDR().getConfig()->getSnap());
 
+    // Restore the zoomed main view, if one was saved
+    if (GetCubicSDR().getConfig()->getViewZoomed()) {
+        setViewState(GetCubicSDR().getConfig()->getViewCenterFreq(), (int)GetCubicSDR().getConfig()->getViewBandwidth());
+    }
+
     // Init spectrum average speed
     float spectrumAvg = GetCubicSDR().getConfig()->getSpectrumAvgSpeed();
     spectrumAvgMeter->setLevel(spectrumAvg);
@@ -1596,6 +1601,14 @@ void AppFrame::close() {
     GetCubicSDR().getConfig()->setFontScale(FontScale::getScale());
     GetCubicSDR().getConfig()->setSnap(GetCubicSDR().getFrequencySnap());
     GetCubicSDR().getConfig()->setCenterFreq(GetCubicSDR().getFrequency());
+    long long viewCenterFreq = 0, viewBandwidth = 0;
+    if (GetCubicSDR().getMainZoomedView(viewCenterFreq, viewBandwidth)) {
+        GetCubicSDR().getConfig()->setViewZoomed(true);
+        GetCubicSDR().getConfig()->setViewCenterFreq(viewCenterFreq);
+        GetCubicSDR().getConfig()->setViewBandwidth(viewBandwidth);
+    } else {
+        GetCubicSDR().getConfig()->setViewZoomed(false);
+    }
     GetCubicSDR().getConfig()->setSpectrumAvgSpeed(GetCubicSDR().getSpectrumProcessor()->getFFTAverageRate());
     GetCubicSDR().getConfig()->setWaterfallLinesPerSec(waterfallDataThread->getLinesPerSecond());
     GetCubicSDR().getConfig()->setManualDevices(SDREnumerator::getManuals());
