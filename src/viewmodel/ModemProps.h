@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0+
 
 // Pure property-grid state for modem settings: row model, value parsing,
-// hit-testing, and scroll math. No shell, no imgui, no modem dependencies.
+// and header hit-testing. No shell, no imgui, no modem dependencies.
 
 #pragma once
 
@@ -56,10 +56,6 @@ inline std::string enumDisplayAt(const GridRow &row, int index) {
         return row.optionNames[(size_t)index];
     }
     return row.options[(size_t)index];
-}
-
-inline std::string toggleBoolValue(const std::string &value) {
-    return value == "true" ? "false" : "true";
 }
 
 inline std::string trimAscii(const std::string &text) {
@@ -184,39 +180,6 @@ inline CommitResult commitValue(const GridRow &row, const std::string &text) {
         return result;
     }
     return result;
-}
-
-inline float contentHeight(int numRows, float rowH, float headerH, bool collapsed) {
-    if (collapsed) {
-        return headerH;
-    }
-    return headerH + (float)numRows * rowH;
-}
-
-inline float clampScroll(float scrollY, float contentH, float viewH) {
-    float maxScroll = contentH - viewH;
-    if (maxScroll < 0.0f) {
-        maxScroll = 0.0f;
-    }
-    if (scrollY < 0.0f) {
-        return 0.0f;
-    }
-    if (scrollY > maxScroll) {
-        return maxScroll;
-    }
-    return scrollY;
-}
-
-inline int hitRow(float my, float topY, float headerH, float rowH, int numRows, float scrollY, bool collapsed) {
-    float y = my - topY + scrollY;
-    if (y < headerH || collapsed) {
-        return -1;
-    }
-    int row = (int)((y - headerH) / rowH);
-    if (row < 0 || row >= numRows) {
-        return -1;
-    }
-    return row;
 }
 
 inline bool hitHeader(float my, float topY, float headerH, float scrollY) {
