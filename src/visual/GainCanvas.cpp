@@ -30,10 +30,6 @@ GainCanvas::GainCanvas() : PanelView(), numGains(1), gainPressedHere(false) {
 
 GainCanvas::~GainCanvas() = default;
 
-void GainCanvas::setHelpTip(std::string tip) {
-    helpTip = tip;
-}
-
 void GainCanvas::updateGainUI() {
     SDRDeviceInfo *devInfo = GetCubicSDR().getDevice();
     if (devInfo == nullptr) {

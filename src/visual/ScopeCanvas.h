@@ -33,8 +33,6 @@ public:
     bool scopeVisible();
     bool spectrumVisible();
 
-    void setHelpTip(std::string tip);
-
     ScopeRenderDataQueuePtr getInputQueue();
 
     void frameUpdate() override;
@@ -50,7 +48,6 @@ private:
     bool showDb;
     float panelSpacing;
     ScopeCarousel::CarouselState carousel;
-    std::string helpTip;
 
     bool leftDown;
     float lastX01;

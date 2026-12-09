@@ -78,10 +78,6 @@ void MeterCanvas::setSnapOffset(float snapOffset_in) {
     snapOffset = snapOffset_in;
 }
 
-void MeterCanvas::setHelpTip(std::string tip) {
-    helpTip = tip;
-}
-
 void MeterCanvas::resetToDefault() {
     if (hasDefault) {
         userInputValue = defaultValue;

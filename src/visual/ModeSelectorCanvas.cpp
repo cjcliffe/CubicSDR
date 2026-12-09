@@ -35,9 +35,7 @@ void ModeSelectorCanvas::frameUpdate() {
 }
 
 void ModeSelectorCanvas::onEnterView() {
-    if (!helpTip.empty()) {
-        showHelpTip(helpTip);
-    }
+    PanelView::onEnterView();
     requestCursor(SHELL_CURSOR_HAND);
 }
 
@@ -160,10 +158,6 @@ void ModeSelectorCanvas::drawView(const BgfxEdges &/*edges*/, float /*mx*/, floa
     }
     endPanelView();
 }
-void ModeSelectorCanvas::setHelpTip(std::string tip) {
-    helpTip = tip;
-}
-
 void ModeSelectorCanvas::addChoice(int value, std::string label) {
     selections.push_back(ModeSelectorMode(value, label));
     numChoices = (int)selections.size();

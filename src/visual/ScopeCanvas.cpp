@@ -318,14 +318,8 @@ bool ScopeCanvas::getShowDb() const {
     return showDb;
 }
 
-void ScopeCanvas::setHelpTip(std::string tip) {
-    helpTip = tip;
-}
-
 void ScopeCanvas::onEnterView() {
-    if (!helpTip.empty()) {
-        showHelpTip(helpTip);
-    }
+    PanelView::onEnterView();
     requestCursor(SHELL_CURSOR_SIZEWE);
 }
 

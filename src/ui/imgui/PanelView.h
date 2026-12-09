@@ -77,6 +77,7 @@ public:
     void requestCursor(int cursorId);
     int currentCursor() const;
     void requestFocus();
+    void setHelpTip(std::string tip);
     void showHelpTip(const std::string &tip);
     void deferAction(std::function<void()> action);
     virtual void commitEditors();
@@ -100,6 +101,8 @@ protected:
     virtual void drawView(const BgfxEdges &edges, float mx, float my) = 0;
     virtual void onEnterView();
     virtual void onLeaveView();
+
+    std::string helpTip;
 
 private:
     BgfxEdges pending;
@@ -349,7 +352,14 @@ inline BgfxEdges PanelView::takeEdges() {
     return edges;
 }
 
+inline void PanelView::setHelpTip(std::string tip) {
+    helpTip = tip;
+}
+
 inline void PanelView::onEnterView() {
+    if (!helpTip.empty()) {
+        showHelpTip(helpTip);
+    }
 }
 
 inline void PanelView::onLeaveView() {
