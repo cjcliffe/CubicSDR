@@ -626,7 +626,6 @@ SpectrumCanvas *AppFrame::makeSpectrumCanvas() {
 ModeSelectorCanvas *AppFrame::makePeakHoldButton() {
     auto *pCanvas = new ModeSelectorCanvas("PeakHold");
     pCanvas->addChoice(1, "P");
-    pCanvas->setPadding(0, 0);
     pCanvas->setHighlightColor(RGBA4f(0.2f, 0.8f, 0.2f));
     pCanvas->setHelpTip("Peak Hold Toggle (P) - Enable to hold the spectrum peak values.");
     pCanvas->setToggleMode(true);
@@ -637,7 +636,6 @@ ModeSelectorCanvas *AppFrame::makePeakHoldButton() {
 ModeSelectorCanvas *AppFrame::makeModemMuteButton() {
     auto *pCanvas = new ModeSelectorCanvas("ModemMute");
     pCanvas->addChoice(1, "M");
-    pCanvas->setPadding(0, 0);
     pCanvas->setHighlightColor(RGBA4f(0.8f, 0.2f, 0.2f));
     pCanvas->setHelpTip("Demodulator Mute Toggle (M) - Enable to mute demodulator audio.");
     pCanvas->setToggleMode(true);
@@ -648,7 +646,6 @@ ModeSelectorCanvas *AppFrame::makeModemMuteButton() {
 ModeSelectorCanvas *AppFrame::makeSoloModeButton() {
     auto *pCanvas = new ModeSelectorCanvas("SoloMode");
     pCanvas->addChoice(1, "S");
-    pCanvas->setPadding(0, 0);
     pCanvas->setHighlightColor(RGBA4f(0.8f, 0.8f, 0.2f));
     pCanvas->setHelpTip("Solo Mode Toggle (S) - Enable to listen to the selected demodulator only.");
     pCanvas->setToggleMode(true);
@@ -673,7 +670,6 @@ TuningCanvas *AppFrame::makeModemTuner() {
 ModeSelectorCanvas *AppFrame::makeDeltaLockButton() {
     auto *pCanvas = new ModeSelectorCanvas("DeltaLock");
     pCanvas->addChoice(1, "V");
-    pCanvas->setPadding(0, 0);
     pCanvas->setHighlightColor(RGBA4f(0.8f, 0.8f, 0.2f));
     pCanvas->setHelpTip("Delta Lock Toggle (V) - Enable to lock modem relative to center frequency.");
     pCanvas->setToggleMode(true);
@@ -684,7 +680,6 @@ ModeSelectorCanvas *AppFrame::makeDeltaLockButton() {
 ModeSelectorCanvas *AppFrame::makeDemodRecordButton() {
     auto *pCanvas = new ModeSelectorCanvas("DemodRecord");
     pCanvas->addChoice(1, "R");
-    pCanvas->setPadding(0, 0);
     pCanvas->setHighlightColor(RGBA4f(0.2f, 0.8f, 0.2f));
     pCanvas->setPulseMode(true);
     updateRecordButtonState(pCanvas);

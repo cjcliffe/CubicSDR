@@ -24,7 +24,6 @@ public:
     ModeSelectorCanvas(const std::string &windowName = "ModeSelector");
     ~ModeSelectorCanvas() override;
 
-    int getHoveredSelection();
     void setHelpTip(std::string tip);
 
     void addChoice(int value, std::string label);
@@ -39,7 +38,6 @@ public:
     bool modeChanged() const;
     void clearModeChanged();
 
-    void setPadding(float padX_in, float padY_in);
     void setHighlightColor(const RGBA4f& hc);
     void setPulseMode(bool pulseMode_in);
     void setDisabled(bool disabled_in);
@@ -59,14 +57,9 @@ private:
     bool toggleMode;
     bool inputChanged;
     std::vector<ModeSelectorMode> selections;
-    float padX, padY;
     RGBA4f highlightColor;
     bool highlightOverride;
     bool pulseMode;
     float pulsePhase;
     bool disabled;
-
-    bool pressed;
-    float originX;
-    float lastMx, lastMy;
 };
