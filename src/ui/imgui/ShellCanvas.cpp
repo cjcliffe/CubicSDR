@@ -770,29 +770,44 @@ void ShellCanvas::drawToast(float ww, float wh, double nowS) {
     if (alpha > 1.0f) {
         alpha = 1.0f;
     }
+    const char *footer = "You can turn these popups off under Settings > Show Hover Tips.";
     ImGui::PushFont(imguiSansFont(), 18.0f);
-    ImVec2 textSize = ImGui::CalcTextSize(toastText.c_str());
+    ImVec2 bodySize = ImGui::CalcTextSize(toastText.c_str());
+    ImGui::PopFont();
+    ImGui::PushFont(imguiSansFont(), 13.0f);
+    ImVec2 footerSize = ImGui::CalcTextSize(footer);
     ImGui::PopFont();
     float padX = 14.0f;
-    float boxW = textSize.x + padX * 2.0f;
+    float padY = 10.0f;
+    float contentMax = bodySize.x > footerSize.x ? bodySize.x : footerSize.x;
+    float boxW = contentMax + padX * 2.0f;
     const float maxBoxW = 560.0f;
     if (boxW > maxBoxW) {
         boxW = maxBoxW;
     }
+    float contentW = boxW - padX * 2.0f;
+    ImGui::PushFont(imguiSansFont(), 18.0f);
+    float bodyH = ImGui::CalcTextSize(toastText.c_str(), nullptr, false, contentW).y;
+    ImGui::PopFont();
+    ImGui::PushFont(imguiSansFont(), 13.0f);
+    float footerH = ImGui::CalcTextSize(footer, nullptr, false, contentW).y;
+    ImGui::PopFont();
+    float spacingY = ImGui::GetStyle().ItemSpacing.y;
+    float boxH = padY + bodyH + spacingY * 2.0f + footerH + padY + 6.0f;
     ImGui::PushStyleVar(ImGuiStyleVar_Alpha, alpha);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(padX, 10.0f));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(padX, padY));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 8.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 1.0f);
     ImGui::PushStyleColor(ImGuiCol_WindowBg, IM_COL32(18, 18, 26, 235));
     ImGui::PushStyleColor(ImGuiCol_Border, IM_COL32(255, 255, 255, 48));
     ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32(240, 240, 245, 255));
     ImGui::SetNextWindowPos(ImVec2(ww * 0.5f, wh - kStatusStripH - 10.0f), ImGuiCond_Always, ImVec2(0.5f, 1.0f));
-    ImGui::SetNextWindowSize(ImVec2(boxW, 0.0f), ImGuiCond_Always);
+    ImGui::SetNextWindowSize(ImVec2(boxW, boxH), ImGuiCond_Always);
     bool begun = ImGui::Begin("##hovertip", nullptr,
         ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove
             | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse
             | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoInputs
-            | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_AlwaysAutoResize);
+            | ImGuiWindowFlags_NoFocusOnAppearing);
     if (begun) {
         ImGui::PushFont(imguiSansFont(), 18.0f);
         ImGui::TextWrapped("%s", toastText.c_str());
@@ -800,7 +815,7 @@ void ShellCanvas::drawToast(float ww, float wh, double nowS) {
         ImGui::Spacing();
         ImGui::PushFont(imguiSansFont(), 13.0f);
         ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32(150, 150, 160, 255));
-        ImGui::TextWrapped("%s", "You can turn these popups off under Settings > Show Hover Tips.");
+        ImGui::TextWrapped("%s", footer);
         ImGui::PopStyleColor();
         ImGui::PopFont();
     }
