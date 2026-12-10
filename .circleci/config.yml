@@ -187,7 +187,11 @@ jobs:
           name: Install Visual Studio 2026 Build Tools
           shell: powershell.exe
           command: |
-            choco install visualstudio2026buildtools -y --package-parameters "--add Microsoft.VisualStudio.Workload.VCTools --add Microsoft.VisualStudio.Component.VC.Llvm.Clang --add Microsoft.VisualStudio.Component.VC.Llvm.ClangToolset --includeRecommended --quiet --wait --norestart"
+            choco info visualstudio2026buildtools
+            Get-ChildItem 'C:\Program Files (x86)\Microsoft Visual Studio\Installer' -ErrorAction SilentlyContinue
+            Get-ChildItem 'C:\Program Files\Microsoft Visual Studio' -ErrorAction SilentlyContinue
+            & 'C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe' -all
+            choco install visualstudio2026buildtools -y --force --package-parameters "--add Microsoft.VisualStudio.Workload.VCTools --add Microsoft.VisualStudio.Component.VC.Llvm.Clang --add Microsoft.VisualStudio.Component.VC.Llvm.ClangToolset --includeRecommended --quiet --wait --norestart"
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - run:
           name: Probe toolchain
