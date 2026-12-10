@@ -190,7 +190,6 @@ jobs:
             & 'C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe' -all -property displayName,installationVersion,installationPath
             $vs17 = & 'C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe' -version "[17.0,18.0)" -property installationPath
             if (-not $vs17) { throw 'no Visual Studio 17 2022 instance found' }
-            cmake --version
       - run:
           name: Build NSIS installer
           shell: powershell.exe
