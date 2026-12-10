@@ -233,8 +233,8 @@ workflows:
           filters:
             tags:
               ignore: /.*/
-      # Packaging jobs other than deb are parked until the DEB bundle is green again.
-      - deb:
+      # Packaging jobs other than dmg-x64 are parked until the Intel DMG is green again.
+      - dmg-x64:
           filters:
             branches:
               ignore: /.*/
