@@ -134,6 +134,33 @@ class NormalizeLiquidLinuxTests(unittest.TestCase):
             self.assertEqual(sorted(os.listdir(lib)), sorted(before))
 
 
+class SystemLibdecorTests(unittest.TestCase):
+    def test_missing_pkg_config_is_not_found(self):
+        from unittest import mock
+        with mock.patch.object(build.shutil, "which", return_value=None):
+            self.assertFalse(build.system_libdecor_found())
+
+    def test_pkg_config_failure_is_not_found(self):
+        import subprocess
+        from unittest import mock
+        with mock.patch.object(build.shutil, "which",
+                               return_value="/usr/bin/pkg-config"), \
+                mock.patch.object(build.subprocess, "run",
+                                  return_value=subprocess.CompletedProcess(
+                                      [], 1, "", "")):
+            self.assertFalse(build.system_libdecor_found())
+
+    def test_pkg_config_success_is_found(self):
+        import subprocess
+        from unittest import mock
+        with mock.patch.object(build.shutil, "which",
+                               return_value="/usr/bin/pkg-config"), \
+                mock.patch.object(build.subprocess, "run",
+                                  return_value=subprocess.CompletedProcess(
+                                      [], 0, "", "")):
+            self.assertTrue(build.system_libdecor_found())
+
+
 class MacosModulesDryRunTests(unittest.TestCase):
     def test_default_modules_plan_runs(self):
         with tempfile.TemporaryDirectory() as prefix:

@@ -1948,6 +1948,20 @@ def system_soapy_found():
                        "/usr/local/share/cmake/SoapySDR/SoapySDRConfig*.cmake"]) is not None
 
 
+def system_libdecor_found():
+    """True when libdecor development files are available.
+
+    SDL silently builds its Wayland backend without client-side decorations
+    when they are missing, leaving windows title-bar-less on compositors that
+    do not provide server-side decorations (GNOME), so the build requires it.
+    """
+    if shutil.which("pkg-config") is None:
+        return False
+    proc = subprocess.run(["pkg-config", "--exists", "libdecor-0"],
+                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return proc.returncode == 0
+
+
 def build_tests(args, target, dry_run=False):
     """Configure a separate tests-only build dir, build and run the suite.
 
@@ -1994,6 +2008,13 @@ def build_linux(args, dry_run=False, preset=None):
     """
     for prog in ["cmake", "git", "make"]:
         require(prog, dry_run)
+    if (not dry_run and not os.environ.get("CUBICSDR_NO_LIBDECOR")
+            and not system_libdecor_found()):
+        sys.exit("error: libdecor-0 development files not found; the build "
+                 "would have no Wayland window title bar. Install "
+                 "libdecor-0-dev and a decoration plugin "
+                 "(libdecor-0-plugin-1-cairo or libdecor-0-plugin-1-gtk), "
+                 "or set CUBICSDR_NO_LIBDECOR=1 to build without them.")
     prefix = os.path.abspath(args.deps_prefix or default_prefix())
     if not args.skip_deps:
         if args.build_deps:

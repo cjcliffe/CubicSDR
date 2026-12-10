@@ -5,6 +5,7 @@
 #include "SplitUtil.h"
 #include "lodepng.h"
 #include "ui/imgui/ShellCanvas.h"
+#include "ui/imgui/BgfxBackend.h"
 #include "ui/imgui/cubicsdr_icon_png.h"
 
 #include <vector>
@@ -756,6 +757,9 @@ AppFrame::~AppFrame() {
         SDL_DestroyWindow(window);
         window = nullptr;
     }
+#if defined(__linux__)
+    bgfxBackendEglRefRelease();
+#endif
 }
 
 void AppFrame::initDeviceParams(SDRDeviceInfo *devInfo_in) {

@@ -375,12 +375,13 @@ void CubicSDR::shutdown() {
 
     //The thread feeding them all should be terminated first, so: 
     std::cout << "Terminating SDR thread.." << std::endl << std::flush ;
-    sdrThread->terminate();
-    terminationSequenceOK = terminationSequenceOK && sdrThread->isTerminated(3000);
+    if (t_SDR) {
+        sdrThread->terminate();
+        terminationSequenceOK = terminationSequenceOK && sdrThread->isTerminated(3000);
+    }
 
-    //in case termination sequence goes wrong, kill App brutally now because it can get stuck. 
+    //in case termination sequence goes wrong, kill App brutally now because it can get stuck.
     if (!terminationSequenceOK) {
-        //no trace here because it could occur if the device is not started.  
         ::exit(11);
     }
 
@@ -1362,7 +1363,6 @@ int CubicSDR::run() {
         if (!running) {
             break;
         }
-        appframe->runFrame();
         if (!shown) {
             shown = true;
             SDL_Window *window = appframe->getWindow();
@@ -1370,12 +1370,14 @@ int CubicSDR::run() {
             // A hidden window reports its restored size; the true (possibly
             // maximized) geometry only exists after showing, so sync here and
             // open the startup dialog now so it centers correctly.
+            SDL_SyncWindow(window);
             int cw = 0;
             int ch = 0;
             SDL_GetWindowSize(window, &cw, &ch);
             appframe->getShell()->onResize(cw, ch);
             deviceSelector(true);
         }
+        appframe->runFrame();
         uint64_t elapsedNs = SDL_GetTicksNS() - frameStartNs;
         uint64_t budgetNs = (uint64_t)appframe->getFrameIntervalMs() * 1000000ULL;
         if (elapsedNs < budgetNs) {
