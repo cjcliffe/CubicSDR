@@ -31,8 +31,6 @@ Design documents covering the system architecture are in [docs/design/](design/)
 
 | Plan | Risk | Effort | Dependencies |
 |------|------|--------|-------------|
-| [Split AppFrame.cpp](plans/split-appframe.md) | Low | 1 day | None |
-| [Replace Raw new/delete with Smart Pointers](plans/smart-pointers.md) | Medium | 1 day | None |
 | [Update Vendored Dependencies](plans/update-vendored-deps.md) | High | 3-5 days | None |
 
 ## Source Fixes & Documentation
@@ -51,6 +49,4 @@ Discrete tasks not covered by the implementation plans above, tracked here as th
 
 Execute in this order to minimize risk and satisfy dependencies:
 
-1. **Split AppFrame.cpp** — Low risk, standalone, reduces cognitive load for later work
-2. **Replace Raw new/delete** — Medium risk; do after tests exist to catch regressions
-3. **Update Vendored Dependencies** — Highest risk; do last, requires extensive testing
+1. **Update Vendored Dependencies** — Highest risk; the remaining planned work
