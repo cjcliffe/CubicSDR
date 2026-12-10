@@ -49,59 +49,6 @@
 #include "ui/imgui/PortDialogState.h"
 #endif
 
-// Copyright (c) Charles J. Cliffe
-// SPDX-License-Identifier: GPL-2.0+
-
-#include "AppFrame.h"
-#include "SplitUtil.h"
-#include "lodepng.h"
-#include "ui/imgui/ShellCanvas.h"
-#include "ui/imgui/cubicsdr_icon_png.h"
-
-#include <vector>
-#include <algorithm>
-#include <chrono>
-#include <cmath>
-#include <cstdio>
-#include "AudioSinkFileThread.h"
-#include "CubicSDR.h"
-#include "FontScale.h"
-#include "Frequency.h"
-#include "DataTree.h"
-#include "ColorTheme.h"
-#include "DemodulatorMgr.h"
-#include "ui/imgui/DeviceDialogState.h"
-#include "ui/imgui/DialogState.h"
-#include "ui/imgui/MenuState.h"
-
-#if ENABLE_DIGITAL_LAB
-#include "ui/imgui/DigitalConsoleState.h"
-#endif
-#include "TuneRange.h"
-#include "SpectrumDsp.h"
-#include "WaterfallLps.h"
-
-#include <thread>
-#include <iostream>
-#include <iomanip>
-
-#include <cstddef>
-
-#ifdef _WIN32
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <windows.h>
-#endif
-
-#ifdef USE_HAMLIB
-#include "RigThread.h"
-#include "rs232.h"
-#include "ui/imgui/PortDialogState.h"
-#endif
-
-
-
 void SDLCALL AppFrame::filePickCallback(void *userdata, const char *const *filelist, int /*filter*/) {
     std::shared_ptr<FilePickState> *held = (std::shared_ptr<FilePickState> *)userdata;
     {
