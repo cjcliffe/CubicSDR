@@ -382,6 +382,10 @@ SET (cubicsdr_sources
     src/CubicSDR.cpp
     src/AppServices.cpp
     src/AppFrame.cpp
+    src/AppFrame_Menus.cpp
+    src/AppFrame_Handlers.cpp
+    src/AppFrame_Keyboard.cpp
+    src/AppFrame_Hamlib.cpp
     src/AppConfig.cpp
     src/IOThread.cpp
     src/visual/ModemPropsCanvas.cpp
