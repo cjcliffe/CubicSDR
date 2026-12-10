@@ -230,8 +230,31 @@ workflows:
           filters:
             tags:
               ignore: /.*/
-      # Packaging jobs other than appimage are parked until the AppImage is green again.
       - appimage:
+          filters:
+            branches:
+              ignore: /.*/
+            tags:
+              only: /.*/
+      - deb:
+          filters:
+            branches:
+              ignore: /.*/
+            tags:
+              only: /.*/
+      - dmg-x64:
+          filters:
+            branches:
+              ignore: /.*/
+            tags:
+              only: /.*/
+      - dmg-arm64:
+          filters:
+            branches:
+              ignore: /.*/
+            tags:
+              only: /.*/
+      - nsis:
           filters:
             branches:
               ignore: /.*/
