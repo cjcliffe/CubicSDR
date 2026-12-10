@@ -175,7 +175,7 @@ jobs:
           path: dist
   nsis:
     machine:
-      image: windows-server-2022-gui:current
+      image: windows-server-2025-gui:current
     resource_class: windows.medium
     steps:
       - checkout
@@ -184,11 +184,19 @@ jobs:
             - nsis-deps-{{ checksum "build.py" }}
             - nsis-deps-
       - run:
+          name: Probe toolchain
+          shell: powershell.exe
+          command: |
+            & 'C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe' -all -property displayName,installationVersion,installationPath
+            $vs18 = & 'C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe' -version "[18.0,19.0)" -property installationPath
+            if (-not $vs18) { throw 'no Visual Studio 18 2026 instance found' }
+            cmake --version
+      - run:
           name: Build NSIS installer
           shell: powershell.exe
           command: |
             choco install nsis -y
-            choco install cmake --version 3.31.6 -y
+            choco install cmake -y
             choco install ninja -y
             $vs = & 'C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe' -latest -property installationPath
             & 'C:\Program Files (x86)\Microsoft Visual Studio\Installer\vs_installer.exe' modify --installPath "$vs" --add Microsoft.VisualStudio.Component.VC.Llvm.Clang --add Microsoft.VisualStudio.Component.VC.Llvm.ClangToolset --quiet --wait --norestart --nocache

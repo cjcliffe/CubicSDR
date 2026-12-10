@@ -1015,7 +1015,7 @@ IF (WIN32 AND BUILD_INSTALLER)
         # invalid escapes in the generated install script.
         file(TO_CMAKE_PATH "${SOAPY_SDR_ROOT}" SOAPY_SDR_ROOT)
         file(GLOB SOAPY_BINS ${SOAPY_SDR_ROOT}/bin/*.dll)
-        file(GLOB SOAPY_MODS ${SOAPY_SDR_ROOT}/lib/SoapySDR/modules${SOAPY_SDR_ABI_VERSION}/*.dll)
+        file(GLOB SOAPY_MODS ${SOAPY_SDR_ROOT}/lib/SoapySDR/modules*/*.dll)
         message(STATUS "SOAPY_BINS: ${SOAPY_BINS}")
         message(STATUS "SOAPY_MODS: ${SOAPY_MODS}")
         install(FILES ${SOAPY_BINS} DESTINATION .)
