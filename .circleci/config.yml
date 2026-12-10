@@ -184,22 +184,12 @@ jobs:
             - nsis-deps-{{ checksum "build.py" }}
             - nsis-deps-
       - run:
-          name: Install Visual Studio 2026 Build Tools
-          shell: powershell.exe
-          command: |
-            choco info visualstudio2026buildtools
-            Get-ChildItem 'C:\Program Files (x86)\Microsoft Visual Studio\Installer' -ErrorAction SilentlyContinue
-            Get-ChildItem 'C:\Program Files\Microsoft Visual Studio' -ErrorAction SilentlyContinue
-            & 'C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe' -all
-            choco install visualstudio2026buildtools -y --force --package-parameters "--add Microsoft.VisualStudio.Workload.VCTools --add Microsoft.VisualStudio.Component.VC.Llvm.Clang --add Microsoft.VisualStudio.Component.VC.Llvm.ClangToolset --includeRecommended --quiet --wait --norestart"
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - run:
           name: Probe toolchain
           shell: powershell.exe
           command: |
             & 'C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe' -all -property displayName,installationVersion,installationPath
-            $vs18 = & 'C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe' -version "[18.0,19.0)" -property installationPath
-            if (-not $vs18) { throw 'no Visual Studio 18 2026 instance found' }
+            $vs17 = & 'C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe' -version "[17.0,18.0)" -property installationPath
+            if (-not $vs17) { throw 'no Visual Studio 17 2022 instance found' }
             cmake --version
       - run:
           name: Build NSIS installer
@@ -208,10 +198,13 @@ jobs:
             choco install nsis -y
             choco install cmake -y
             choco install ninja -y
+            $vs = & 'C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe' -version "[17.0,18.0)" -property installationPath
+            & 'C:\Program Files (x86)\Microsoft Visual Studio\Installer\vs_installer.exe' modify --installPath "$vs" --add Microsoft.VisualStudio.Component.VC.Llvm.Clang --add Microsoft.VisualStudio.Component.VC.Llvm.ClangToolset --quiet --wait --norestart --nocache
+            if ($LASTEXITCODE -ne 0 -and $LASTEXITCODE -ne 3010) { exit $LASTEXITCODE }
             if ((Get-Command cmake -ErrorAction SilentlyContinue) -eq $null) {
               $env:PATH = "C:\Program Files\CMake\bin;$env:PATH"
             }
-            python build.py --modules default --package nsis
+            python build.py --vs-version 17 --modules default --package nsis
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - save_cache:
           when: always
@@ -223,7 +216,7 @@ jobs:
           shell: powershell.exe
           command: |
             New-Item -ItemType Directory -Force dist | Out-Null
-            Move-Item build\windows\CubicSDR-*.exe dist\
+            Move-Item build\windows-vs2022\CubicSDR-*.exe dist\
             if (-not (Test-Path dist\CubicSDR-*.exe)) { throw 'nsis artifact missing from dist/' }
       - store_artifacts:
           path: dist

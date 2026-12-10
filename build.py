@@ -84,6 +84,16 @@ def download(url, dest, dry_run=False, retries=3):
     sys.exit("error: download failed after %d attempts: %s" % (retries, url))
 
 
+VS_VERSION = 18
+
+
+def vs_generator():
+    """CMake generator matching the selected Visual Studio version."""
+    if VS_VERSION == 17:
+        return "Visual Studio 17 2022"
+    return "Visual Studio 18 2026"
+
+
 def vs_install_root(what):
     """Newest Visual Studio installation path via vswhere."""
     vswhere = os.path.join(os.environ.get("ProgramFiles(x86)", ""),
@@ -232,7 +242,7 @@ def cmake_build(src, build, config, jobs, prefix, arch=None, extra=None,
            "-DCMAKE_BUILD_TYPE=%s" % config,
            "-DCMAKE_INSTALL_PREFIX=%s" % prefix] + (extra or [])
     if arch:
-        cmd += ["-G", "Visual Studio 18 2026", "-A", arch]
+        cmd += ["-G", vs_generator(), "-A", arch]
     run(cmd, dry_run=dry_run, env=env)
     cmd = ["cmake", "--build", build]
     if arch:
@@ -542,6 +552,9 @@ def parse_args(argv):
                         choices=["auto", "windows", "linux", "macos"])
     parser.add_argument("--config", default="Release", choices=["Release", "Debug"])
     parser.add_argument("--arch", default="x64", choices=["x64", "Win32"])
+    parser.add_argument("--vs-version", type=int, default=18, choices=[17, 18],
+                        help="Visual Studio major version for Windows builds "
+                        "(17 = 2022, 18 = 2026)")
     parser.add_argument("--macos-arch", default="native",
                         choices=["native", "x86_64", "arm64"],
                         help="macOS binary architecture; anything but native "
@@ -829,7 +842,7 @@ def build_soapy(prefix, config, jobs, arch=None, dry_run=False, env=None,
            "-DCMAKE_BUILD_TYPE=%s" % config,
            "-DCMAKE_INSTALL_PREFIX=%s" % prefix]
     if arch:
-        cmd += ["-G", "Visual Studio 18 2026", "-A", arch]
+        cmd += ["-G", vs_generator(), "-A", arch]
     run(cmd, dry_run=dry_run, env=env)
     if arch:
         run(["cmake", "--build", soapy_build_dir(prefix), "--config", config,
@@ -933,9 +946,10 @@ def ensure_ninja(dry_run=False):
 def fetch_vc_redist(prefix, arch, dry_run=False):
     """Download the matching VC++ redistributable for the NSIS installer."""
     name = "vc_redist.%s.exe" % arch
-    dest = os.path.join(prefix, name)
+    dest = os.path.join(prefix, "vc_redist.%s.vs%d.exe" % (arch, VS_VERSION))
     if not os.path.exists(dest):
-        download("https://aka.ms/vs/18/release/%s" % name, dest, dry_run)
+        download("https://aka.ms/vs/%d/release/%s" % (VS_VERSION, name),
+                 dest, dry_run)
     return dest
 
 
@@ -1929,7 +1943,7 @@ def build_tests(args, target, dry_run=False):
         liquid_lib = os.path.join(prefix, "lib", "liquid.lib")
         if not os.path.exists(liquid_lib) and not dry_run:
             sys.exit("error: liquid-dsp is not built; rerun without --skip-deps")
-        cmd += ["-G", "Visual Studio 18 2026", "-A", args.arch,
+        cmd += ["-G", vs_generator(), "-A", args.arch,
                 "-DSOAPY_SDR_ROOT=%s" % prefix,
                 "-DLIQUID_INCLUDES=%s" % os.path.join(prefix, "include"),
                 "-DLIQUID_LIBRARIES=%s" % liquid_lib,
@@ -2024,7 +2038,10 @@ def build_windows(args, dry_run=False):
               "-DLIQUID_BUILTINS_LIB=%s" % os.path.join(prefix, "lib", "clang_rt.builtins.lib")]
     build_modules_windows(prefix, args.config, args.arch, args.jobs,
                           selected_modules(args.modules), args.dry_run)
-    preset = "windows-x86" if args.arch == "Win32" else "windows"
+    if VS_VERSION == 17:
+        preset = "windows-x86-vs2022" if args.arch == "Win32" else "windows-vs2022"
+    else:
+        preset = "windows-x86" if args.arch == "Win32" else "windows"
     if not args.skip_app:
         run(["cmake", "--preset", preset] + extra + digital_lab_flag(args), dry_run=dry_run,
             env={"CUBICSDR_SOAPY": prefix})
@@ -2722,7 +2739,7 @@ def build_spike(args, target, dry_run=False):
     cmd = ["cmake", "-S", src, "-B", build]
     cmd += ["-DBGFXSPIKE_PREBUILT_SHADERS=%s" % ("ON" if args.shaders == "prebuilt" else "OFF")]
     if target == "windows":
-        cmd += ["-G", "Visual Studio 18 2026", "-A", args.arch]
+        cmd += ["-G", vs_generator(), "-A", args.arch]
     else:
         cmd += ["-DCMAKE_BUILD_TYPE=%s" % args.config]
     run(cmd, dry_run=dry_run)
@@ -2758,6 +2775,10 @@ def main(argv=None):
         sys.exit("error: --macos-arch is macOS-only")
     if args.macos_min_version is not None and target != "macos":
         sys.exit("error: --macos-min-version is macOS-only")
+    if args.vs_version != 18 and target != "windows":
+        sys.exit("error: --vs-version is Windows-only")
+    global VS_VERSION
+    VS_VERSION = args.vs_version
     if target == "windows":
         prefer_vs_cmake()
     pairs = {"deb": "linux", "nsis": "windows", "dmg": "macos", "appimage": "linux"}

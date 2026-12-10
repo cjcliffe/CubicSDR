@@ -44,6 +44,29 @@
             "architecture": "Win32"
         },
         {
+            "name": "windows-vs2022",
+            "displayName": "Windows x64 (Visual Studio 2022)",
+            "inherits": "windows",
+            "condition": {
+                "type": "equals",
+                "lhs": "${hostSystemName}",
+                "rhs": "Windows"
+            },
+            "generator": "Visual Studio 17 2022",
+            "architecture": "x64"
+        },
+        {
+            "name": "windows-x86-vs2022",
+            "displayName": "Windows Win32 (Visual Studio 2022)",
+            "inherits": "windows-vs2022",
+            "condition": {
+                "type": "equals",
+                "lhs": "${hostSystemName}",
+                "rhs": "Windows"
+            },
+            "architecture": "Win32"
+        },
+        {
             "name": "linux",
             "displayName": "Linux (Unix Makefiles)",
             "inherits": "base",
@@ -103,6 +126,16 @@
         {
             "name": "windows-x86",
             "configurePreset": "windows-x86",
+            "configuration": "Release"
+        },
+        {
+            "name": "windows-vs2022",
+            "configurePreset": "windows-vs2022",
+            "configuration": "Release"
+        },
+        {
+            "name": "windows-x86-vs2022",
+            "configurePreset": "windows-x86-vs2022",
             "configuration": "Release"
         },
         {
