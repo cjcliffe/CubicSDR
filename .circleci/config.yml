@@ -153,7 +153,7 @@ jobs:
             - dmg-arm64-deps-
       - run:
           name: Build DMG (Apple Silicon)
-          command: python3 build.py --modules default --package dmg
+          command: python3 build.py --modules default --package dmg --macos-min-version 11.0
       - run:
           name: Build and run unit tests
           command: |
@@ -233,8 +233,8 @@ workflows:
           filters:
             tags:
               ignore: /.*/
-      # Packaging jobs other than dmg-x64 are parked until the Intel DMG is green again.
-      - dmg-x64:
+      # Packaging jobs other than dmg-arm64 are parked until the Apple Silicon DMG is green again.
+      - dmg-arm64:
           filters:
             branches:
               ignore: /.*/
