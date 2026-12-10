@@ -485,13 +485,16 @@ void AudioThread::run() {
     mixer.currentInput = nullptr;
 
     //Stop : Retrieve the matching controlling thread in a scope lock:
-    AudioThread* controllerMatchingThread;
+    AudioThread* controllerMatchingThread = nullptr;
     {
         std::lock_guard<std::recursive_mutex> global_lock(m_device_mutex);
-        controllerMatchingThread = deviceController[parameters.deviceId].get();
+        auto found = deviceController.find(parameters.deviceId);
+        if (found != deviceController.end()) {
+            controllerMatchingThread = found->second.get();
+        }
     }
 
-    if (controllerMatchingThread != this) {
+    if (controllerMatchingThread != nullptr && controllerMatchingThread != this) {
         //'this' is not the controller, so remove it from the bounded list:
         //beware, we must take the controller mutex, because the audio callback may use the list of bounded
         //threads at that moment:
