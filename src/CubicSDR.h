@@ -79,8 +79,8 @@ public:
     bool isFrequencyLocked();
     void unlockFrequency();
 
-    void setOffset(long long ofs);
-    long long getOffset();
+    void setOffset(long long ofs) override;
+    long long getOffset() override;
 
     void setAntennaName(const std::string& name);
     const std::string& getAntennaName();
@@ -121,13 +121,13 @@ public:
    
     void removeDemodulator(const DemodulatorInstancePtr& demod);
 
-    void setFrequencySnap(int snap_in);
-    int getFrequencySnap();
+    void setFrequencySnap(int snap_in) override;
+    int getFrequencySnap() override;
 
     AppConfig *getConfig() override;
 
-    void setPPM(int ppm_in);
-    int getPPM();
+    void setPPM(int ppm_in) override;
+    int getPPM() override;
 
     void showFrequencyInput(FrequencyDialogTarget targetMode = FDIALOG_TARGET_DEFAULT,
         DemodulatorInstancePtr demod = nullptr);
