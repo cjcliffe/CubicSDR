@@ -520,11 +520,8 @@ void AppFrame::actionOnMenuIQSwap() {
 void AppFrame::actionOnMenuTips() {
     bool show = !GetCubicSDR().getConfig()->getShowTips();
     GetCubicSDR().getConfig()->setShowTips(show);
-    if (!show) {
-        menuState().statusText.clear();
-        if (shell != nullptr) {
-            shell->clearToast();
-        }
+    if (!show && shell != nullptr) {
+        shell->clearToast();
     }
 }
 

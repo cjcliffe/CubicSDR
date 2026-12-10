@@ -160,11 +160,7 @@ void ShellCanvas::attachPanel(int panelId, PanelView *panel) {
             }
         };
         panel->onFocusRequest = [panel]() { panel->setFocused(true); };
-        panel->onHelpTip = [](const std::string &tip) {
-            if (GetCubicSDR().getConfig()->getShowTips()) {
-                menuState().statusText = tip;
-            }
-        };
+        panel->onHelpTip = [](const std::string &tip) { menuState().statusText = tip; };
         panel->onToast = [this](const std::string &tip) { showToast(tip); };
         panel->onDeferAction = [this](std::function<void()> action) { deferred.push_back(action); };
     }
