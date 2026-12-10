@@ -187,14 +187,8 @@ jobs:
           name: Install Visual Studio 2026 Build Tools
           shell: powershell.exe
           command: |
-            Invoke-WebRequest -Uri https://aka.ms/vs/18/release/vs_buildtools.exe -OutFile vs_BuildTools.exe
-            $fi = Get-Item vs_BuildTools.exe
-            $raw = [System.IO.File]::ReadAllBytes('vs_BuildTools.exe')
-            Write-Host "downloaded $($fi.Length) bytes"
-            Write-Host ([System.Text.Encoding]::ASCII.GetString($raw[0..199]))
-            if ($raw[0] -ne 77 -or $raw[1] -ne 90) { throw 'download is not an executable (missing MZ header)' }
-            .\vs_BuildTools.exe --quiet --wait --norestart --nocache --add Microsoft.VisualStudio.Workload.VCTools --add Microsoft.VisualStudio.Component.VC.Llvm.Clang --add Microsoft.VisualStudio.Component.VC.Llvm.ClangToolset
-            if ($LASTEXITCODE -ne 0 -and $LASTEXITCODE -ne 3010) { exit $LASTEXITCODE }
+            choco install visualstudio2026buildtools -y --package-parameters "--add Microsoft.VisualStudio.Workload.VCTools --add Microsoft.VisualStudio.Component.VC.Llvm.Clang --add Microsoft.VisualStudio.Component.VC.Llvm.ClangToolset --includeRecommended --quiet --wait --norestart"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - run:
           name: Probe toolchain
           shell: powershell.exe
