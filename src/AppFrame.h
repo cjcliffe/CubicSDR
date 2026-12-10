@@ -107,6 +107,30 @@ struct MenuAction {
     }
 };
 
+enum ShellPanels {
+    SP_LOGO,
+    SP_GAIN,
+    SP_MODE,
+    SP_MODE_ADV,
+    SP_PROPS,
+    SP_DEMOD_SPEC,
+    SP_DEMOD_WATER,
+    SP_SIGNAL,
+    SP_SCOPE,
+    SP_DELTA,
+    SP_TUNER,
+    SP_GAIN_METER,
+    SP_SOLO,
+    SP_RECORD,
+    SP_MUTE,
+    SP_SPECTRUM,
+    SP_PEAK,
+    SP_AVG,
+    SP_WATERFALL,
+    SP_SPEED,
+    SP_BOOKMARKS
+};
+
 // Define a new frame type
 class AppFrame {
 public:
