@@ -95,6 +95,12 @@ jobs:
           command: |
             mkdir -p dist
             mv build/linux-deb/CubicSDR-*.deb dist/
+      - run:
+          name: Verify DEB installs
+          command: |
+            sudo dpkg -i dist/CubicSDR-*.deb || true
+            sudo apt-get install -f -y
+            dpkg -s CubicSDR | grep -q 'Status: install ok installed'
       - store_artifacts:
           path: dist
   dmg-x64:
@@ -227,8 +233,8 @@ workflows:
           filters:
             tags:
               ignore: /.*/
-      # Packaging jobs other than nsis are parked until the NSIS bundle is green again.
-      - nsis:
+      # Packaging jobs other than deb are parked until the DEB bundle is green again.
+      - deb:
           filters:
             branches:
               ignore: /.*/
