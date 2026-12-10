@@ -1018,6 +1018,13 @@ std::string CubicSDR::getExecutableDir() {
             dir.pop_back();
         }
     }
+#ifdef __APPLE__
+    const std::string resources = "/Resources";
+    if (dir.size() > resources.size()
+        && dir.compare(dir.size() - resources.size(), resources.size(), resources) == 0) {
+        dir.replace(dir.size() - resources.size(), resources.size(), "/MacOS");
+    }
+#endif
     return dir;
 }
 
