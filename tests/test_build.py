@@ -108,6 +108,32 @@ class NormalizeLiquidMacosTests(unittest.TestCase):
             self.assertEqual(sorted(os.listdir(lib)), sorted(before))
 
 
+class NormalizeLiquidLinuxTests(unittest.TestCase):
+    def test_drops_shared_keeps_archive(self):
+        with tempfile.TemporaryDirectory() as prefix:
+            lib = os.path.join(prefix, "lib")
+            os.makedirs(lib)
+            for name in ("libliquid.a", "libliquid.so",
+                         "libliquid.so.1", "libliquid.so.1.8.3",
+                         "libother.so"):
+                with open(os.path.join(lib, name), "w") as handle:
+                    handle.write("x")
+            build.normalize_liquid_linux(prefix)
+            remaining = sorted(os.listdir(lib))
+        self.assertEqual(remaining, ["libliquid.a", "libother.so"])
+
+    def test_dry_run_changes_nothing(self):
+        with tempfile.TemporaryDirectory() as prefix:
+            lib = os.path.join(prefix, "lib")
+            os.makedirs(lib)
+            before = ["libliquid.a", "libliquid.so.1"]
+            for name in before:
+                with open(os.path.join(lib, name), "w") as handle:
+                    handle.write("x")
+            build.normalize_liquid_linux(prefix, dry_run=True)
+            self.assertEqual(sorted(os.listdir(lib)), sorted(before))
+
+
 class MacosModulesDryRunTests(unittest.TestCase):
     def test_default_modules_plan_runs(self):
         with tempfile.TemporaryDirectory() as prefix:

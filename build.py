@@ -666,6 +666,23 @@ def normalize_liquid_macos(prefix, dry_run=False):
         os.remove(stale)
 
 
+def normalize_liquid_linux(prefix, dry_run=False):
+    """Drop any shared liquid-dsp install; Linux links it statically.
+
+    liquid-dsp ignores --disable-shared: it always installs
+    libliquid.so alongside the archive, and FindLiquid prefers the
+    shared object. A shared liquid becomes an unshippable runtime
+    dependency for packaged builds, so remove it after install.
+    """
+    if dry_run:
+        log("+ normalize Linux liquid-dsp install to static-only")
+        return
+    for stale in glob.glob(os.path.join(prefix, "lib", "libliquid.so*")):
+        log("removing shared %s; Linux links liquid-dsp statically"
+            % os.path.basename(stale))
+        os.remove(stale)
+
+
 def build_liquid(prefix, jobs, dry_run=False, env=None, host=None):
     """Autotools-build liquid-dsp into the prefix (no distro package exists).
 
@@ -1995,6 +2012,7 @@ def build_linux(args, dry_run=False, preset=None):
         build_modules_linux(prefix, args.config, args.jobs,
                             selected_modules(args.modules), args.build_deps,
                             dry_run)
+    normalize_liquid_linux(prefix, dry_run)
     if preset is None:
         preset = "linux-deb" if args.package == "deb" else "linux"
     run(["cmake", "--preset", preset, "-DCMAKE_BUILD_TYPE=%s" % args.config]
