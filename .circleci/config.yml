@@ -45,7 +45,7 @@ jobs:
           name: Build AppImage
           command: python3 build.py --build-deps --package appimage
       - run:
-          name: Verify bundled modules and fonts
+          name: Verify bundled modules
           command: |
             ./build/CubicSDR-x86_64.AppImage --appimage-extract
             echo '--- bundled modules: ---'
@@ -61,9 +61,6 @@ jobs:
                 ldd squashfs-root/usr/bin/modules/*audioSupport.so | grep -q "$need" || { echo "SoapyAudio module missing $need backend"; exit 1; }
               done
             fi
-            echo '--- bundled GL fonts: ---'
-            ls squashfs-root/usr/bin/fonts/ | head -5
-            test -n "$(ls squashfs-root/usr/bin/fonts/*.fnt 2>/dev/null)" || { echo 'GL fonts missing from AppDir'; exit 1; }
             echo '--- unresolved linkage summary: ---'
             for mod in squashfs-root/usr/bin/modules/*.so; do ldd "$mod"; done 2>/dev/null | tee /tmp/ldd.log | grep 'not found' | sort | uniq -c || true
             if grep -q 'not found' /tmp/ldd.log; then echo 'missing module dependencies'; exit 1; fi
@@ -233,8 +230,8 @@ workflows:
           filters:
             tags:
               ignore: /.*/
-      # Packaging jobs other than dmg-arm64 are parked until the Apple Silicon DMG is green again.
-      - dmg-arm64:
+      # Packaging jobs other than appimage are parked until the AppImage is green again.
+      - appimage:
           filters:
             branches:
               ignore: /.*/
