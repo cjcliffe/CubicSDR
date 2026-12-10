@@ -2226,9 +2226,11 @@ def build_modules_macos(prefix, config, jobs, selected, dry_run=False,
     paths, which fixup_bundle resolves when the app bundle is packaged.
     Cross-compiles cannot use Homebrew bottles (host-arch only), so they
     build libusb and FFTW from source and link the SDK system curses
-    instead of the brew one. SoapyAudio needs no backend flags: it uses
-    CoreAudio on Apple platforms unconditionally. The SDRplay API comes
-    from a local install when usable, else a prefix-local .pkg fetch.
+    instead of the brew one. A deployment-target floor also forces
+    libusb from source: bottles track the runner OS and would break the
+    floor check. SoapyAudio needs no backend flags: it uses CoreAudio on
+    Apple platforms unconditionally. The SDRplay API comes from a local
+    install when usable, else a prefix-local .pkg fetch.
     """
     selected = [key for key in SUPPORTED_MODULES if key in set(selected)]
     sdrplay_inc = sdrplay_lib = ""
@@ -2236,7 +2238,8 @@ def build_modules_macos(prefix, config, jobs, selected, dry_run=False,
         sdrplay_inc, sdrplay_lib = sdrplay_api_macos(prefix, dry_run)
     if not selected:
         return
-    if host is None:
+    floor_pinned = env is not None and "MACOSX_DEPLOYMENT_TARGET" in env
+    if host is None and not floor_pinned:
         usb_inc, usb_lib = brew_lib_dirs("libusb-1.0/libusb.h",
                                          "libusb-1.0.dylib", "libusb", prefix,
                                          dry_run)

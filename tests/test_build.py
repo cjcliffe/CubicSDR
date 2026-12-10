@@ -205,6 +205,31 @@ class MacosModulesDryRunTests(unittest.TestCase):
             self.assertIn("+ rewrite @rpath load commands in macOS "
                           "prefix libraries", out)
 
+    def test_pinned_native_build_uses_source_libusb(self):
+        import io
+        from contextlib import redirect_stdout
+        with tempfile.TemporaryDirectory() as prefix:
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                build.build_modules_macos(
+                    prefix, "Release", 2, ["rtlsdr"],
+                    dry_run=True, host=None,
+                    env={"CMAKE_OSX_ARCHITECTURES": "arm64",
+                         "MACOSX_DEPLOYMENT_TARGET": "11.0"})
+            self.assertIn("libusb-1.0.27.tar.bz2", buf.getvalue())
+
+    def test_unpinned_native_build_uses_brew_libusb(self):
+        import io
+        from contextlib import redirect_stdout
+        with tempfile.TemporaryDirectory() as prefix:
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                build.build_modules_macos(
+                    prefix, "Release", 2, ["rtlsdr"],
+                    dry_run=True, host=None,
+                    env={"CMAKE_OSX_ARCHITECTURES": "arm64"})
+            self.assertNotIn("libusb-1.0.27.tar.bz2", buf.getvalue())
+
     def test_full_macos_plan_both_arches(self):
         for extra in ([], ["--macos-arch", "x86_64"]):
             with tempfile.TemporaryDirectory() as prefix:

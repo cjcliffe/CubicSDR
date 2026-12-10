@@ -152,7 +152,7 @@ inline void drawPanelText(ImDrawList *dl, const Proj &f, const char *text, float
     ImFont *font = imguiMonoFont();
     ImFontBaked *baked = font->GetFontBaked(fontPx);
     const ImFontGlyph *ref = baked->FindGlyph('0');
-    float refW = font->CalcTextSizeA(fontPx, FLT_MAX, 0.0f, "0", "0" + 1).x;
+    float refW = font->CalcTextSizeA(fontPx, FLT_MAX, 0.0f, "0", nullptr).x;
     float sc = (ref && ref->AdvanceX > 0.0f) ? refW / ref->AdvanceX : fontPx / 32.0f;
     float advPx = fontPx * 0.5f;
     const char *end = text + std::strlen(text);
@@ -199,7 +199,7 @@ inline void drawVerticalText(
     ImFont *font = imguiMonoFont();
     ImFontBaked *baked = font->GetFontBaked(fontPx);
     const ImFontGlyph *ref = baked->FindGlyph('0');
-    float refW = font->CalcTextSizeA(fontPx, FLT_MAX, 0.0f, "0", "0" + 1).x;
+    float refW = font->CalcTextSizeA(fontPx, FLT_MAX, 0.0f, "0", nullptr).x;
     float sc = (ref && ref->AdvanceX > 0.0f) ? refW / ref->AdvanceX : fontPx / 32.0f;
     float advPx = fontPx * 0.5f;
     const char *end = text + std::strlen(text);

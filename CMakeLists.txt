@@ -377,7 +377,7 @@ list(APPEND CUBICSDR_INCLUDE_DIRS
     ${PROJECT_SOURCE_DIR}/src/ui/imgui
     ${PROJECT_SOURCE_DIR}/src/ui/imgui/shaders/generated
 )
-SET(OTHER_LIBRARIES ${OTHER_LIBRARIES} bgfx bx glm::glm ${SDL_LINK_TARGET})
+SET(OTHER_LIBRARIES ${OTHER_LIBRARIES} bgfx glm::glm ${SDL_LINK_TARGET})
 
 
 SET (cubicsdr_sources
@@ -778,7 +778,7 @@ IF (APPLE AND BUNDLE_APP)
         MACOSX_PACKAGE_LOCATION Resources
     )
 
-    target_link_libraries(CubicSDR PRIVATE ${LIQUID_LIB} ${OPENGL_LIBRARIES} ${OTHER_LIBRARIES})
+    target_link_libraries(CubicSDR PRIVATE ${OPENGL_LIBRARIES} ${OTHER_LIBRARIES})
     cubicsdr_apply_target_settings(CubicSDR)
     SET_TARGET_PROPERTIES(CubicSDR PROPERTIES
         MACOSX_BUNDLE TRUE
