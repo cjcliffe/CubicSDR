@@ -417,6 +417,9 @@ class MacosRestampTests(unittest.TestCase):
         from contextlib import redirect_stdout
         with tempfile.TemporaryDirectory() as prefix:
             build.mark_done(prefix, "lib-liquid")
+            os.makedirs(os.path.join(prefix, "lib"))
+            with open(os.path.join(prefix, "lib", "libliquid.a"), "w") as handle:
+                handle.write("x")
             env, host = build.macos_build_flags("x86_64")
             buf = io.StringIO()
             with redirect_stdout(buf):
@@ -424,6 +427,29 @@ class MacosRestampTests(unittest.TestCase):
                                    env=env, host=host)
             self.assertIn("liquid-dsp already built; skipping",
                           buf.getvalue())
+
+    def test_missing_static_lib_purges_shared_and_rebuilds(self):
+        import io
+        from contextlib import redirect_stdout
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as prefix:
+            libdir = os.path.join(prefix, "lib")
+            os.makedirs(libdir)
+            stale = os.path.join(libdir, "libliquid.so.1")
+            with open(stale, "w") as handle:
+                handle.write("x")
+            build.mark_done(prefix, "lib-liquid")
+            env, host = build.macos_build_flags("x86_64")
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                with mock.patch.object(build, "run") as run_mock, \
+                        mock.patch.object(build, "git_clone"):
+                    build.build_liquid(prefix, 2, dry_run=False,
+                                       env=env, host=host)
+            self.assertFalse(os.path.exists(stale))
+            self.assertNotIn("liquid-dsp already built; skipping",
+                             buf.getvalue())
+            self.assertTrue(run_mock.called)
 
 
 class MacosPrefixFlavorTests(unittest.TestCase):

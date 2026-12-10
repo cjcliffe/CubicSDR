@@ -677,18 +677,21 @@ def build_liquid(prefix, jobs, dry_run=False, env=None, host=None):
     parts = macos_stamp_parts(env, host)
     key = stamp_key([LIQUID_TAG] + flags + (parts or []))
     floor = (env or {}).get("MACOSX_DEPLOYMENT_TARGET")
+    if not dry_run:
+        for stale in glob.glob(os.path.join(prefix, "lib", "libliquid.so*")):
+            log("removing stale shared %s" % stale)
+            os.remove(stale)
+        if (not glob.glob(os.path.join(prefix, "lib", "libliquid.a"))
+                and os.path.exists(stamp_path(prefix, stamp))):
+            os.remove(stamp_path(prefix, stamp))
+        if os.path.exists(stamp_path(prefix, "liquid")):
+            os.remove(stamp_path(prefix, "liquid"))
     if stamp_valid(prefix, stamp, key,
                    adopt=not dry_run and floor is None):
         log("liquid-dsp already built; skipping")
         return
     if os.path.exists(stamp_path(prefix, stamp)):
         log("liquid-dsp flags changed; rebuilding")
-    if os.path.exists(stamp_path(prefix, "liquid")):
-        log("liquid-dsp was shared; rebuilding static")
-        if not dry_run:
-            for stale in glob.glob(os.path.join(prefix, "lib", "libliquid.so*")):
-                os.remove(stale)
-            os.remove(stamp_path(prefix, "liquid"))
     src = os.path.join(prefix, "src", "liquid-dsp")
     git_clone(LIQUID_URL, src, dry_run, branch=LIQUID_TAG)
     cmd = ["./configure", "--prefix=%s" % prefix] + flags
