@@ -1962,6 +1962,19 @@ def system_libdecor_found():
     return proc.returncode == 0
 
 
+def system_wayland_found():
+    """True when Wayland client development files are available.
+
+    SDL only builds its Wayland backend against them; without them the
+    build is X11-only and libdecor is irrelevant.
+    """
+    if shutil.which("pkg-config") is None:
+        return False
+    proc = subprocess.run(["pkg-config", "--exists", "wayland-client"],
+                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return proc.returncode == 0
+
+
 def build_tests(args, target, dry_run=False):
     """Configure a separate tests-only build dir, build and run the suite.
 
@@ -2009,7 +2022,7 @@ def build_linux(args, dry_run=False, preset=None):
     for prog in ["cmake", "git", "make"]:
         require(prog, dry_run)
     if (not dry_run and not os.environ.get("CUBICSDR_NO_LIBDECOR")
-            and not system_libdecor_found()):
+            and system_wayland_found() and not system_libdecor_found()):
         sys.exit("error: libdecor-0 development files not found; the build "
                  "would have no Wayland window title bar. Install "
                  "libdecor-0-dev and a decoration plugin "

@@ -353,29 +353,32 @@ IF (UNIX AND NOT APPLE AND "$ENV{CUBICSDR_NO_LIBDECOR}" STREQUAL "")
         MESSAGE(FATAL_ERROR
             "pkg-config is required on Linux to detect libdecor.")
     ENDIF()
-    pkg_check_modules(CUBICSDR_LIBDECOR QUIET libdecor-0)
-    IF (NOT CUBICSDR_LIBDECOR_FOUND)
-        MESSAGE(FATAL_ERROR
-            "libdecor-0 development files not found; the Linux build would "
-            "have no Wayland window title bar. Install libdecor-0-dev and a "
-            "decoration plugin (libdecor-0-plugin-1-cairo or "
-            "libdecor-0-plugin-1-gtk), or set CUBICSDR_NO_LIBDECOR=1 to "
-            "build without them.")
-    ENDIF()
-    execute_process(
-        COMMAND ${PKG_CONFIG_EXECUTABLE} --variable=libdir libdecor-0
-        OUTPUT_VARIABLE CUBICSDR_LIBDECOR_LIBDIR
-        OUTPUT_STRIP_TRAILING_WHITESPACE)
-    file(GLOB CUBICSDR_LIBDECOR_PLUGINS
-        "${CUBICSDR_LIBDECOR_LIBDIR}/libdecor/plugins-1/*.so"
-        "${CUBICSDR_LIBDECOR_LIBDIR}/libdecor/plugins-1/*.so.*")
-    IF (NOT CUBICSDR_LIBDECOR_PLUGINS)
-        MESSAGE(FATAL_ERROR
-            "No libdecor decoration plugin found under "
-            "${CUBICSDR_LIBDECOR_LIBDIR}/libdecor/plugins-1; Wayland windows "
-            "would have no title bar. Install libdecor-0-plugin-1-cairo or "
-            "libdecor-0-plugin-1-gtk, or set CUBICSDR_NO_LIBDECOR=1 to "
-            "build without them.")
+    pkg_check_modules(CUBICSDR_WAYLAND QUIET wayland-client)
+    IF (CUBICSDR_WAYLAND_FOUND)
+        pkg_check_modules(CUBICSDR_LIBDECOR QUIET libdecor-0)
+        IF (NOT CUBICSDR_LIBDECOR_FOUND)
+            MESSAGE(FATAL_ERROR
+                "libdecor-0 development files not found; the Linux build would "
+                "have no Wayland window title bar. Install libdecor-0-dev and a "
+                "decoration plugin (libdecor-0-plugin-1-cairo or "
+                "libdecor-0-plugin-1-gtk), or set CUBICSDR_NO_LIBDECOR=1 to "
+                "build without them.")
+        ENDIF()
+        execute_process(
+            COMMAND ${PKG_CONFIG_EXECUTABLE} --variable=libdir libdecor-0
+            OUTPUT_VARIABLE CUBICSDR_LIBDECOR_LIBDIR
+            OUTPUT_STRIP_TRAILING_WHITESPACE)
+        file(GLOB CUBICSDR_LIBDECOR_PLUGINS
+            "${CUBICSDR_LIBDECOR_LIBDIR}/libdecor/plugins-1/*.so"
+            "${CUBICSDR_LIBDECOR_LIBDIR}/libdecor/plugins-1/*.so.*")
+        IF (NOT CUBICSDR_LIBDECOR_PLUGINS)
+            MESSAGE(FATAL_ERROR
+                "No libdecor decoration plugin found under "
+                "${CUBICSDR_LIBDECOR_LIBDIR}/libdecor/plugins-1; Wayland windows "
+                "would have no title bar. Install libdecor-0-plugin-1-cairo or "
+                "libdecor-0-plugin-1-gtk, or set CUBICSDR_NO_LIBDECOR=1 to "
+                "build without them.")
+        ENDIF()
     ENDIF()
 ENDIF()
 set(SDL_WAYLAND_LIBDECOR ON CACHE BOOL "" FORCE)
