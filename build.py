@@ -683,6 +683,19 @@ def normalize_liquid_linux(prefix, dry_run=False):
         os.remove(stale)
 
 
+def arm_neon_cflags(machine, features):
+    """Extra CFLAGS for 32-bit ARM with NEON hardware, else empty.
+
+    liquid-dsp compiles its NEON objects on armv7+ without passing
+    enabling flags, which newer GCC rejects on toolchains whose
+    default has no NEON (Raspbian targets ARMv6/VFP). aarch64 needs
+    nothing (NEON is baseline) and neither does ARM without it.
+    """
+    if re.match(r"armv[78]", machine or "") and "neon" in (features or ""):
+        return "-g -O2 -march=armv7-a -mfpu=neon"
+    return ""
+
+
 def build_liquid(prefix, jobs, dry_run=False, env=None, host=None):
     """Autotools-build liquid-dsp into the prefix (no distro package exists).
 
@@ -694,6 +707,19 @@ def build_liquid(prefix, jobs, dry_run=False, env=None, host=None):
     parts = macos_stamp_parts(env, host)
     key = stamp_key([LIQUID_TAG] + flags + (parts or []))
     floor = (env or {}).get("MACOSX_DEPLOYMENT_TARGET")
+    machine = platform.machine()
+    features = ""
+    if machine.startswith("arm"):
+        try:
+            with open("/proc/cpuinfo") as handle:
+                features = handle.read()
+        except OSError:
+            pass
+    neon = arm_neon_cflags(machine, features)
+    if neon:
+        env = dict(env or {})
+        base = env.get("CFLAGS", os.environ.get("CFLAGS", ""))
+        env["CFLAGS"] = ("%s %s" % (base, neon)).strip()
     if not dry_run:
         for stale in glob.glob(os.path.join(prefix, "lib", "libliquid.so*")):
             log("removing stale shared %s" % stale)

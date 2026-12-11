@@ -188,6 +188,31 @@ class SystemWaylandTests(unittest.TestCase):
             self.assertTrue(build.system_wayland_found())
 
 
+class ArmNeonCflagsTests(unittest.TestCase):
+    def test_armv7_with_neon_gets_flags(self):
+        flags = build.arm_neon_cflags("armv7l", "Features : neon vfpv3")
+        self.assertIn("-mfpu=neon", flags)
+        self.assertIn("-march=armv7-a", flags)
+        self.assertIn("-O2", flags)
+
+    def test_armv8_32bit_with_neon_gets_flags(self):
+        self.assertNotEqual(
+            build.arm_neon_cflags("armv8l", "Features : neon"), "")
+
+    def test_arm_without_neon_gets_nothing(self):
+        self.assertEqual(build.arm_neon_cflags("armv6l", "Features : vfp"), "")
+
+    def test_aarch64_gets_nothing(self):
+        self.assertEqual(build.arm_neon_cflags("aarch64", "Features : neon"), "")
+
+    def test_x86_gets_nothing(self):
+        self.assertEqual(build.arm_neon_cflags("x86_64", ""), "")
+
+    def test_missing_inputs_get_nothing(self):
+        self.assertEqual(build.arm_neon_cflags(None, None), "")
+        self.assertEqual(build.arm_neon_cflags("armv7l", None), "")
+
+
 class MacosModulesDryRunTests(unittest.TestCase):
     def test_default_modules_plan_runs(self):
         with tempfile.TemporaryDirectory() as prefix:
