@@ -188,6 +188,25 @@ class SystemWaylandTests(unittest.TestCase):
             self.assertTrue(build.system_wayland_found())
 
 
+class LinuxdeployAssetTests(unittest.TestCase):
+    def test_x86_64_asset(self):
+        self.assertEqual(build.linuxdeploy_asset("x86_64"),
+                         "linuxdeploy-x86_64.AppImage")
+
+    def test_aarch64_variants(self):
+        for machine in ("aarch64", "arm64", "ARM64"):
+            self.assertEqual(build.linuxdeploy_asset(machine),
+                             "linuxdeploy-aarch64.AppImage")
+
+    def test_arm32_is_armhf(self):
+        self.assertEqual(build.linuxdeploy_asset("armv7l"),
+                         "linuxdeploy-armhf.AppImage")
+
+    def test_unknown_defaults_to_x86_64(self):
+        self.assertEqual(build.linuxdeploy_asset("riscv64"),
+                         "linuxdeploy-x86_64.AppImage")
+
+
 class MacosModulesDryRunTests(unittest.TestCase):
     def test_default_modules_plan_runs(self):
         with tempfile.TemporaryDirectory() as prefix:

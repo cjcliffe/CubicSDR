@@ -144,6 +144,8 @@ bool imguiInitBackend() {
     }
     g_program = bgfx::createProgram(vsh, fsh, true);
     if (!bgfx::isValid(g_program)) {
+        bgfx::destroy(vsh);
+        bgfx::destroy(fsh);
         return false;
     }
     uint32_t whitePixel = 0xFFFFFFFFu;

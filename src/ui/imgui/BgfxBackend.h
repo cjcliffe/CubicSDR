@@ -9,7 +9,9 @@
 #include <bgfx/bgfx.h>
 
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
+#include <iostream>
 #if defined(__linux__)
 #include <dlfcn.h>
 #endif
@@ -71,6 +73,21 @@ inline void bgfxBackendEglRefRelease() {
 }
 #endif
 
+inline const char *bgfxBackendRendererName(bgfx::RendererType::Enum type) {
+    switch (type) {
+    case bgfx::RendererType::Metal:
+        return "Metal";
+    case bgfx::RendererType::OpenGL:
+        return "OpenGL";
+    case bgfx::RendererType::OpenGLES:
+        return "OpenGLES";
+    case bgfx::RendererType::Noop:
+        return "Noop";
+    default:
+        return "other";
+    }
+}
+
 inline bool bgfxBackendAcquire(void *nwh, void *ndt, int pw, int ph, bool &isMain) {
     isMain = false;
     if (bgfxBackendReady()) {
@@ -97,20 +114,41 @@ inline bool bgfxBackendAcquire(void *nwh, void *ndt, int pw, int ph, bool &isMai
     init.swapChain.height = (uint32_t)ph;
     init.swapChain.nwh = nwh;
     init.swapChain.ndt = ndt;
-    if (!bgfx::init(init)) {
-        return false;
-    }
+    bgfx::RendererType::Enum order[2] = {init.type, bgfx::RendererType::Count};
+    int attempts = 1;
 #if defined(__linux__)
-    bgfxBackendEglRefAcquire();
-#endif
-    if (!imguiInitBackend()) {
-        bgfx::shutdown();
-        return false;
+    const char *force = std::getenv("CUBICSDR_GL_RENDERER");
+    if (force != nullptr && std::strcmp(force, "gles") == 0) {
+        order[0] = bgfx::RendererType::OpenGLES;
+    } else if (force == nullptr || std::strcmp(force, "gl") != 0) {
+        order[1] = bgfx::RendererType::OpenGLES;
+        attempts = 2;
     }
-    isMain = true;
-    bgfxBackendReady() = true;
-    bgfxBackendHosts()++;
-    return true;
+#endif
+    for (int attempt = 0; attempt < attempts; attempt++) {
+        init.type = order[attempt];
+        if (!bgfx::init(init)) {
+            continue;
+        }
+        if (bgfx::getRendererType() == bgfx::RendererType::Noop) {
+            bgfx::shutdown();
+            continue;
+        }
+#if defined(__linux__)
+        bgfxBackendEglRefAcquire();
+#endif
+        if (!imguiInitBackend()) {
+            imguiShutdownBackend();
+            bgfx::shutdown();
+            continue;
+        }
+        std::cout << "bgfx renderer: " << bgfxBackendRendererName(bgfx::getRendererType()) << std::endl;
+        isMain = true;
+        bgfxBackendReady() = true;
+        bgfxBackendHosts()++;
+        return true;
+    }
+    return false;
 }
 
 inline void bgfxBackendRelease() {
