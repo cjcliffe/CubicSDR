@@ -758,7 +758,10 @@ ENDIF(MSVC)
 # Per-file warning relief for vendored sources on GCC/Clang, mirroring
 # the MSVC /wd4996 treatment above. Only flags for warnings these files
 # actually emit, so new warnings elsewhere still surface.
+# -Wpsabi notes record cross-standard ABI history; every TU here shares
+# one compiler, so they are noise on the app target.
 IF (CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+  target_compile_options(CubicSDR PRIVATE -Wno-psabi)
   set_source_files_properties(
     external/tinyxml/tinyxmlparser.cpp
     PROPERTIES COMPILE_OPTIONS -Wno-implicit-fallthrough)
