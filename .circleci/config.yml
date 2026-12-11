@@ -30,6 +30,36 @@ jobs:
           key: deps-{{ checksum "build.py" }}
           paths:
             - build/deps
+  build-arm64:
+    docker:
+      - image: cimg/base:current-24.04
+    resource_class: arm.medium
+    steps:
+      - checkout
+      - restore_cache:
+          keys:
+            - deps-arm64-{{ checksum "build.py" }}
+      - run:
+          name: Install Dependencies
+          command: |
+            sudo apt-get update
+            sudo apt-get install -y build-essential cmake git autoconf automake libtool pkg-config libpulse-dev freeglut3-dev libhamlib-dev libsoapysdr-dev soapysdr-tools libx11-dev libxext-dev libxrandr-dev libxi-dev libxcursor-dev libxinerama-dev libxss-dev libxtst-dev libxfixes-dev libxrender-dev libdbus-1-dev libgl1-mesa-dev libibus-1.0-dev libxxf86vm-dev libxkbcommon-dev libwayland-dev libdecor-0-dev libdecor-0-plugin-1-cairo
+      - run:
+          name: Build CubicSDR
+          command: python3 build.py --modules none
+      - run:
+          name: Build and run unit tests
+          command: |
+            cmake -S . -B build/linux -DBUILD_TESTING=ON
+            cmake --build build/linux --parallel
+            ctest --test-dir build/linux --output-on-failure
+      - run:
+          name: Run build script tests
+          command: python3 tests/test_build.py
+      - save_cache:
+          key: deps-arm64-{{ checksum "build.py" }}
+          paths:
+            - build/deps
   appimage:
     docker:
       - image: cimg/base:current-22.04
@@ -227,6 +257,10 @@ workflows:
   build:
     jobs:
       - build:
+          filters:
+            tags:
+              ignore: /.*/
+      - build-arm64:
           filters:
             tags:
               ignore: /.*/
