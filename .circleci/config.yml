@@ -66,6 +66,42 @@ jobs:
             if grep -q 'not found' /tmp/ldd.log; then echo 'missing module dependencies'; exit 1; fi
       - store_artifacts:
           path: build/CubicSDR-x86_64.AppImage
+  appimage-arm64:
+    docker:
+      - image: cimg/base:current-22.04
+    resource_class: arm.medium
+    steps:
+      - checkout
+      - run:
+          name: Install Dependencies
+          command: |
+            sudo apt-get update
+            sudo apt-get install -y build-essential cmake git autoconf automake libtool pkg-config libpulse-dev freeglut3-dev libhamlib-dev zlib1g-dev libudev-dev libsqlite3-dev libncurses-dev libasound2-dev libjack-jackd2-dev libx11-dev libxext-dev libxrandr-dev libxi-dev libxcursor-dev libxinerama-dev libxss-dev libxtst-dev libxfixes-dev libxrender-dev libdbus-1-dev libgl1-mesa-dev libibus-1.0-dev libxxf86vm-dev libxkbcommon-dev libwayland-dev libdecor-0-dev libdecor-0-plugin-1-cairo
+      - run:
+          name: Build AppImage
+          command: python3 build.py --build-deps --package appimage
+      - run:
+          name: Verify bundled modules
+          command: |
+            ./build/CubicSDR-aarch64.AppImage --appimage-extract
+            echo '--- bundled modules: ---'
+            ls squashfs-root/usr/bin/modules/
+            test "$(ls build/deps/lib/SoapySDR/modules*/*.so 2>/dev/null | wc -l)" -gt 0 || { echo 'no SoapySDR modules built'; exit 1; }
+            for mod in build/deps/lib/SoapySDR/modules*/*.so; do
+              [ -f "$mod" ] || continue
+              base="$(basename "$mod")"
+              test -f "squashfs-root/usr/bin/modules/$base" || { echo "SoapySDR module $base missing from AppDir"; exit 1; }
+            done
+            if ls squashfs-root/usr/bin/modules/*audioSupport.so >/dev/null 2>&1; then
+              for need in libasound.so libjack.so; do
+                ldd squashfs-root/usr/bin/modules/*audioSupport.so | grep -q "$need" || { echo "SoapyAudio module missing $need backend"; exit 1; }
+              done
+            fi
+            echo '--- unresolved linkage summary: ---'
+            for mod in squashfs-root/usr/bin/modules/*.so; do ldd "$mod"; done 2>/dev/null | tee /tmp/ldd.log | grep 'not found' | sort | uniq -c || true
+            if grep -q 'not found' /tmp/ldd.log; then echo 'missing module dependencies'; exit 1; fi
+      - store_artifacts:
+          path: build/CubicSDR-aarch64.AppImage
   deb:
     docker:
       - image: cimg/base:current-24.04
@@ -85,6 +121,40 @@ jobs:
           command: python3 build.py --modules none --package deb
       - save_cache:
           key: deps-{{ checksum "build.py" }}
+          paths:
+            - build/deps
+      - run:
+          name: Collect DEB artifact
+          command: |
+            mkdir -p dist
+            mv build/linux-deb/CubicSDR-*.deb dist/
+      - run:
+          name: Verify DEB installs
+          command: |
+            sudo dpkg -i dist/CubicSDR-*.deb || true
+            sudo apt-get install -f -y
+            dpkg -s CubicSDR | grep -q 'Status: install ok installed'
+      - store_artifacts:
+          path: dist
+  deb-arm64:
+    docker:
+      - image: cimg/base:current-24.04
+    resource_class: arm.medium
+    steps:
+      - checkout
+      - restore_cache:
+          keys:
+            - deb-arm64-deps-{{ checksum "build.py" }}
+      - run:
+          name: Install Dependencies
+          command: |
+            sudo apt-get update
+            sudo apt-get install -y build-essential cmake git autoconf automake libtool pkg-config libpulse-dev freeglut3-dev libhamlib-dev libsoapysdr-dev soapysdr-tools libx11-dev libxext-dev libxrandr-dev libxi-dev libxcursor-dev libxinerama-dev libxss-dev libxtst-dev libxfixes-dev libxrender-dev libdbus-1-dev libgl1-mesa-dev libibus-1.0-dev libxxf86vm-dev libxkbcommon-dev libwayland-dev libdecor-0-dev libdecor-0-plugin-1-cairo
+      - run:
+          name: Build DEB
+          command: python3 build.py --modules none --package deb
+      - save_cache:
+          key: deb-arm64-deps-{{ checksum "build.py" }}
           paths:
             - build/deps
       - run:
@@ -230,33 +300,45 @@ workflows:
           filters:
             tags:
               ignore: /.*/
-      - appimage:
+      # - appimage:
+      #     filters:
+      #       branches:
+      #         ignore: /.*/
+      #       tags:
+      #         only: /.*/
+      - appimage-arm64:
           filters:
             branches:
               ignore: /.*/
             tags:
               only: /.*/
-      - deb:
+      # - deb:
+      #     filters:
+      #       branches:
+      #         ignore: /.*/
+      #       tags:
+      #         only: /.*/
+      - deb-arm64:
           filters:
             branches:
               ignore: /.*/
             tags:
               only: /.*/
-      - dmg-x64:
-          filters:
-            branches:
-              ignore: /.*/
-            tags:
-              only: /.*/
-      - dmg-arm64:
-          filters:
-            branches:
-              ignore: /.*/
-            tags:
-              only: /.*/
-      - nsis:
-          filters:
-            branches:
-              ignore: /.*/
-            tags:
-              only: /.*/
+      # - dmg-x64:
+      #     filters:
+      #       branches:
+      #         ignore: /.*/
+      #       tags:
+      #         only: /.*/
+      # - dmg-arm64:
+      #     filters:
+      #       branches:
+      #         ignore: /.*/
+      #       tags:
+      #         only: /.*/
+      # - nsis:
+      #     filters:
+      #       branches:
+      #         ignore: /.*/
+      #       tags:
+      #         only: /.*/

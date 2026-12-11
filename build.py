@@ -29,7 +29,22 @@ LIQUID_URL = "https://github.com/jgaeddert/liquid-dsp.git"
 LIQUID_TAG = "v1.8.3"
 HAMLIB_VERSION = "4.4"
 HAMLIB_URL = "https://github.com/Hamlib/Hamlib/releases/download/4.4/hamlib-%s-4.4.zip"
-LINUXDEPLOY_URL = "https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage"
+LINUXDEPLOY_RELEASE = "https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous"
+
+
+def linuxdeploy_asset(machine=None):
+    """linuxdeploy AppImage file name matching the host architecture."""
+    if machine is None:
+        machine = platform.machine()
+    if machine in ("aarch64", "arm64", "ARM64"):
+        tag = "aarch64"
+    elif machine.startswith("arm"):
+        tag = "armhf"
+    elif machine in ("i386", "i686"):
+        tag = "i386"
+    else:
+        tag = "x86_64"
+    return "linuxdeploy-%s.AppImage" % tag
 
 
 def log(text):
@@ -2772,9 +2787,10 @@ def build_appimage(args, dry_run=False):
             os.makedirs(docdir, exist_ok=True)
             shutil.copy(os.path.join(ROOT, "docs", "SDRplay-API-NOTICE.txt"),
                         docdir)
-    tool = os.path.join(prefix, "linuxdeploy-x86_64.AppImage")
+    tool = os.path.join(prefix, linuxdeploy_asset())
     if not os.path.exists(tool):
-        download(LINUXDEPLOY_URL, tool, dry_run)
+        download(LINUXDEPLOY_RELEASE + "/" + linuxdeploy_asset(), tool,
+                 dry_run)
     if not dry_run:
         os.chmod(tool, 0o755)
     run([tool, "--appimage-extract-and-run", "--appdir", appdir,
