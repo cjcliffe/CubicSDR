@@ -414,6 +414,10 @@ list(APPEND CUBICSDR_INCLUDE_DIRS
     ${PROJECT_SOURCE_DIR}/src/ui/imgui/shaders/generated
 )
 SET(OTHER_LIBRARIES ${OTHER_LIBRARIES} bgfx glm::glm ${SDL_LINK_TARGET})
+IF (UNIX AND NOT APPLE AND CMAKE_SYSTEM_PROCESSOR MATCHES "^arm")
+    # 32-bit ARM has no native 64-bit atomics; std::atomic<long long> needs libatomic.
+    SET(OTHER_LIBRARIES ${OTHER_LIBRARIES} atomic)
+ENDIF()
 
 
 SET (cubicsdr_sources
