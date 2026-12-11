@@ -360,9 +360,13 @@ void SpectrumCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
         lastStatusX = mx;
         lastStatusY = my;
         if (scaleFactorEnabled) {
-            showHelpTip("Drag horizontal to adjust center frequency. Arrow keys or wheel to navigate/zoom bandwidth. "
-                "Right-drag or SHIFT+UP/DOWN to adjust visual gain, right-click to reset it. 'B' to toggle decibels "
-                "display.");
+            showHelpTip(HoverTip{"Spectrum",
+                "",
+                {{"Drag horizontal", "Adjust center frequency"},
+                    {"Arrows / wheel", "Navigate / zoom bandwidth"},
+                    {"Right-drag", "Adjust visual gain"},
+                    {"Right-click", "Reset visual gain"},
+                    {"B", "Toggle decibels display"}}});
         } else {
             auto demodTip = GetCubicSDR().getDemodMgr().getCurrentModem();
             if (demodTip) {

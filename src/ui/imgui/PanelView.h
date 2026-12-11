@@ -9,8 +9,35 @@
 #include <cstring>
 #include <functional>
 #include <string>
+#include <vector>
 
 struct KeyEvent;
+
+struct HoverTipRow {
+    std::string keys;
+    std::string action;
+    bool operator==(const HoverTipRow &o) const {
+        return keys == o.keys && action == o.action;
+    }
+    bool operator!=(const HoverTipRow &o) const {
+        return !(*this == o);
+    }
+};
+
+struct HoverTip {
+    std::string title;
+    std::string body;
+    std::vector<HoverTipRow> rows;
+    bool empty() const {
+        return title.empty() && body.empty() && rows.empty();
+    }
+    bool operator==(const HoverTip &o) const {
+        return title == o.title && body == o.body && rows == o.rows;
+    }
+    bool operator!=(const HoverTip &o) const {
+        return !(*this == o);
+    }
+};
 
 enum class EditKey { Delete, Enter, Escape };
 
@@ -79,7 +106,8 @@ public:
     void requestCursor(int cursorId);
     int currentCursor() const;
     void requestFocus();
-    void setHelpTip(std::string tip);
+    void setHelpTip(HoverTip tip);
+    void showHelpTip(const HoverTip &tip);
     void showHelpTip(const std::string &tip);
     void deferAction(std::function<void()> action);
     virtual void commitEditors();
@@ -98,8 +126,7 @@ public:
 
     std::function<void(int)> onCursorRequest;
     std::function<void()> onFocusRequest;
-    std::function<void(const std::string &)> onHelpTip;
-    std::function<void(const std::string &)> onToast;
+    std::function<void(const HoverTip &)> onToast;
     std::function<void(std::function<void()>)> onDeferAction;
 
 protected:
@@ -107,7 +134,7 @@ protected:
     virtual void onEnterView();
     virtual void onLeaveView();
 
-    std::string helpTip;
+    HoverTip helpTip;
 
 private:
     BgfxEdges pending;
@@ -126,7 +153,6 @@ private:
     float sizeH;
     float scaleFactor;
     int lastCursor = -1;
-    bool toastArmed = false;
 };
 
 inline PanelView::PanelView()
@@ -257,13 +283,16 @@ inline int PanelView::currentCursor() const {
     return lastCursor;
 }
 
-inline void PanelView::showHelpTip(const std::string &tip) {
-    if (onHelpTip) {
-        onHelpTip(tip);
-    }
-    if (toastArmed && !tip.empty() && onToast) {
+inline void PanelView::showHelpTip(const HoverTip &tip) {
+    if (!tip.empty() && onToast) {
         onToast(tip);
     }
+}
+
+inline void PanelView::showHelpTip(const std::string &tip) {
+    HoverTip wrapped;
+    wrapped.body = tip;
+    showHelpTip(wrapped);
 }
 
 inline void PanelView::requestFocus() {
@@ -335,9 +364,7 @@ inline void PanelView::feedEnter(bool shift, bool alt) {
     shiftDown = shift;
     altDown = alt;
     mouseInView = true;
-    toastArmed = true;
     onEnterView();
-    toastArmed = false;
 }
 
 inline void PanelView::feedLeave() {
@@ -369,7 +396,7 @@ inline BgfxEdges PanelView::takeEdges() {
     return edges;
 }
 
-inline void PanelView::setHelpTip(std::string tip) {
+inline void PanelView::setHelpTip(HoverTip tip) {
     helpTip = tip;
 }
 

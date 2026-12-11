@@ -124,10 +124,8 @@ Keyboard, in `OnKeyDown` / `OnKeyUp`:
 
 | Key | Condition | Action |
 |-----|-----------|--------|
-| UP | — | Zoom in: `zoom = 0.95` |
-| DOWN | — | Zoom out: `zoom = 1.05` |
-| UP | Shift held | Increase visual gain: `scaleMove = 1.0` |
-| DOWN | Shift held | Decrease visual gain: `scaleMove = -1.0` |
+| UP | — | Zoom in: `zoom = 0.9875`, or `0.95` with Shift |
+| DOWN | — | Zoom out: `zoom = 1.0125`, or `1.05` with Shift |
 | LEFT/RIGHT | Main view | Step the center by half the visible bandwidth, or ten bandwidths with Shift |
 | LEFT/RIGHT | Demodulator view | Start `freqMove` velocity (±1.0, or ±5.0 with Shift) |
 | Space | Hovering a demodulator | Frequency dialog for the hovered demodulator |
@@ -137,9 +135,9 @@ Keyboard, in `OnKeyDown` / `OnKeyUp`:
 | C | Hovering a demodulator | Center on it |
 | C | Elsewhere in view | Center on the cursor frequency, snapped |
 
-Keyboard controls are **momentary**: on key-up, `scaleMove` resets to 0 and `zoom` resets to 1.0 (with UP/DOWN key-up re-arming a mid-flight wheel zoom to 0.95/1.05). `freqMove` is not hard-reset on key-up; it stops by velocity decay — `freqMove -= freqMove * 0.2` per paint, snapping to 0 at 0.01.
+Keyboard controls are **momentary**: on key-up, `zoom` resets to 1.0 (with UP/DOWN key-up re-arming a mid-flight wheel zoom to 0.95/1.05). `freqMove` is not hard-reset on key-up; it stops by velocity decay — `freqMove -= freqMove * 0.2` per paint, snapping to 0 at 0.01.
 
-Animation integrates per paint in `drawView`: mouse zoom eases toward its target, the shared visual-gain factor steps by `scaleMove * 0.02` (clamped to [0.25, 10]), and the center frequency follows `freqMove`. Because paints are frame-throttled, these rates hold regardless of input event volume.
+Animation integrates per paint in `drawView`: mouse zoom eases toward its target and the center frequency follows `freqMove`. Because paints are frame-throttled, these rates hold regardless of input event volume.
 
 Mouse extras: middle-drag up/down glide-zooms with distance-proportional acceleration; right-drag adjusts visual gain with right-click reset.
 
@@ -159,7 +157,7 @@ The tuner renders frequency steppers with hover states for center, demodulator f
 
 The mode selector lists demodulator modes with hover highlight and a recording pulse shared with the spectrum view: a two-second wall-clock cycle drives the record button fade and recording demodulator labels together. Buttons support a disabled state that dims and ignores clicks, used when recording has no path set.
 
-Hovering any panel writes its help tip to the status strip and arms a native tooltip.
+Hovering any panel arms a cheat-sheet tooltip: a title, a short description, and key/action rows after a short dwell. Hover tips never reach the status strip, which only shows menu help and action confirmations.
 
 ## Overlays
 

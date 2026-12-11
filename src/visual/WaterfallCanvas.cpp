@@ -43,7 +43,7 @@ WaterfallCanvas::WaterfallCanvas(const std::string &windowName)
     : PanelView(), spectrumCanvas(nullptr), viewName(windowName), activeTheme(nullptr), texReady(false),
       isView(false), centerFreq(0), bandwidth(0), lastBandwidth(0), dragState(WF_DRAG_NONE),
       nextDragState(WF_DRAG_NONE), hoverDemod(nullptr), fft_size(0), new_fft_size(0), waterfall_lines(0),
-      dragOfs(0), mouseZoom(1.0f), zoom(1.0f), freqMoving(false), freqMove(0.0), hoverAlpha(1.0f), scaleMove(0.0f),
+      dragOfs(0), mouseZoom(1.0f), zoom(1.0f), freqMoving(false), freqMove(0.0), hoverAlpha(1.0f),
       rightDragDist(0.0f), midZooming(false), midZoomStartY(0), dragBW(0), shiftDown(false), altDown(false),
       leftDown(false), rightDown(false), originX01(0.0f), originY01(0.0f), lastX01(0.0f),
       lastY01(0.0f), lastDragX01(0.0f), mouseX01(0.0f), lastHoverShift(false), lastHoverAlt(false),
@@ -326,6 +326,24 @@ void WaterfallCanvas::updateCenterFrequency(long long freq) {
     }
 }
 
+namespace {
+
+HoverTip hoveredDemodTip(const char *title, const char *body) {
+    return {title,
+        body,
+        {{"SPACE / 0-9", "Direct input"},
+            {"[ / ]", "Nudge"},
+            {"M", "Mute"},
+            {"V", "Delta-lock (pin)"},
+            {"DEL", "Delete"},
+            {"C", "Center"},
+            {"E", "Edit label"},
+            {"R", "Record"},
+            {"TAB", "Cycle selection"}}};
+}
+
+} // namespace
+
 void WaterfallCanvas::updateHoverState(float mx01) {
     long long freqPos = getFrequencyAt(mx01);
 
@@ -336,9 +354,9 @@ void WaterfallCanvas::updateHoverState(float mx01) {
     if (altDown || isAltDown()) {
         nextDragState = WF_DRAG_RANGE;
         if (shiftDown || isShiftDown()) {
-            showHelpTip("Click and drag to create a new demodulator by range.");
+            showHelpTip(HoverTip{"New Range", "Click and drag to create a new demodulator by range.", {}});
         } else {
-            showHelpTip("Click and drag to set the current demodulator range.");
+            showHelpTip(HoverTip{"Set Range", "Click and drag to set the current demodulator range.", {}});
         }
     } else if (!demodsHover.empty() && !(shiftDown || isShiftDown())) {
         std::vector<WaterfallHover::HoverCandidate> candidates;
@@ -364,8 +382,7 @@ void WaterfallCanvas::updateHoverState(float mx01) {
             requestCursor(SHELL_CURSOR_SIZING);
             nextDragState = WF_DRAG_FREQUENCY;
 
-            showHelpTip("Drag to change frequency. SPACE/0-9 direct input. [, ] nudge, M mute, V pin, DEL delete, C "
-                "center, E edit label, R record, TAB cycle selection.");
+            showHelpTip(hoveredDemodTip("Demodulator", "Drag to change frequency."));
         } else {
             if (pick.zone == WaterfallHover::DragZone::BandwidthLeft) {
                 nextDragState = WF_DRAG_BANDWIDTH_LEFT;
@@ -375,18 +392,28 @@ void WaterfallCanvas::updateHoverState(float mx01) {
                 requestCursor(SHELL_CURSOR_SIZEWE);
             }
 
-            showHelpTip("Drag to change bandwidth. SPACE/0-9 direct input. [, ] nudge, M mute, V pin, DEL delete, C "
-                "center, E edit label, R record, TAB cycle selection.");
+            showHelpTip(hoveredDemodTip("Bandwidth", "Drag to change bandwidth."));
         }
     } else {
         requestCursor(SHELL_CURSOR_CROSS);
         nextDragState = WF_DRAG_NONE;
         if (shiftDown || isShiftDown()) {
-            showHelpTip("Click to create a new demodulator or hold ALT to drag new range.");
+            showHelpTip(HoverTip{"Waterfall",
+                "",
+                {{"Click", "Create a new demodulator"}, {"ALT-drag", "Draw a new range"}}});
         } else {
-            showHelpTip("Click sets demodulator frequency, ALT-drag draws a range, SHIFT-click creates new. Arrows/wheel "
-                "navigate/zoom, C centers, TAB cycles selection. Right-drag or SHIFT+UP/DOWN adjusts visual gain, "
-                "right-click resets it. Middle-drag up/down to glide-zoom. Shift-R/M record/mute all.");
+            showHelpTip(HoverTip{"Waterfall",
+                "",
+                {{"Click", "Set demodulator frequency"},
+                    {"ALT-drag", "Draw a range"},
+                    {"SHIFT-click", "Create new"},
+                    {"Arrows / wheel", "Navigate / zoom"},
+                    {"C", "Center"},
+                    {"TAB", "Cycle selection"},
+                    {"Right-drag", "Adjust visual gain"},
+                    {"Right-click", "Reset visual gain"},
+                    {"Middle-drag up/down", "Glide-zoom"},
+                    {"SHIFT-R / SHIFT-M", "Record / mute all"}}});
         }
     }
 }
@@ -412,7 +439,6 @@ void WaterfallCanvas::onLeaveView() {
     rightDown = false;
     shiftDown = false;
     altDown = false;
-    scaleMove = 0.0f;
     freqMoving = false;
     if (midZooming) {
         midZooming = false;
@@ -431,7 +457,6 @@ void WaterfallCanvas::OnKeyUp(KeyEvent& event) {
     switch (event.code) {
     case SHELL_KEY_UP:
     case SHELL_KEY_NUMPAD_UP:
-        scaleMove = 0.0;
         zoom = 1.0;
         if (mouseZoom != 1.0) {
             mouseZoom = 0.95f;
@@ -439,7 +464,6 @@ void WaterfallCanvas::OnKeyUp(KeyEvent& event) {
         break;
     case SHELL_KEY_DOWN:
     case SHELL_KEY_NUMPAD_DOWN:
-        scaleMove = 0.0;
         zoom = 1.0;
         if (mouseZoom != 1.0) {
             mouseZoom = 1.05f;
@@ -465,21 +489,13 @@ void WaterfallCanvas::OnKeyDown(KeyEvent& event) {
     switch (event.code) {
     case SHELL_KEY_UP:
     case SHELL_KEY_NUMPAD_UP:
-        if (!shiftDown) {
-            mouseZoom = 1.0;
-            zoom = 0.95f;
-        } else {
-            scaleMove = 1.0;
-        }
+        mouseZoom = 1.0;
+        zoom = shiftDown ? 0.95f : 0.9875f;
         break;
     case SHELL_KEY_DOWN:
     case SHELL_KEY_NUMPAD_DOWN:
-        if (!shiftDown) {
-            mouseZoom = 1.0;
-            zoom = 1.05f;
-        } else {
-            scaleMove = -1.0;
-        }
+        mouseZoom = 1.0;
+        zoom = shiftDown ? 1.05f : 1.0125f;
         break;
     case SHELL_KEY_RIGHT:
     case SHELL_KEY_NUMPAD_RIGHT:
@@ -812,28 +828,6 @@ void WaterfallCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
         mouseZoom = mouseZoom + (1.0 - mouseZoom) * 0.2;
         if (fabs(mouseZoom - 1.0) < 0.01) {
             mouseZoom = 1;
-        }
-    }
-
-    if (scaleMove != 0) {
-        SpectrumVisualProcessor *sp = GetCubicSDR().getSpectrumProcessor();
-        FFTVisualDataThread *wdt = GetCubicSDR().getAppFrame()->getWaterfallDataThread();
-        SpectrumVisualProcessor *wp = wdt->getProcessor();
-        float factor = sp->getScaleFactor();
-
-        factor += scaleMove * 0.02;
-
-        if (factor < 0.25) {
-            factor = 0.25;
-        }
-        if (factor > 10.0) {
-            factor = 10.0;
-        }
-
-        sp->setScaleFactor(factor);
-        wp->setScaleFactor(factor);
-        if (GetCubicSDR().getDemodSpectrumProcessor()) {
-            GetCubicSDR().getDemodSpectrumProcessor()->setScaleFactor(factor);
         }
     }
 

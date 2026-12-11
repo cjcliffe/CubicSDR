@@ -160,8 +160,7 @@ void ShellCanvas::attachPanel(int panelId, PanelView *panel) {
             }
         };
         panel->onFocusRequest = [panel]() { panel->setFocused(true); };
-        panel->onHelpTip = [](const std::string &tip) { menuState().statusText = tip; };
-        panel->onToast = [this](const std::string &tip) { showToast(tip); };
+        panel->onToast = [this](const HoverTip &tip) { showToast(tip); };
         panel->onDeferAction = [this](std::function<void()> action) { deferred.push_back(action); };
     }
 }
@@ -562,7 +561,7 @@ void ShellCanvas::feedMotion(float x, float y, bool shift, bool alt) {
     mouseIn = true;
     lastMouseMoveS =
         std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
-    toastText.clear();
+    toastText = HoverTip();
     if (inputCaptured(lastMouseX, lastMouseY)) {
         return;
     }
@@ -686,7 +685,7 @@ void ShellCanvas::feedWheel(float x, float y, float rotX, float rotY, bool shift
     lastMouseY = y;
     lastMouseMoveS =
         std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
-    toastText.clear();
+    toastText = HoverTip();
     if (inputCaptured(lastMouseX, lastMouseY)) {
         wheelX += rotX;
         wheelY += rotY;
@@ -732,29 +731,36 @@ void ShellCanvas::feedLeave() {
     clearToast();
 }
 
-void ShellCanvas::showToast(const std::string &tip) {
+void ShellCanvas::showToast(const HoverTip &tip) {
     if (tip.empty()) {
         return;
     }
     if (!GetCubicSDR().getConfig()->getShowTips()) {
         return;
     }
+    if (tip == toastText) {
+        toastPending = HoverTip();
+        return;
+    }
     toastPending = tip;
 }
 
 void ShellCanvas::clearToast() {
-    toastText.clear();
-    toastPending.clear();
+    toastText = HoverTip();
+    toastPending = HoverTip();
+    toastFiredTip = HoverTip();
     toastShownS = 0.0;
 }
 
 void ShellCanvas::drawToast(float ww, float wh, double nowS) {
     if (!toastPending.empty() && nowS - lastMouseMoveS >= 0.5) {
-        if (!leftDown && !rightDown && !middleDown) {
+        if (!leftDown && !rightDown && !middleDown
+            && (toastFiredTip.empty() || toastPending != toastFiredTip)) {
             toastText = toastPending;
             toastShownS = nowS;
+            toastFiredTip = toastPending;
         }
-        toastPending.clear();
+        toastPending = HoverTip();
     }
     if (toastText.empty()) {
         return;
@@ -767,15 +773,45 @@ void ShellCanvas::drawToast(float ww, float wh, double nowS) {
         alpha = 1.0f;
     }
     const char *footer = "You can turn these popups off under Settings > Show Hover Tips.";
+    bool haveTitle = !toastText.title.empty();
+    bool haveBody = !toastText.body.empty();
+    bool haveRows = !toastText.rows.empty();
     ImGui::PushFont(imguiSansFont(), 18.0f);
-    ImVec2 bodySize = ImGui::CalcTextSize(toastText.c_str());
+    ImVec2 titleSize = haveTitle ? ImGui::CalcTextSize(toastText.title.c_str()) : ImVec2(0.0f, 0.0f);
+    ImGui::PopFont();
+    ImGui::PushFont(imguiSansFont(), 16.0f);
+    ImVec2 bodySize = haveBody ? ImGui::CalcTextSize(toastText.body.c_str()) : ImVec2(0.0f, 0.0f);
     ImGui::PopFont();
     ImGui::PushFont(imguiSansFont(), 13.0f);
     ImVec2 footerSize = ImGui::CalcTextSize(footer);
     ImGui::PopFont();
     float padX = 14.0f;
     float padY = 10.0f;
-    float contentMax = bodySize.x > footerSize.x ? bodySize.x : footerSize.x;
+    float keysColW = 0.0f;
+    if (haveRows) {
+        ImGui::PushFont(imguiSansFont(), 15.0f);
+        for (const HoverTipRow &row : toastText.rows) {
+            ImVec2 ks = ImGui::CalcTextSize(row.keys.c_str());
+            if (ks.x > keysColW) {
+                keysColW = ks.x;
+            }
+        }
+        ImGui::PopFont();
+        if (keysColW > 200.0f) {
+            keysColW = 200.0f;
+        }
+    }
+    const float rowGapX = 12.0f;
+    float contentMax = footerSize.x;
+    if (titleSize.x > contentMax) {
+        contentMax = titleSize.x;
+    }
+    if (bodySize.x > contentMax) {
+        contentMax = bodySize.x;
+    }
+    if (haveRows && keysColW + rowGapX + 160.0f > contentMax) {
+        contentMax = keysColW + rowGapX + 160.0f;
+    }
     float boxW = contentMax + padX * 2.0f;
     const float maxBoxW = 560.0f;
     if (boxW > maxBoxW) {
@@ -783,18 +819,52 @@ void ShellCanvas::drawToast(float ww, float wh, double nowS) {
     }
     float contentW = boxW - padX * 2.0f;
     ImGui::PushFont(imguiSansFont(), 18.0f);
-    float bodyH = ImGui::CalcTextSize(toastText.c_str(), nullptr, false, contentW).y;
+    float titleH = haveTitle ? ImGui::CalcTextSize(toastText.title.c_str(), nullptr, false, contentW).y : 0.0f;
+    ImGui::PopFont();
+    ImGui::PushFont(imguiSansFont(), 16.0f);
+    float bodyH = haveBody ? ImGui::CalcTextSize(toastText.body.c_str(), nullptr, false, contentW).y : 0.0f;
     ImGui::PopFont();
     ImGui::PushFont(imguiSansFont(), 13.0f);
     float footerH = ImGui::CalcTextSize(footer, nullptr, false, contentW).y;
     ImGui::PopFont();
+    float rowsH = 0.0f;
+    const float rowGapY = 2.0f;
+    std::vector<float> rowH;
+    if (haveRows) {
+        ImGui::PushFont(imguiSansFont(), 15.0f);
+        float actionW = contentW - keysColW - rowGapX;
+        if (actionW < 40.0f) {
+            actionW = 40.0f;
+        }
+        for (size_t i = 0; i < toastText.rows.size(); i++) {
+            const HoverTipRow &row = toastText.rows[i];
+            float kh = ImGui::CalcTextSize(row.keys.c_str()).y;
+            float ah = ImGui::CalcTextSize(row.action.c_str(), nullptr, false, actionW).y;
+            float rh = kh > ah ? kh : ah;
+            rowH.push_back(rh);
+            rowsH += rh;
+            if (i + 1 < toastText.rows.size()) {
+                rowsH += rowGapY;
+            }
+        }
+        ImGui::PopFont();
+    }
     float spacingY = ImGui::GetStyle().ItemSpacing.y;
-    float boxH = padY + bodyH + spacingY * 2.0f + footerH + padY + 6.0f;
+    float boxH = padY * 2.0f + 6.0f + footerH;
+    if (haveTitle) {
+        boxH += titleH + spacingY;
+    }
+    if (haveBody) {
+        boxH += bodyH + spacingY;
+    }
+    if (haveRows) {
+        boxH += rowsH + spacingY;
+    }
     ImGui::PushStyleVar(ImGuiStyleVar_Alpha, alpha);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(padX, padY));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 8.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 1.0f);
-    ImGui::PushStyleColor(ImGuiCol_WindowBg, IM_COL32(18, 18, 26, 235));
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, IM_COL32(18, 18, 26, 205));
     ImGui::PushStyleColor(ImGuiCol_Border, IM_COL32(255, 255, 255, 48));
     ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32(240, 240, 245, 255));
     ImGui::SetNextWindowPos(ImVec2(ww * 0.5f, wh - kStatusStripH - 10.0f), ImGuiCond_Always, ImVec2(0.5f, 1.0f));
@@ -805,10 +875,44 @@ void ShellCanvas::drawToast(float ww, float wh, double nowS) {
             | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoInputs
             | ImGuiWindowFlags_NoFocusOnAppearing);
     if (begun) {
-        ImGui::PushFont(imguiSansFont(), 18.0f);
-        ImGui::TextWrapped("%s", toastText.c_str());
-        ImGui::PopFont();
-        ImGui::Spacing();
+        if (haveTitle) {
+            ImGui::PushFont(imguiSansFont(), 18.0f);
+            ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32(255, 255, 255, 255));
+            ImGui::TextWrapped("%s", toastText.title.c_str());
+            ImGui::PopStyleColor();
+            ImGui::PopFont();
+            ImGui::Spacing();
+        }
+        if (haveBody) {
+            ImGui::PushFont(imguiSansFont(), 16.0f);
+            ImGui::TextWrapped("%s", toastText.body.c_str());
+            ImGui::PopFont();
+            ImGui::Spacing();
+        }
+        if (haveRows) {
+            float baseX = ImGui::GetCursorPosX();
+            float y = ImGui::GetCursorPosY();
+            ImGui::PushFont(imguiSansFont(), 15.0f);
+            for (size_t i = 0; i < toastText.rows.size(); i++) {
+                const HoverTipRow &row = toastText.rows[i];
+                ImVec2 ks = ImGui::CalcTextSize(row.keys.c_str());
+                ImGui::SetCursorPos(ImVec2(baseX + keysColW - ks.x, y));
+                ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32(255, 214, 140, 255));
+                ImGui::TextUnformatted(row.keys.c_str());
+                ImGui::PopStyleColor();
+                ImGui::SetCursorPos(ImVec2(baseX + keysColW + rowGapX, y));
+                ImGui::PushTextWrapPos(baseX + contentW);
+                ImGui::TextUnformatted(row.action.c_str());
+                ImGui::PopTextWrapPos();
+                y += rowH[i];
+                if (i + 1 < toastText.rows.size()) {
+                    y += rowGapY;
+                }
+            }
+            ImGui::PopFont();
+            ImGui::SetCursorPosY(y);
+            ImGui::Spacing();
+        }
         ImGui::PushFont(imguiSansFont(), 13.0f);
         ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32(150, 150, 160, 255));
         ImGui::TextWrapped("%s", footer);
@@ -899,6 +1003,9 @@ void ShellCanvas::updateHover(PanelView *hovered, bool shift, bool alt) {
         hoverPanel->feedLeave();
     }
     hoverPanel = hovered;
+    toastText = HoverTip();
+    toastPending = HoverTip();
+    toastFiredTip = HoverTip();
     if (hoverPanel != nullptr) {
         hoverPanel->feedEnter(shift, alt);
     }

@@ -156,7 +156,8 @@ AppFrame::AppFrame() : lastHandledDemod(nullptr) {
 #endif
 
     gainCanvas = new GainCanvas();
-    gainCanvas->setHelpTip("Tuner gains, usually in dB. Click / use Mousewheel to change.");
+    gainCanvas->setHelpTip(
+        {"Device Gain", "Tuner gains, usually in dB.", {{"Click / Mousewheel", "Change gain"}}});
     demodModeSelector = makeModemSelectorPanel();
 #ifdef ENABLE_DIGITAL_LAB
     demodModeSelectorAdv = makeModemAdvSelectorPanel();
@@ -201,7 +202,9 @@ AppFrame::AppFrame() : lastHandledDemod(nullptr) {
     t_FFTData = new std::thread(&FFTVisualDataThread::threadMain, waterfallDataThread);
     waterfallSpeedMeter = makeWaterfallSpeedMeter();
     bookmarkView = new BookmarkCanvas();
-    bookmarkView->setHelpTip("Bookmarks. Click to select, double-click to activate, drag to reorganize.");
+    bookmarkView->setHelpTip(HoverTip{"Bookmarks",
+        "",
+        {{"Click", "Select"}, {"Double-click", "Activate"}, {"Drag", "Reorganize"}}});
     waterfallCanvas->attachSpectrumCanvas(spectrumCanvas);
     spectrumCanvas->attachWaterfallCanvas(waterfallCanvas);
 
@@ -552,7 +555,7 @@ ModemPropsCanvas *AppFrame::makeModemProperties() {
     ModemArgInfoList dummyInfo;
     pProperties->initProperties(dummyInfo, nullptr);
     pProperties->updateTheme();
-    pProperties->setHelpTip("Modem properties. Hover a row for a description of each setting.");
+    pProperties->setHelpTip({"Modem Properties", "Hover a row for a description of each setting.", {}});
     return pProperties;
 }
 
@@ -570,19 +573,24 @@ ModeSelectorCanvas *AppFrame::makeModemAdvSelectorPanel() {
     pCanvas->addChoice("SQAM");
     pCanvas->addChoice("QAM");
     pCanvas->addChoice("QPSK");
-    pCanvas->setHelpTip("Choose advanced modulation types.");
+    pCanvas->setHelpTip({"Advanced Modes", "Choose advanced modulation types.", {}});
     return pCanvas;
 }
 
 ScopeCanvas *AppFrame::makeScopeCanvas() {
     auto *pCanvas = new ScopeCanvas();
-    pCanvas->setHelpTip("Audio Visuals, drag left/right to toggle Scope or Spectrum, 'B' to toggle decibels display.");
+    pCanvas->setHelpTip(HoverTip{"Audio Visuals",
+        "",
+        {{"Drag left/right", "Toggle scope or spectrum"}, {"B", "Toggle decibels display"}}});
     return pCanvas;
 }
 
 MeterCanvas *AppFrame::makeWaterfallSpeedMeter() {
     auto *pCanvas = new MeterCanvas("WaterfallSpeed");
-    pCanvas->setHelpTip("Waterfall speed, click or drag to adjust (max 1024 lines per second). Double-click or middle-click to reset to default.");
+    pCanvas->setHelpTip(HoverTip{"Waterfall Speed",
+        "",
+        {{"Click / drag", "Adjust speed (max 1024 lines per second)"},
+            {"Double-click / middle-click", "Reset to default"}}});
     pCanvas->setMax(sqrt(1024));
     pCanvas->setLevel(sqrt(DEFAULT_WATERFALL_LPS));
     pCanvas->setDefaultValue(sqrt(DEFAULT_WATERFALL_LPS));
@@ -593,15 +601,26 @@ MeterCanvas *AppFrame::makeWaterfallSpeedMeter() {
 WaterfallCanvas *AppFrame::makeWaterfall() {
     auto *pCanvas = new WaterfallCanvas();
     pCanvas->setup(DEFAULT_FFT_SIZE, DEFAULT_MAIN_WATERFALL_LINES_NB);
-    pCanvas->setHelpTip("Click sets demodulator frequency, ALT-drag draws a range, SHIFT-click creates new. Arrows/wheel "
-        "navigate/zoom, C centers, TAB cycles selection. Right-drag or SHIFT+UP/DOWN adjusts visual gain, "
-        "right-click resets it. Middle-drag up/down to glide-zoom. Shift-R/M record/mute all.");
+    pCanvas->setHelpTip(HoverTip{"Waterfall",
+        "",
+        {{"Click", "Set demodulator frequency"},
+            {"ALT-drag", "Draw a range"},
+            {"SHIFT-click", "Create new"},
+            {"Arrows / wheel", "Navigate / zoom"},
+            {"C", "Center"},
+            {"TAB", "Cycle selection"},
+            {"Right-drag", "Adjust visual gain"},
+            {"Right-click", "Reset visual gain"},
+            {"Middle-drag up/down", "Glide-zoom"},
+            {"SHIFT-R / SHIFT-M", "Record / mute all"}}});
     return pCanvas;
 }
 
 MeterCanvas *AppFrame::makeSpectrumAvgMeter() {
     auto *pCanvas = new MeterCanvas("SpectrumAvg");
-    pCanvas->setHelpTip("Spectrum averaging speed, click or drag to adjust. Double-click or middle-click to reset to default.");
+    pCanvas->setHelpTip(HoverTip{"Spectrum Averaging",
+        "",
+        {{"Click / drag", "Adjust averaging speed"}, {"Double-click / middle-click", "Reset to default"}}});
     pCanvas->setMax(1.0);
     pCanvas->setLevel(0.5f);
     pCanvas->setDefaultValue(0.5f);
@@ -614,16 +633,20 @@ SpectrumCanvas *AppFrame::makeSpectrumCanvas() {
     pCanvas->setShowDb(true);
     pCanvas->setUseDBOfs(true);
     pCanvas->setScaleFactorEnabled(true);
-    pCanvas->setHelpTip("Drag horizontal to adjust center frequency. Arrow keys or wheel to navigate/zoom bandwidth. "
-        "Right-drag or SHIFT+UP/DOWN to adjust visual gain, right-click to reset it. 'B' to toggle decibels "
-        "display.");
+    pCanvas->setHelpTip(HoverTip{"Spectrum",
+        "",
+        {{"Drag horizontal", "Adjust center frequency"},
+            {"Arrows / wheel", "Navigate / zoom bandwidth"},
+            {"Right-drag", "Adjust visual gain"},
+            {"Right-click", "Reset visual gain"},
+            {"B", "Toggle decibels display"}}});
     return pCanvas;
 }
 
 namespace {
 
 ModeSelectorCanvas *makeToggleButton(
-    const char *viewName, const char *label, const RGBA4f &highlight, const std::string &tip) {
+    const char *viewName, const char *label, const RGBA4f &highlight, const HoverTip &tip) {
     auto *pCanvas = new ModeSelectorCanvas(viewName);
     pCanvas->addChoice(1, label);
     pCanvas->setHighlightColor(highlight);
@@ -638,24 +661,26 @@ ModeSelectorCanvas *makeToggleButton(
 } // namespace
 
 ModeSelectorCanvas *AppFrame::makePeakHoldButton() {
-    return makeToggleButton(
-        "PeakHold", "P", RGBA4f(0.2f, 0.8f, 0.2f), "Peak Hold Toggle (P) - Enable to hold the spectrum peak values.");
+    return makeToggleButton("PeakHold", "P", RGBA4f(0.2f, 0.8f, 0.2f),
+        {"Peak Hold (P)", "Enable to hold the spectrum peak values.", {}});
 }
 
 ModeSelectorCanvas *AppFrame::makeModemMuteButton() {
     return makeToggleButton("ModemMute", "M", RGBA4f(0.8f, 0.2f, 0.2f),
-        "Demodulator Mute Toggle (M) - Enable to mute demodulator audio.");
+        {"Demodulator Mute (M)", "Enable to mute demodulator audio.", {}});
 }
 
 ModeSelectorCanvas *AppFrame::makeSoloModeButton() {
-    return makeToggleButton(
-        "SoloMode", "S", RGBA4f(0.8f, 0.8f, 0.2f), "Solo Mode Toggle (S) - Enable to listen to the selected demodulator only.");
+    return makeToggleButton("SoloMode", "S", RGBA4f(0.8f, 0.8f, 0.2f),
+        {"Solo Mode (S)", "Enable to listen to the selected demodulator only.", {}});
 }
 
 MeterCanvas *AppFrame::makeModemGainMeter() {
     auto *pCanvas = new MeterCanvas("DemodGain");
     pCanvas->setMax(2.0);
-    pCanvas->setHelpTip("Current Demodulator Gain Level.  Click / Drag to set Gain level.  Double-click or middle-click to reset to default.");
+    pCanvas->setHelpTip(HoverTip{"Demodulator Gain",
+        "Current demodulator gain level.",
+        {{"Click / drag", "Set gain level"}, {"Double-click / middle-click", "Reset to default"}}});
     pCanvas->setDefaultValue(1.0f);
     pCanvas->setShowUserInput(false);
     return pCanvas;
@@ -663,18 +688,19 @@ MeterCanvas *AppFrame::makeModemGainMeter() {
 
 TuningCanvas *AppFrame::makeModemTuner() {
     auto *pCanvas = new TuningCanvas();
-    pCanvas->setHelpTip(
-        "Tuner. Click, wheel, or drag digits to tune; SPACE for direct input. Hover each section for more actions.");
+    pCanvas->setHelpTip(HoverTip{"Tuner",
+        "Hover each section for more actions.",
+        {{"Click / wheel / drag", "Tune digits"}, {"SPACE", "Direct input"}}});
     return pCanvas;
 }
 
 ModeSelectorCanvas *AppFrame::makeDeltaLockButton() {
-    return makeToggleButton(
-        "DeltaLock", "V", RGBA4f(0.8f, 0.8f, 0.2f), "Delta Lock Toggle (V) - Enable to lock modem relative to center frequency.");
+    return makeToggleButton("DeltaLock", "V", RGBA4f(0.8f, 0.8f, 0.2f),
+        {"Delta Lock (V)", "Enable to lock modem relative to center frequency.", {}});
 }
 
 ModeSelectorCanvas *AppFrame::makeDemodRecordButton() {
-    auto *pCanvas = makeToggleButton("DemodRecord", "R", RGBA4f(0.2f, 0.8f, 0.2f), "");
+    auto *pCanvas = makeToggleButton("DemodRecord", "R", RGBA4f(0.2f, 0.8f, 0.2f), HoverTip());
     pCanvas->setPulseMode(true);
     updateRecordButtonState(pCanvas);
     return pCanvas;
@@ -686,7 +712,11 @@ MeterCanvas *AppFrame::makeSignalMeter() {
     pCanvas->setMin(DEMOD_SIGNAL_MIN);
     pCanvas->setLevel(DEMOD_SIGNAL_MIN);
     pCanvas->setInputValue(DEMOD_SIGNAL_MIN);
-    pCanvas->setHelpTip("Current Signal Level.  Click / Drag to set Squelch level.  Right-Click to auto-set above noise.  Double-click or middle-click to reset (squelch off).");
+    pCanvas->setHelpTip(HoverTip{"Signal / Squelch",
+        "Current signal level.",
+        {{"Click / drag", "Set squelch level"},
+            {"Right-click", "Auto-set above noise"},
+            {"Double-click / middle-click", "Reset (squelch off)"}}});
     // Meter scale is fixed, so "off" is the meter minimum.
     pCanvas->setDefaultValue(DEMOD_SIGNAL_MIN);
     return pCanvas;
@@ -729,9 +759,20 @@ ModeSelectorCanvas *AppFrame::makeModemSelectorPanel() {
     }
 
 #ifdef CUBICSDR_MODEM_EXCLUDE
-    demodModeSelector->setHelpTip("Use buttons to choose modulation type. Click the active type to reset its parameters.");
+    demodModeSelector->setHelpTip(HoverTip{"Mode Selector",
+        "",
+        {{"Click a type", "Choose modulation"}, {"Click the active type", "Reset its parameters"}}});
 #else
-    pCanvas->setHelpTip("Choose modulation type: FM/FMS (F), NBFM (N), AM (A), CW (W), LSB (L), USB (U), DSB/LSB/USB (D), I/Q (I). Click the active type to reset its parameters.");
+    pCanvas->setHelpTip(HoverTip{"Mode Selector",
+        "Click the active type to reset its parameters.",
+        {{"F", "FM / FMS"},
+            {"N", "NBFM"},
+            {"A", "AM"},
+            {"W", "CW"},
+            {"L", "LSB"},
+            {"U", "USB"},
+            {"D", "DSB / LSB / USB"},
+            {"I", "I/Q"}}});
 #endif
 
 
@@ -1004,9 +1045,10 @@ void AppFrame::updateRecordButtonState(ModeSelectorCanvas *recordButton) {
     lastRecordPathState = state;
     recordButton->setDisabled(noPath);
     if (noPath) {
-        recordButton->setHelpTip("Demodulator Record Toggle (R) - Set a recording path first ('Recording' menu -> 'Set Recording Path').");
+        recordButton->setHelpTip(
+            {"Demodulator Record (R)", "Set a recording path first ('Recording' menu -> 'Set Recording Path').", {}});
     } else {
-        recordButton->setHelpTip("Demodulator Record Toggle (R) - Enable to record demodulator audio.");
+        recordButton->setHelpTip({"Demodulator Record (R)", "Enable to record demodulator audio.", {}});
     }
 }
 
