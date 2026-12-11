@@ -51,6 +51,8 @@ Input flows the other way: the SDL pump translates native events to shell feeds,
 
 Mutations requested during a paint never run inline: panels and overlays queue intents into the shell deferred-action list, drained in `tick()` after the paint, so no draw ever mutates the model it reads.
 
+The bgfx backend initializes once (`bgfxBackendAcquire`) with an explicit renderer: Metal on Apple, OpenGL elsewhere. On Linux the acquire also reports the Wayland handle type when SDL runs on Wayland, and holds a `dlopen` reference on `libEGL.so.1` for the session; bgfx unloads EGL during its own teardown while the window surface is still alive, and the held reference keeps the mapping valid until the window is destroyed, when the frame destructor releases it.
+
 ## Layout model (`src/viewmodel/SizerLayout.h`)
 
 `SizerLayout::Layout` is a binary split tree over panel-id leaves. Splits carry a fraction, optional fixed pixel sizes and minimums, and per-side visibility. Hidden subtrees collapse with no gap; visible splits reserve exactly one divider pixel between children. Split fractions persist across sessions; splits with fixed pixel sizes are not draggable, and the rest drag by fraction.

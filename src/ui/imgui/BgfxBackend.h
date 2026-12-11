@@ -10,6 +10,9 @@
 
 #include <cstdint>
 #include <cstring>
+#if defined(__linux__)
+#include <dlfcn.h>
+#endif
 
 inline bool bgfxNativeHandles(SDL_Window *window, void *&nwh, void *&ndt) {
     SDL_PropertiesID props = SDL_GetWindowProperties(window);
@@ -48,6 +51,26 @@ inline bool &bgfxBackendReady() {
     return ready;
 }
 
+#if defined(__linux__)
+inline void *&bgfxBackendEglRef() {
+    static void *handle = nullptr;
+    return handle;
+}
+
+inline void bgfxBackendEglRefAcquire() {
+    if (bgfxBackendEglRef() == nullptr) {
+        bgfxBackendEglRef() = dlopen("libEGL.so.1", RTLD_LAZY | RTLD_LOCAL);
+    }
+}
+
+inline void bgfxBackendEglRefRelease() {
+    if (bgfxBackendEglRef() != nullptr) {
+        dlclose(bgfxBackendEglRef());
+        bgfxBackendEglRef() = nullptr;
+    }
+}
+#endif
+
 inline bool bgfxBackendAcquire(void *nwh, void *ndt, int pw, int ph, bool &isMain) {
     isMain = false;
     if (bgfxBackendReady()) {
@@ -63,6 +86,12 @@ inline bool bgfxBackendAcquire(void *nwh, void *ndt, int pw, int ph, bool &isMai
 #else
     init.type = bgfx::RendererType::OpenGL;
 #endif
+#if defined(__linux__)
+    const char *driver = SDL_GetCurrentVideoDriver();
+    if (driver != nullptr && std::strcmp(driver, "wayland") == 0) {
+        init.platformData.type = bgfx::NativeWindowHandleType::Wayland;
+    }
+#endif
     init.reset = BGFX_RESET_VSYNC;
     init.swapChain.width = (uint32_t)pw;
     init.swapChain.height = (uint32_t)ph;
@@ -71,6 +100,9 @@ inline bool bgfxBackendAcquire(void *nwh, void *ndt, int pw, int ph, bool &isMai
     if (!bgfx::init(init)) {
         return false;
     }
+#if defined(__linux__)
+    bgfxBackendEglRefAcquire();
+#endif
     if (!imguiInitBackend()) {
         bgfx::shutdown();
         return false;

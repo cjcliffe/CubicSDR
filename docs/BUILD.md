@@ -31,6 +31,13 @@ Install these before the first run; everything else is built from source.
   `--build-deps` to build liquid-dsp and SoapySDR from
   source instead (liquid-dsp is always built from source, since it is
   not packaged).
+  On Wayland-capable systems (detected via `wayland-client`), also
+  install `libdecor-0-dev` and a decoration plugin
+  (`libdecor-0-plugin-1-cairo` or `libdecor-0-plugin-1-gtk`). SDL uses
+  libdecor to draw client-side decorations on Wayland, and compositors
+  that do not provide server-side decorations (GNOME) otherwise show the
+  window with no title bar. Configuration fails when either is missing;
+  set `CUBICSDR_NO_LIBDECOR=1` to build without them.
 - macOS: the script installs its dependencies itself via Homebrew.
 
 ## Useful options

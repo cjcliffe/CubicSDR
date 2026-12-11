@@ -347,6 +347,42 @@ FetchContent_GetProperties(imgui)
 if(NOT imgui_POPULATED)
     FetchContent_Populate(imgui)
 endif()
+IF (UNIX AND NOT APPLE AND "$ENV{CUBICSDR_NO_LIBDECOR}" STREQUAL "")
+    find_package(PkgConfig QUIET)
+    IF (NOT PkgConfig_FOUND)
+        MESSAGE(FATAL_ERROR
+            "pkg-config is required on Linux to detect libdecor.")
+    ENDIF()
+    pkg_check_modules(CUBICSDR_WAYLAND QUIET wayland-client)
+    IF (CUBICSDR_WAYLAND_FOUND)
+        pkg_check_modules(CUBICSDR_LIBDECOR QUIET libdecor-0)
+        IF (NOT CUBICSDR_LIBDECOR_FOUND)
+            MESSAGE(FATAL_ERROR
+                "libdecor-0 development files not found; the Linux build would "
+                "have no Wayland window title bar. Install libdecor-0-dev and a "
+                "decoration plugin (libdecor-0-plugin-1-cairo or "
+                "libdecor-0-plugin-1-gtk), or set CUBICSDR_NO_LIBDECOR=1 to "
+                "build without them.")
+        ENDIF()
+        execute_process(
+            COMMAND ${PKG_CONFIG_EXECUTABLE} --variable=libdir libdecor-0
+            OUTPUT_VARIABLE CUBICSDR_LIBDECOR_LIBDIR
+            OUTPUT_STRIP_TRAILING_WHITESPACE)
+        file(GLOB CUBICSDR_LIBDECOR_PLUGINS
+            "${CUBICSDR_LIBDECOR_LIBDIR}/libdecor/plugins-1/*.so"
+            "${CUBICSDR_LIBDECOR_LIBDIR}/libdecor/plugins-1/*.so.*")
+        IF (NOT CUBICSDR_LIBDECOR_PLUGINS)
+            MESSAGE(FATAL_ERROR
+                "No libdecor decoration plugin found under "
+                "${CUBICSDR_LIBDECOR_LIBDIR}/libdecor/plugins-1; Wayland windows "
+                "would have no title bar. Install libdecor-0-plugin-1-cairo or "
+                "libdecor-0-plugin-1-gtk, or set CUBICSDR_NO_LIBDECOR=1 to "
+                "build without them.")
+        ENDIF()
+    ENDIF()
+ENDIF()
+set(SDL_WAYLAND_LIBDECOR ON CACHE BOOL "" FORCE)
+set(SDL_WAYLAND_LIBDECOR_SHARED ON CACHE BOOL "" FORCE)
 set(SDL_SHARED OFF CACHE BOOL "" FORCE)
 set(SDL_STATIC ON CACHE BOOL "" FORCE)
 set(SDL_TESTS OFF CACHE BOOL "" FORCE)
@@ -1060,6 +1096,8 @@ IF (UNIX AND NOT APPLE AND BUILD_DEB)
      SET(CPACK_DEBIAN_PACKAGE_MAINTAINER "Charles J. Cliffe <cj@cubicproductions.com>")
     SET(CPACK_DEBIAN_PACKAGE_DESCRIPTION "CubicSDR Software Defined Radio application v${CUBICSDR_VERSION}")
     SET(CPACK_DEBIAN_PACKAGE_SECTION "comm")
+    SET(CPACK_DEBIAN_PACKAGE_RECOMMENDS
+        "libdecor-0-0, libdecor-0-plugin-1-cairo | libdecor-0-plugin-1-gtk")
         SET(CPACK_RESOURCE_FILE_LICENSE "${CMAKE_SOURCE_DIR}/LICENSE")
     SET(CPACK_PACKAGE_FILE_NAME "${CPACK_PACKAGE_NAME}-${CPACK_PACKAGE_VERSION}-${EX_PLATFORM_NAME}")
 
