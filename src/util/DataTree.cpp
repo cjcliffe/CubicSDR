@@ -129,11 +129,11 @@ std::string DataElement::toString() {
         if (dataType == DataElement::Type::DATA_STRING) {
             get(strValue);
         } else if (dataType == DataElement::Type::DATA_INT || dataType == DataElement::Type::DATA_LONG || dataType == DataElement::Type::DATA_LONGLONG) {
-            long long intSettingValue;
+            long long intSettingValue{};
             get(intSettingValue);
             strValue = std::to_string(intSettingValue);
         } else if (dataType == DataElement::Type::DATA_FLOAT || dataType == DataElement::Type::DATA_DOUBLE) {
-            double floatSettingValue;
+            double floatSettingValue{};
             get(floatSettingValue);
             strValue = std::to_string(floatSettingValue);
         } else if (dataType == DataElement::Type::DATA_NULL) {
