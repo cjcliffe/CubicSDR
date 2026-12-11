@@ -343,6 +343,7 @@ void ShellCanvas::render() {
     if (clientW <= 0 || clientH <= 0) {
         return;
     }
+    syncSwapChain();
     double nowS = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
     float contentScale = SDL_GetWindowDisplayScale(window);
     if (contentScale <= 0.0f) {
@@ -498,6 +499,10 @@ void ShellCanvas::render() {
 void ShellCanvas::onResize(int w, int h) {
     clientW = w;
     clientH = h;
+    syncSwapChain();
+}
+
+void ShellCanvas::syncSwapChain() {
     int pxW = 0;
     int pxH = 0;
     SDL_GetWindowSizeInPixels(window, &pxW, &pxH);

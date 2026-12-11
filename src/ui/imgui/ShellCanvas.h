@@ -62,6 +62,7 @@ private:
     };
 
     bool ensureBackend();
+    void syncSwapChain();
     void refreshLayout();
     int dividerAt(float x, float y) const;
     void updateHover(PanelView *hovered, bool shift, bool alt);
