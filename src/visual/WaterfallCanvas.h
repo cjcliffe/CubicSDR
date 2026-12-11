@@ -118,7 +118,6 @@ private:
     bool freqMoving;
     long double freqMove;
     float hoverAlpha;
-    float scaleMove;
     float rightDragDist;
     bool midZooming;
     int midZoomStartY;

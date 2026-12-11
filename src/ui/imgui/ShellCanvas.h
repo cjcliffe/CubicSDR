@@ -43,7 +43,7 @@ public:
     void feedBackendKey(const KeyEvent &event, bool down);
     void feedBackendText(const char *utf8);
     void broadcastModifiers(bool shift, bool alt);
-    void showToast(const std::string &tip);
+    void showToast(const HoverTip &tip);
     void clearToast();
 
     std::function<void(int, float)> onSplitChanged;
@@ -103,8 +103,9 @@ private:
     bool vsyncEnabled = true;
     std::vector<std::function<void()>> deferred;
 
-    std::string toastText;
-    std::string toastPending;
+    HoverTip toastText;
+    HoverTip toastPending;
+    HoverTip toastFiredTip;
     double toastShownS = 0.0;
     double lastMouseMoveS = 0.0;
 

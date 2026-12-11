@@ -27,7 +27,7 @@ public:
     TuningCanvas();
     ~TuningCanvas() override;
 
-    void setHelpTip(std::string tip);
+    void setHelpTip(HoverTip tip);
     void setHalfBand(bool hb);
     void OnKeyDown(KeyEvent &event) override;
     void OnKeyUp(KeyEvent &event) override;
@@ -64,8 +64,8 @@ private:
         bool paintedAlt = false;
         bool paintedShift = false;
         int currentPPM = 0;
-        std::string helpTip;
-        std::string lastTip;
+        HoverTip helpTip;
+        HoverTip lastTip;
     };
 
     void drawView(const BgfxEdges &edges, float mx, float my) override;

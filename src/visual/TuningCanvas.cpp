@@ -152,19 +152,39 @@ void drawSnapBox(const TunerFrame &f, int snapExp, float viewHeightPx) {
         0.0f, 0, 1.0f);
 }
 
-const char *hoverTip(TuningCanvas::ActiveState state) {
+HoverTip hoverTip(TuningCanvas::ActiveState state) {
     switch (state) {
     case TuningCanvas::TUNING_HOVER_FREQ:
-        return "Click, wheel or drag(left/right) a digit to change frequency; SPACE for direct input. Right click to set/clear snap. Hold ALT to change PPM. Hold SHIFT to disable carry. SHIFT-right click to Zero Right.";
+        return {"Frequency",
+            "",
+            {{"Click / wheel / drag", "Change frequency digit"},
+                {"SPACE", "Direct input"},
+                {"Right-click", "Set / clear snap"},
+                {"ALT (hold)", "Change PPM instead"},
+                {"SHIFT (hold)", "Disable carry"},
+                {"SHIFT-right click", "Zero right"}}};
     case TuningCanvas::TUNING_HOVER_BW:
-        return "Click, wheel or drag(left/right) a digit to change bandwidth; SPACE for direct input.  Hold SHIFT to disable carry. SHIFT-right click to Zero Right.";
+        return {"Bandwidth",
+            "",
+            {{"Click / wheel / drag", "Change bandwidth digit"},
+                {"SPACE", "Direct input"},
+                {"SHIFT (hold)", "Disable carry"},
+                {"SHIFT-right click", "Zero right"}}};
     case TuningCanvas::TUNING_HOVER_CENTER:
-        return "Click, wheel or drag(left/right) a digit to change center frequency; SPACE for direct input.  Hold SHIFT to disable carry. SHIFT-right click to Zero Right.";
+        return {"Center Frequency",
+            "",
+            {{"Click / wheel / drag", "Change center frequency digit"},
+                {"SPACE", "Direct input"},
+                {"SHIFT (hold)", "Disable carry"},
+                {"SHIFT-right click", "Zero right"}}};
     case TuningCanvas::TUNING_HOVER_PPM:
-        return "Click, wheel or drag(left/right) a digit to change device PPM offset.  Hold SHIFT to disable carry.";
+        return {"PPM Offset",
+            "",
+            {{"Click / wheel / drag", "Change device PPM offset digit"},
+                {"SHIFT (hold)", "Disable carry"}}};
     case TuningCanvas::TUNING_HOVER_NONE:
     default:
-        return "";
+        return HoverTip();
     }
 }
 
@@ -175,7 +195,7 @@ TuningCanvas::TuningCanvas() : PanelView() {
 
 TuningCanvas::~TuningCanvas() = default;
 
-void TuningCanvas::setHelpTip(std::string tip) {
+void TuningCanvas::setHelpTip(HoverTip tip) {
     view.helpTip = tip;
 }
 
@@ -526,9 +546,9 @@ void TuningCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
     endPanelView();
 
     bool haveTip = view.hoverState != TUNING_HOVER_NONE;
-    const char *tip = haveTip ? hoverTip(view.hoverState) : "";
+    HoverTip tip = haveTip ? hoverTip(view.hoverState) : HoverTip();
     if (!haveTip && !view.helpTip.empty() && isMouseInView()) {
-        tip = view.helpTip.c_str();
+        tip = view.helpTip;
         haveTip = true;
     }
     if (haveTip && tip != view.lastTip) {
