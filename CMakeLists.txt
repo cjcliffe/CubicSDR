@@ -12,6 +12,16 @@ FetchContent_Declare(
     GIT_TAG 6.0.1
     GIT_SHALLOW TRUE
 )
+FetchContent_Declare(
+    tinyxml2
+    GIT_REPOSITORY https://github.com/leethomason/tinyxml2.git
+    GIT_TAG 11.0.0
+    GIT_SHALLOW TRUE
+)
+FetchContent_GetProperties(tinyxml2)
+if(NOT tinyxml2_POPULATED)
+    FetchContent_Populate(tinyxml2)
+endif()
 
 SET(CUBICSDR_VERSION_MAJOR "0")
 SET(CUBICSDR_VERSION_MINOR "3")
@@ -522,10 +532,7 @@ SET (cubicsdr_sources
     ${imgui_SOURCE_DIR}/imgui_widgets.cpp
     src/visual/BookmarkCanvas.cpp
 
-    external/tinyxml/tinyxml.cpp
-    external/tinyxml/tinystr.cpp
-    external/tinyxml/tinyxmlparser.cpp
-    external/tinyxml/tinyxmlerror.cpp
+    ${tinyxml2_SOURCE_DIR}/tinyxml2.cpp
 )
 
 IF(ENABLE_DIGITAL_LAB)
@@ -616,8 +623,7 @@ SET (cubicsdr_headers
     src/process/SpectrumVisualDataThread.h
     src/visual/BookmarkCanvas.h
 
-    external/tinyxml/tinyxml.h
-    external/tinyxml/tinystr.h
+    ${tinyxml2_SOURCE_DIR}/tinyxml2.h
 )
 
 IF(ENABLE_DIGITAL_LAB)
@@ -688,7 +694,7 @@ SOURCE_GROUP("Utility" REGULAR_EXPRESSION "src/util/${REG_EXT}")
 SOURCE_GROUP("Visual" REGULAR_EXPRESSION "src/visual/${REG_EXT}")
 SOURCE_GROUP("Process" REGULAR_EXPRESSION "src/process/${REG_EXT}")
 SOURCE_GROUP("UI" REGULAR_EXPRESSION "src/ui/${REG_EXT}")
-SOURCE_GROUP("_ext-TinyXML" REGULAR_EXPRESSION "external/tinyxml/.*${REG_EXT}")
+SOURCE_GROUP("_ext-TinyXML2" FILES ${tinyxml2_SOURCE_DIR}/tinyxml2.cpp ${tinyxml2_SOURCE_DIR}/tinyxml2.h)
 
 list(APPEND CUBICSDR_INCLUDE_DIRS
     ${PROJECT_SOURCE_DIR}/src/sdr
@@ -705,7 +711,7 @@ list(APPEND CUBICSDR_INCLUDE_DIRS
     ${PROJECT_SOURCE_DIR}/src/ui
     ${PROJECT_SOURCE_DIR}/src/rig
     ${PROJECT_SOURCE_DIR}/src
-    ${PROJECT_SOURCE_DIR}/external/tinyxml
+    ${tinyxml2_SOURCE_DIR}
 )
 
 add_library(pngdecode OBJECT src/ui/imgui/png_decode.cpp)
@@ -764,12 +770,6 @@ IF (MSVC)
   )
   set_target_properties (CubicSDR PROPERTIES OUTPUT_NAME "${CUBICSDR_INSTALL_NAME}")
 
-  set_source_files_properties(
-    external/tinyxml/tinyxml.cpp
-    external/tinyxml/tinystr.cpp
-    external/tinyxml/tinyxmlparser.cpp
-    external/tinyxml/tinyxmlerror.cpp
-    PROPERTIES COMPILE_OPTIONS /wd4996)
   IF(USE_HAMLIB)
     set_source_files_properties(
       external/rs232/rs232-win.cpp
@@ -781,9 +781,6 @@ ENDIF(MSVC)
 # the MSVC /wd4996 treatment above. Only flags for warnings these files
 # actually emit, so new warnings elsewhere still surface.
 IF (CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
-  set_source_files_properties(
-    external/tinyxml/tinyxmlparser.cpp
-    PROPERTIES COMPILE_OPTIONS -Wno-implicit-fallthrough)
   IF(USE_HAMLIB)
     set_source_files_properties(
       external/rs232/rs232-linux.cpp

@@ -556,90 +556,57 @@ void DataTree::decodeXMLText(DataNode *elem, const char *src_text, DT_FloatingPo
     }
 }
 
-void DataTree::setFromXML(DataNode *elem, TiXmlNode *elxml, bool root_node, DT_FloatingPointPolicy fpp) {
-    TiXmlText *pText;
-    int t = elxml->Type();
+void DataTree::setFromXML(DataNode *elem, tinyxml2::XMLNode *elxml, bool root_node, DT_FloatingPointPolicy fpp) {
     string tmp_str;
 
-    switch (t) {
-    case TiXmlNode::TINYXML_DOCUMENT:
-        //				printf( "Document" );
-        break;
-
-    case TiXmlNode::TINYXML_ELEMENT:
-        if (!root_node)
+    if (elxml->ToElement()) {
+        if (!root_node) {
             elem = elem->newChild(elxml->Value());
+        }
 
-        const TiXmlAttribute *attribs;
-        attribs = elxml->ToElement()->FirstAttribute();
-
-        while (attribs) {
+        for (const tinyxml2::XMLAttribute *attribs = elxml->ToElement()->FirstAttribute();
+             attribs != nullptr; attribs = attribs->Next()) {
 
 // following badgerfish xml->json and xml->ruby convention for attributes..
             string attrName("@");
             attrName.append(attribs->Name());
 
             decodeXMLText(elem->newChild(attrName.c_str()), attribs->Value(), fpp);
-
-            attribs = attribs->Next();
         }
+    } else if (elxml->ToText()) {
+        const char *text = elxml->ToText()->Value();
 
-        //				printf( "Element \"%s\"", elxml->Value());
-        break;
-
-    case TiXmlNode::TINYXML_COMMENT:
-//				printf( "Comment: \"%s\"", elxml->Value());
-        break;
-
-    case TiXmlNode::TINYXML_UNKNOWN:
-//				printf( "Unknown" );
-        break;
-
-    case TiXmlNode::TINYXML_TEXT:
-        pText = elxml->ToText();
-
-        decodeXMLText(elem, pText->Value(), fpp);
-
-//				pText = elxml->ToText();
-//				printf( "Text: [%s]", pText->Value() );
-        break;
-
-    case TiXmlNode::TINYXML_DECLARATION:
-//				printf( "Declaration" );
-        break;
-    default:
-        break;
+        decodeXMLText(elem, text != nullptr ? text : "", fpp);
     }
 
-//	printf( "\n" );
-
-    TiXmlNode * pChild;
+    tinyxml2::XMLNode *pChild;
 
     if (!elxml->NoChildren()) {
-        if (elxml->FirstChild()->Type() == TiXmlNode::TINYXML_ELEMENT) {
-            if (elxml->FirstChild()->Value() == TIXML_STRING("str")) {
-                std::vector<std::string> tmp_strvect;
+        tinyxml2::XMLNode *first = elxml->FirstChild();
+        if (first->ToElement() != nullptr && first->Value() != nullptr
+            && string(first->Value()) == "str") {
+            std::vector<std::string> tmp_strvect;
 
-                for (pChild = elxml->FirstChild(); pChild != nullptr; pChild = pChild->NextSibling()) {
-                    if (pChild->Value() == TIXML_STRING("str")) {
-                        if (!pChild->FirstChild()) {
-                            tmp_strvect.push_back("");
-                            continue;
-                        }
+            for (pChild = elxml->FirstChild(); pChild != nullptr; pChild = pChild->NextSibling()) {
+                if (pChild->ToElement() != nullptr && pChild->Value() != nullptr
+                    && string(pChild->Value()) == "str") {
+                    if (!pChild->FirstChild()) {
+                        tmp_strvect.push_back("");
+                        continue;
+                    }
 
-                        pText = pChild->FirstChild()->ToText();
+                    tinyxml2::XMLText *pText = pChild->FirstChild()->ToText();
 
-                        if (pText) {
-                            tmp_str = pText->Value();
-                            tmp_strvect.push_back(tmp_str);
-                        }
+                    if (pText && pText->Value()) {
+                        tmp_str = pText->Value();
+                        tmp_strvect.push_back(tmp_str);
                     }
                 }
-
-                elem->element()->set(tmp_strvect);
-
-                return;
             }
+
+            elem->element()->set(tmp_strvect);
+
+            return;
         }
     }
 
@@ -649,23 +616,25 @@ void DataTree::setFromXML(DataNode *elem, TiXmlNode *elxml, bool root_node, DT_F
 
 }
 
-void DataTree::nodeToXML(DataNode *elem, TiXmlElement *elxml) {
+void DataTree::nodeToXML(DataNode *elem, tinyxml2::XMLElement *elxml) {
     DataNode *child;
 
     elem->rewind();
+
+    tinyxml2::XMLDocument *doc = elxml->GetDocument();
 
     while (elem->hasAnother()) {
         child = elem->getNext();
 
         std::string nodeName = child->getName();
 
-        TiXmlElement *element;
+        tinyxml2::XMLElement *element;
 
-        element = new TiXmlElement(nodeName.length() ? nodeName.c_str() : "node");
+        element = doc->NewElement(nodeName.length() ? nodeName.c_str() : "node");
         std::string tmp;
         std::wstring wtmp;
         std::stringstream tmp_stream;
-        TiXmlText *text;
+        tinyxml2::XMLText *text;
         std::vector<float> tmp_floatvect;
         std::vector<float>::iterator tmp_floatvect_i;
         std::vector<double> tmp_doublevect;
@@ -687,7 +656,7 @@ void DataTree::nodeToXML(DataNode *elem, TiXmlElement *elxml) {
        
         std::vector<string> tmp_stringvect;
        
-        TiXmlElement *tmp_node;
+        tinyxml2::XMLElement *tmp_node;
         std::string tmp_pstr_as_string;
         double tmp_double;
         
@@ -708,11 +677,10 @@ void DataTree::nodeToXML(DataNode *elem, TiXmlElement *elxml) {
 // following badgerfish xml->json and xml->ruby convention for attributes..
             if (nodeName.substr(0, 1) == string("@")) {
                 elxml->SetAttribute(nodeName.substr(1).c_str(), tmp_pstr_as_string.c_str()); //the c_str take care of adding a null erminated character...
-                delete element;
                 element = nullptr;
             } else {
-                text = new TiXmlText(tmp_pstr_as_string.c_str());
-                element->LinkEndChild(text);
+                text = doc->NewText(tmp_pstr_as_string.c_str());
+                element->InsertEndChild(text);
             }
             break;
         case DataElement::Type::DATA_CHAR:
@@ -722,8 +690,8 @@ void DataTree::nodeToXML(DataNode *elem, TiXmlElement *elxml) {
 
             tmp_stream << tmp_char;
 
-            text = new TiXmlText(tmp_stream.str().c_str());
-            element->LinkEndChild(text);
+            text = doc->NewText(tmp_stream.str().c_str());
+            element->InsertEndChild(text);
             break;
         case DataElement::Type::DATA_UCHAR:
             child->element()->get(tmp_uchar);
@@ -732,8 +700,8 @@ void DataTree::nodeToXML(DataNode *elem, TiXmlElement *elxml) {
 
             tmp_stream << tmp_uchar;
 
-            text = new TiXmlText(tmp_stream.str().c_str());
-            element->LinkEndChild(text);
+            text = doc->NewText(tmp_stream.str().c_str());
+            element->InsertEndChild(text);
             break;
         case DataElement::Type::DATA_INT:
             child->element()->get(tmp_int);
@@ -742,8 +710,8 @@ void DataTree::nodeToXML(DataNode *elem, TiXmlElement *elxml) {
 
             tmp_stream << tmp_int;
 
-            text = new TiXmlText(tmp_stream.str().c_str());
-            element->LinkEndChild(text);
+            text = doc->NewText(tmp_stream.str().c_str());
+            element->InsertEndChild(text);
             break;
         case DataElement::Type::DATA_UINT:
             child->element()->get(tmp_uint);
@@ -752,8 +720,8 @@ void DataTree::nodeToXML(DataNode *elem, TiXmlElement *elxml) {
 
             tmp_stream << tmp_uint;
 
-            text = new TiXmlText(tmp_stream.str().c_str());
-            element->LinkEndChild(text);
+            text = doc->NewText(tmp_stream.str().c_str());
+            element->InsertEndChild(text);
             break;
         case DataElement::Type::DATA_LONG:
             child->element()->get(tmp_long);
@@ -762,8 +730,8 @@ void DataTree::nodeToXML(DataNode *elem, TiXmlElement *elxml) {
 
             tmp_stream << tmp_long;
 
-            text = new TiXmlText(tmp_stream.str().c_str());
-            element->LinkEndChild(text);
+            text = doc->NewText(tmp_stream.str().c_str());
+            element->InsertEndChild(text);
             break;
         case DataElement::Type::DATA_ULONG:
             child->element()->get(tmp_ulong);
@@ -772,8 +740,8 @@ void DataTree::nodeToXML(DataNode *elem, TiXmlElement *elxml) {
 
             tmp_stream << tmp_ulong;
 
-            text = new TiXmlText(tmp_stream.str().c_str());
-            element->LinkEndChild(text);
+            text = doc->NewText(tmp_stream.str().c_str());
+            element->InsertEndChild(text);
             break;
         case DataElement::Type::DATA_LONGLONG:
             child->element()->get(tmp_llong);
@@ -782,8 +750,8 @@ void DataTree::nodeToXML(DataNode *elem, TiXmlElement *elxml) {
 
             tmp_stream << tmp_llong;
 
-            text = new TiXmlText(tmp_stream.str().c_str());
-            element->LinkEndChild(text);
+            text = doc->NewText(tmp_stream.str().c_str());
+            element->InsertEndChild(text);
             break;
         case DataElement::Type::DATA_FLOAT:
             child->element()->get(tmp_float);
@@ -792,8 +760,8 @@ void DataTree::nodeToXML(DataNode *elem, TiXmlElement *elxml) {
 
             tmp_stream << tmp_float;
 
-            text = new TiXmlText(tmp_stream.str().c_str());
-            element->LinkEndChild(text);
+            text = doc->NewText(tmp_stream.str().c_str());
+            element->InsertEndChild(text);
             break;
         case DataElement::Type::DATA_DOUBLE:
             child->element()->get(tmp_double);
@@ -802,18 +770,17 @@ void DataTree::nodeToXML(DataNode *elem, TiXmlElement *elxml) {
 
             tmp_stream << tmp_double;
 
-            text = new TiXmlText(tmp_stream.str().c_str());
-            element->LinkEndChild(text);
+            text = doc->NewText(tmp_stream.str().c_str());
+            element->InsertEndChild(text);
             break;
         case DataElement::Type::DATA_STRING:
             child->element()->get(tmp);
             if (nodeName.substr(0, 1) == string("@")) {
                 elxml->SetAttribute(nodeName.substr(1).c_str(), tmp.c_str());
-                delete element;
                 element = nullptr;
             } else {
-                text = new TiXmlText(tmp.c_str());
-                element->LinkEndChild(text);
+                text = doc->NewText(tmp.c_str());
+                element->InsertEndChild(text);
             }
             break;
         case DataElement::Type::DATA_WSTRING:
@@ -821,11 +788,10 @@ void DataTree::nodeToXML(DataNode *elem, TiXmlElement *elxml) {
             tmp = wsEncode(wtmp);
             if (nodeName.substr(0, 1) == string("@")) {
                 elxml->SetAttribute(nodeName.substr(1).c_str(), tmp.c_str());
-                delete element;
                 element = nullptr;
             } else {
-                text = new TiXmlText(tmp.c_str());
-                element->LinkEndChild(text);
+                text = doc->NewText(tmp.c_str());
+                element->InsertEndChild(text);
             }
             break;
         case DataElement::Type::DATA_STR_VECTOR:
@@ -834,10 +800,10 @@ void DataTree::nodeToXML(DataNode *elem, TiXmlElement *elxml) {
             tmp_stream.str("");
 
             for (const auto& single_string : tmp_stringvect) {
-                tmp_node = new TiXmlElement("str");
-                text = new TiXmlText(single_string.c_str());
-                tmp_node->LinkEndChild(text);
-                element->LinkEndChild(tmp_node);
+                tmp_node = doc->NewElement("str");
+                text = doc->NewText(single_string.c_str());
+                tmp_node->InsertEndChild(text);
+                element->InsertEndChild(tmp_node);
             }
 
             tmp_stringvect.clear();
@@ -854,8 +820,8 @@ void DataTree::nodeToXML(DataNode *elem, TiXmlElement *elxml) {
                     tmp_stream << " ";
             }
 
-            text = new TiXmlText(tmp_stream.str().c_str());
-            element->LinkEndChild(text);
+            text = doc->NewText(tmp_stream.str().c_str());
+            element->InsertEndChild(text);
             tmp_charvect.clear();
             break;
         case DataElement::Type::DATA_UCHAR_VECTOR:
@@ -870,8 +836,8 @@ void DataTree::nodeToXML(DataNode *elem, TiXmlElement *elxml) {
                     tmp_stream << " ";
             }
 
-            text = new TiXmlText(tmp_stream.str().c_str());
-            element->LinkEndChild(text);
+            text = doc->NewText(tmp_stream.str().c_str());
+            element->InsertEndChild(text);
             tmp_ucharvect.clear();
             break;
         case DataElement::Type::DATA_INT_VECTOR:
@@ -885,8 +851,8 @@ void DataTree::nodeToXML(DataNode *elem, TiXmlElement *elxml) {
                     tmp_stream << " ";
             }
 
-            text = new TiXmlText(tmp_stream.str().c_str());
-            element->LinkEndChild(text);
+            text = doc->NewText(tmp_stream.str().c_str());
+            element->InsertEndChild(text);
             tmp_intvect.clear();
             break;
         case DataElement::Type::DATA_UINT_VECTOR:
@@ -900,8 +866,8 @@ void DataTree::nodeToXML(DataNode *elem, TiXmlElement *elxml) {
                     tmp_stream << " ";
             }
 
-            text = new TiXmlText(tmp_stream.str().c_str());
-            element->LinkEndChild(text);
+            text = doc->NewText(tmp_stream.str().c_str());
+            element->InsertEndChild(text);
             tmp_uintvect.clear();
             break;
         case DataElement::Type::DATA_LONG_VECTOR:
@@ -915,8 +881,8 @@ void DataTree::nodeToXML(DataNode *elem, TiXmlElement *elxml) {
                     tmp_stream << " ";
             }
 
-            text = new TiXmlText(tmp_stream.str().c_str());
-            element->LinkEndChild(text);
+            text = doc->NewText(tmp_stream.str().c_str());
+            element->InsertEndChild(text);
             tmp_longvect.clear();
             break;
         case DataElement::Type::DATA_ULONG_VECTOR:
@@ -930,8 +896,8 @@ void DataTree::nodeToXML(DataNode *elem, TiXmlElement *elxml) {
                     tmp_stream << " ";
             }
 
-            text = new TiXmlText(tmp_stream.str().c_str());
-            element->LinkEndChild(text);
+            text = doc->NewText(tmp_stream.str().c_str());
+            element->InsertEndChild(text);
             tmp_ulongvect.clear();
             break;
         case DataElement::Type::DATA_LONGLONG_VECTOR:
@@ -945,8 +911,8 @@ void DataTree::nodeToXML(DataNode *elem, TiXmlElement *elxml) {
                     tmp_stream << " ";
             }
 
-            text = new TiXmlText(tmp_stream.str().c_str());
-            element->LinkEndChild(text);
+            text = doc->NewText(tmp_stream.str().c_str());
+            element->InsertEndChild(text);
             tmp_llongvect.clear();
             break;
         case DataElement::Type::DATA_FLOAT_VECTOR:
@@ -960,8 +926,8 @@ void DataTree::nodeToXML(DataNode *elem, TiXmlElement *elxml) {
                     tmp_stream << " ";
             }
 
-            text = new TiXmlText(tmp_stream.str().c_str());
-            element->LinkEndChild(text);
+            text = doc->NewText(tmp_stream.str().c_str());
+            element->InsertEndChild(text);
             tmp_floatvect.clear();
             break;
         case DataElement::Type::DATA_DOUBLE_VECTOR:
@@ -975,15 +941,15 @@ void DataTree::nodeToXML(DataNode *elem, TiXmlElement *elxml) {
                     tmp_stream << " ";
             }
 
-            text = new TiXmlText(tmp_stream.str().c_str());
-            element->LinkEndChild(text);
+            text = doc->NewText(tmp_stream.str().c_str());
+            element->InsertEndChild(text);
             tmp_doublevect.clear();
             break;
         } //en switch
 
 
         if (element) {
-            elxml->LinkEndChild(element);
+            elxml->InsertEndChild(element);
 
             if (child->numChildren()) {
                 nodeToXML(child, element);
@@ -996,16 +962,15 @@ void DataTree::nodeToXML(DataNode *elem, TiXmlElement *elxml) {
 
 void DataTree::printXML() /* get serialized size + return node names header */
 {
-    TiXmlDocument doc;
-    auto * decl = new TiXmlDeclaration("1.0", "", "");
-    doc.LinkEndChild(decl);
+    tinyxml2::XMLDocument doc;
+    doc.InsertEndChild(doc.NewDeclaration("xml version=\"1.0\""));
 
     DataNode *root = rootNode();
 
     string rootName = root->getName();
 
-    auto *element = new TiXmlElement(rootName.empty() ? "root" : rootName.c_str());
-    doc.LinkEndChild(element);
+    tinyxml2::XMLElement *element = doc.NewElement(rootName.empty() ? "root" : rootName.c_str());
+    doc.InsertEndChild(element);
 
     if (!root->numChildren())
         doc.Print();
@@ -1087,16 +1052,16 @@ void DataNode::findAll(const char *name_in, vector<DataNode *> &node_list_out) {
 }
 
 bool DataTree::LoadFromFileXML(const std::string& filename, DT_FloatingPointPolicy fpp) {
-    TiXmlDocument doc(filename.c_str());
+    tinyxml2::XMLDocument doc;
 
-    bool loadOkay = doc.LoadFile();
+    tinyxml2::XMLError loadOkay = doc.LoadFile(filename.c_str());
 
-    if (!loadOkay) {
+    if (loadOkay != tinyxml2::XML_SUCCESS) {
         std::cout << "LoadFromFileXML[error loading]: " << filename << std::endl;
         return false;
     }
 
-    TiXmlNode *xml_root_node = doc.RootElement();
+    tinyxml2::XMLNode *xml_root_node = doc.RootElement();
 
     if (!xml_root_node) {
         std::cout << "LoadFromFileXML[error no root]: " << filename << std::endl;
@@ -1111,15 +1076,14 @@ bool DataTree::LoadFromFileXML(const std::string& filename, DT_FloatingPointPoli
 }
 
 bool DataTree::SaveToFileXML(const std::string& filename) {
-    TiXmlDocument doc;
-    auto * decl = new TiXmlDeclaration("1.0", "", "");
-    doc.LinkEndChild(decl);
+    tinyxml2::XMLDocument doc;
+    doc.InsertEndChild(doc.NewDeclaration("xml version=\"1.0\""));
 
     string rootName = rootNode()->getName();
 
-    auto *element = new TiXmlElement(rootName.empty() ? "root" : rootName.c_str());
+    tinyxml2::XMLElement *element = doc.NewElement(rootName.empty() ? "root" : rootName.c_str());
 
-    doc.LinkEndChild(element);
+    doc.InsertEndChild(element);
 
     nodeToXML(rootNode(), element);
 

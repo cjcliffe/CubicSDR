@@ -36,8 +36,6 @@ const char filePathSeparator =
                             '/';
 #endif
 
-#define BUF_SIZE (16384*6)
-
 #define DEFAULT_SAMPLE_RATE 2500000
 
 //
