@@ -1059,7 +1059,11 @@ TEST_SUITE("DataTree") {
             found.clear();
             loaded.rootNode()->findAll("big", found);
             REQUIRE(found.size() == 1);
-            CHECK(found[0]->element()->getDataType() == DataElement::Type::DATA_LONGLONG);
+            // Narrowing follows platform long width: 64-bit long keeps
+            // DATA_LONG, 32-bit long falls through to DATA_LONGLONG.
+            DataElement::Type bigType = found[0]->element()->getDataType();
+            CHECK((bigType == DataElement::Type::DATA_LONG
+                || bigType == DataElement::Type::DATA_LONGLONG));
             CHECK(found[0]->element()->getLongLong() == 10000000000LL);
         }
 
