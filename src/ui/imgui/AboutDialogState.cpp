@@ -10,7 +10,7 @@
 
 #include <vector>
 
-#include "lodepng.h"
+#include "ui/imgui/imgui_draw_util.h"
 
 #include "CubicSDR.h"
 #include "CubicSDRDefs.h"
@@ -186,8 +186,7 @@ bgfx::TextureHandle createIconTexture() {
     std::vector<unsigned char> rgba;
     unsigned w = 0;
     unsigned h = 0;
-    if (lodepng::decode(rgba, w, h, s_cubicsdrIconPng, sizeof(s_cubicsdrIconPng)) != 0 || w == 0
-        || h == 0) {
+    if (!decodePngRgba(s_cubicsdrIconPng, sizeof(s_cubicsdrIconPng), rgba, w, h)) {
         return BGFX_INVALID_HANDLE;
     }
     unsigned sw = w / 4;

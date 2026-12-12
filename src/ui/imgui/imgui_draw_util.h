@@ -10,9 +10,13 @@
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <vector>
 
 #include "Utf8.h"
 #include "imgui_bgfx.h"
+
+bool decodePngRgba(const void *png, size_t pngSize, std::vector<uint8_t> &rgba, unsigned &w,
+    unsigned &h);
 
 struct ThemeColor {
     float r, g, b;

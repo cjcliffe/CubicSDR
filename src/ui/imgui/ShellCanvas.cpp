@@ -21,7 +21,6 @@
 #include "ColorTheme.h"
 #include "CubicSDR.h"
 #include "AppFrame.h"
-#include "lodepng.h"
 
 #include <chrono>
 #include <cmath>
@@ -1014,53 +1013,4 @@ void ShellCanvas::updateHover(PanelView *hovered, bool shift, bool alt) {
     if (hoverPanel != nullptr) {
         hoverPanel->feedEnter(shift, alt);
     }
-}
-
-LogoPanel::LogoPanel(const std::string &path, const std::string &bgHex)
-    : PanelView(), imagePath(path), bgColor(IM_COL32(0, 0, 0, 255)) {
-    if (bgHex.size() == 6) {
-        unsigned long rgb = std::strtoul(bgHex.c_str(), nullptr, 16);
-        bgColor = IM_COL32(
-            (int)((rgb >> 16) & 0xFF), (int)((rgb >> 8) & 0xFF), (int)(rgb & 0xFF), 255);
-    }
-}
-
-LogoPanel::~LogoPanel() {
-    if (bgfx::isValid(tex)) {
-        bgfx::destroy(tex);
-        tex = BGFX_INVALID_HANDLE;
-    }
-}
-
-bool LogoPanel::valid() const {
-    return bgfx::isValid(tex) || !attempted;
-}
-
-void LogoPanel::drawView(const BgfxEdges & /*edges*/, float /*mx*/, float /*my*/) {
-    ImVec2 origin;
-    ImVec2 wsize;
-    ImDrawList *dl = nullptr;
-    beginPanelView("Logo", origin, wsize, dl);
-    dl->AddRectFilled(origin, ImVec2(origin.x + wsize.x, origin.y + wsize.y), bgColor);
-    if (!attempted && bgfxBackendIsReady() && !imagePath.empty()) {
-        attempted = true;
-        std::vector<uint8_t> rgba;
-        unsigned w = 0;
-        unsigned h = 0;
-        if (lodepng::decode(rgba, w, h, imagePath) == 0 && w > 0 && h > 0) {
-            imgW = (int)w;
-            imgH = (int)h;
-            tex = bgfx::createTexture2D(
-                (uint16_t)imgW, (uint16_t)imgH, false, 1, bgfx::TextureFormat::RGBA8, 0,
-                bgfx::copy(rgba.data(), (uint32_t)rgba.size()));
-        }
-    }
-    if (bgfx::isValid(tex) && imgW > 0 && imgH > 0 && wsize.x > 0.0f && wsize.y > 0.0f) {
-        float scale = std::min(wsize.x / (float)imgW, wsize.y / (float)imgH);
-        float dw = (float)imgW * scale;
-        float dh = (float)imgH * scale;
-        ImVec2 minPt(origin.x + (wsize.x - dw) * 0.5f, origin.y + (wsize.y - dh) * 0.5f);
-        dl->AddImage(imguiTextureId(tex), minPt, ImVec2(minPt.x + dw, minPt.y + dh));
-    }
-    endPanelView();
 }

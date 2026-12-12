@@ -124,21 +124,3 @@ private:
     void applyCursor(int cursorId);
     void applySwapChain(const Size &size);
 };
-
-class LogoPanel : public PanelView {
-public:
-    LogoPanel(const std::string &path, const std::string &bgHex);
-    ~LogoPanel() override;
-
-    bool valid() const;
-
-private:
-    void drawView(const BgfxEdges &edges, float mx, float my) override;
-
-    std::string imagePath;
-    uint32_t bgColor;
-    bgfx::TextureHandle tex = BGFX_INVALID_HANDLE;
-    int imgW = 0;
-    int imgH = 0;
-    bool attempted = false;
-};
