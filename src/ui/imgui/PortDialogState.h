@@ -10,10 +10,13 @@
 #include <string>
 #include <vector>
 
+#include "SerialPorts.h"
+
 struct PortState {
     bool open = false;
     bool justOpened = false;
-    std::vector<std::string> ports;
+    std::vector<SerialPort> ports;
+    int enumerated = 0;
     int selected = -1;
     char fieldBuf[256] = {0};
     bool focusField = false;

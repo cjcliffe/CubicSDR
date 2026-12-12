@@ -362,7 +362,11 @@ AppConfig::AppConfig() {
     rigEnabled.store(false);
     rigModel.store(1);
     rigRate.store(57600);
+#ifdef __linux__
     rigPort = "/dev/ttyUSB0";
+#else
+    rigPort = "";
+#endif
     rigControlMode.store(true);
     rigFollowMode.store(true);
 #endif

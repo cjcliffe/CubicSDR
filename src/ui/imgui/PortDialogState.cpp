@@ -10,21 +10,44 @@
 
 #include <cstring>
 
-#include "rs232.h"
-
 namespace {
 
-bool portCombo(const char *id, int *index, std::vector<std::string> &names, int heightItems) {
-    return ImGui::ListBox(
-        id, index,
-        [](void *data, int idx) -> const char * {
-            auto *list = (std::vector<std::string> *)data;
-            if (idx < 0 || idx >= (int)list->size()) {
-                return "";
+bool portCombo(const char *id, int *index, std::vector<SerialPort> &ports, int heightItems) {
+    bool changed = false;
+    ImVec2 size(-FLT_MIN, (float)heightItems * ImGui::GetTextLineHeightWithSpacing());
+    if (ImGui::BeginListBox(id, size)) {
+        for (int i = 0; i < (int)ports.size(); i++) {
+            bool usable = !ports[(size_t)i].path.empty();
+            bool selectedRow = (*index == i);
+            ImGui::PushID(i);
+            std::string label = SerialPorts::displayLabel(ports[(size_t)i]);
+            if (ImGui::Selectable(
+                    label.c_str(), selectedRow, usable ? ImGuiSelectableFlags_None : ImGuiSelectableFlags_Disabled)) {
+                *index = i;
+                changed = true;
             }
-            return (*list)[(size_t)idx].c_str();
-        },
-        &names, (int)names.size(), heightItems);
+            ImGui::PopID();
+        }
+        ImGui::EndListBox();
+    }
+    return changed;
+}
+
+void refreshPortList(PortState &ps, const std::string &defaultPort) {
+    ps.ports.clear();
+    if (!defaultPort.empty()) {
+        SerialPort current;
+        current.path = defaultPort;
+        ps.ports.push_back(current);
+    }
+    std::vector<SerialPort> found = enumerateSerialPorts();
+    ps.enumerated = (int)found.size();
+    for (size_t i = 0; i < found.size(); i++) {
+        if (found[i].path.empty() || found[i].path != defaultPort) {
+            ps.ports.push_back(found[i]);
+        }
+    }
+    ps.selected = defaultPort.empty() ? -1 : 0;
 }
 
 } // namespace
@@ -38,26 +61,9 @@ void openPortDialog(const std::string &defaultPort) {
     PortState &ps = portState();
     ps.open = true;
     ps.justOpened = true;
-    ps.ports.clear();
-    comEnumerate();
-    int nPorts = comGetNoPorts();
-    if (!defaultPort.empty()) {
-        ps.ports.push_back(defaultPort);
-    }
-    for (int i = 0; i < nPorts; i++) {
-#ifdef WIN32
-        std::string portName(comGetPortName(i));
-#else
-        std::string portName(comGetInternalName(i));
-#endif
-        if (portName != defaultPort) {
-            ps.ports.push_back(portName);
-        }
-    }
-    comTerminate();
+    refreshPortList(ps, defaultPort);
     std::strncpy(ps.fieldBuf, defaultPort.c_str(), sizeof(ps.fieldBuf) - 1);
     ps.fieldBuf[sizeof(ps.fieldBuf) - 1] = '\0';
-    ps.selected = defaultPort.empty() ? -1 : 0;
     ps.focusField = true;
 }
 
@@ -96,7 +102,8 @@ DialogAction drawPortOverlay(PortState &ps, float ww, float wh) {
         ImGui::SetNextItemWidth(-FLT_MIN);
         if (portCombo("##ports", &ps.selected, ps.ports, showItems)) {
             if (ps.selected >= 0 && ps.selected < (int)ps.ports.size()) {
-                std::strncpy(ps.fieldBuf, ps.ports[(size_t)ps.selected].c_str(), sizeof(ps.fieldBuf) - 1);
+                std::strncpy(ps.fieldBuf, ps.ports[(size_t)ps.selected].path.c_str(),
+                    sizeof(ps.fieldBuf) - 1);
                 ps.fieldBuf[sizeof(ps.fieldBuf) - 1] = '\0';
             }
         }
@@ -107,10 +114,33 @@ DialogAction drawPortOverlay(PortState &ps, float ww, float wh) {
         ImGui::SetNextItemWidth(-FLT_MIN);
         bool done = ImGui::InputText(
             "##portfield", ps.fieldBuf, sizeof(ps.fieldBuf), ImGuiInputTextFlags_EnterReturnsTrue);
-        float btnW = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
+        if (ps.enumerated == 0) {
+            ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32(150, 150, 160, 255));
+            ImGui::TextWrapped("No serial ports found.");
+            ImGui::PopStyleColor();
+        }
+        bool listed = false;
+        for (size_t i = 0; i < ps.ports.size(); i++) {
+            if (!ps.ports[i].path.empty() && ps.ports[i].path == ps.fieldBuf) {
+                listed = true;
+                break;
+            }
+        }
+        if (ps.fieldBuf[0] != '\0' && !listed) {
+            ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32(150, 150, 160, 255));
+            ImGui::TextWrapped("Not in the list; will try it as-is.");
+            ImGui::PopStyleColor();
+        }
+        float btnW =
+            (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x * 2.0f) / 3.0f;
+        bool refreshPressed = ImGui::Button("Refresh", ImVec2(btnW, 0.0f));
+        ImGui::SameLine();
         bool cancelPressed = ImGui::Button("Cancel", ImVec2(btnW, 0.0f));
         ImGui::SameLine();
         bool okPressed = ImGui::Button("OK", ImVec2(btnW, 0.0f));
+        if (refreshPressed) {
+            refreshPortList(ps, ps.fieldBuf);
+        }
         if (done || okPressed) {
             action = DialogAction::Submitted;
             ps.open = false;

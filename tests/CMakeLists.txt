@@ -47,6 +47,7 @@ add_executable(cubicsdr_tests
     test_WaterfallHover.cpp
     test_WaterfallDrag.cpp
     test_ScopeCarousel.cpp
+    test_SerialPorts.cpp
     test_GainSlider.cpp
     test_CoreState.cpp
     test_ModemProps.cpp

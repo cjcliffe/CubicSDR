@@ -11,7 +11,7 @@ The `external/` directory contains full copies of several third-party libraries 
 | lodepng | — | — | Removed; PNG decode moved to bimg |
 | TinyXML | — | — | Removed; TinyXML-2 via FetchContent pinned 11.0.0 |
 | RtAudio | — | — | FetchContent pinned 6.0.1; backend options mirror the previous defines |
-| RS-232 | 0.21 | 0.21 | Unmaintained since 2015 |
+| RS-232 | — | — | Removed; native enumeration per platform |
 | hamlib | — | — | Fetch-on-demand; Windows archive pinned in build.py, system packages elsewhere |
 
 ## Implementation Plan
@@ -88,16 +88,7 @@ This is a large, risky change. Recommend doing it incrementally:
 
 10. **CubicVR2 Math**: done — deleted the unreferenced vendored tree.
 
-11. **RS-232** (`external/rs232/`): Evaluate alternatives.
-
-    **Current usage:**
-    - `src/ui/imgui/PortDialogState.cpp` — uses `comEnumerate()`, `comGetNoPorts()`, `comGetPortName()`, `comGetInternalName()`, `comTerminate()` for serial port enumeration only
-    - Actual serial I/O (`comOpen`/`comRead`/`comWrite`/`comClose`) may be unused or used via rig control
-
-    **Options:**
-    - Keep as-is (stable, works, minimal maintenance needed for enumeration-only usage)
-    - Replace with platform-native APIs (`QueryDosDevice` on Windows, `/dev/tty*` glob on Linux/macOS)
-    - Replace with `asio::serial_port` if Boost/Asio is already a dependency
+11. **RS-232**: done — removed; only enumeration was ever used (all serial I/O goes through hamlib), replaced by a small native enumerator with descriptions (SetupAPI friendly names on Windows, `/dev/serial/by-id` on Linux, call-out devices on macOS).
 
 ## Files to Modify
 
