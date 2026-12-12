@@ -27,7 +27,7 @@ DemodulatorPreThread::DemodulatorPreThread(DemodulatorInstance* parent) : IOThre
     workerResults = std::make_shared<DemodulatorThreadWorkerResultQueue>();
     workerResults->set_max_num_items(100);
      
-    workerThread = new DemodulatorWorkerThread();
+    workerThread = std::make_unique<DemodulatorWorkerThread>();
     workerThread->setInputQueue("WorkerCommandQueue",workerQueue);
     workerThread->setOutputQueue("WorkerResultQueue",workerResults);
      
@@ -68,7 +68,8 @@ void DemodulatorPreThread::run() {
     std::vector<liquid_float_complex> in_buf_data;
     std::vector<liquid_float_complex> out_buf_data;
 
-    t_Worker = new std::thread(&DemodulatorWorkerThread::threadMain, workerThread);
+    t_Worker =
+        std::make_unique<std::thread>(&DemodulatorWorkerThread::threadMain, workerThread.get());
     
     while (!stopping) {
         DemodulatorThreadIQDataPtr inp;
@@ -349,11 +350,9 @@ void DemodulatorPreThread::terminate() {
     workerThread->isTerminated(5000);
 
     t_Worker->join();
-    delete t_Worker;
-    t_Worker = nullptr;
+    t_Worker.reset();
 
-    delete workerThread;
-    workerThread = nullptr;
+    workerThread.reset();
 }
 
 Modem *DemodulatorPreThread::getModem() {
@@ -362,6 +361,15 @@ Modem *DemodulatorPreThread::getModem() {
 
 ModemKit *DemodulatorPreThread::getModemKit() {
     return cModemKit;
+}
+
+void DemodulatorPreThread::releaseModem() {
+    if (cModem != nullptr && cModemKit != nullptr) {
+        cModem->disposeKit(cModemKit);
+    }
+    delete cModem;
+    cModem = nullptr;
+    cModemKit = nullptr;
 }
 
 

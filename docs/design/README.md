@@ -17,7 +17,7 @@ This directory contains architectural documentation for CubicSDR. These document
 | Document | Description |
 |----------|-------------|
 | [Audio Subsystem](audio-subsystem.md) | Controller/bound mixing pattern, WAV recording pipeline, device management, and real-time audio callback |
-| [Visual Rendering](visual-rendering.md) | Canvas hierarchy, GLPanel system, GLFont rendering, ColorTheme system, and rendering flow |
+| [Visual Rendering](visual-rendering.md) | Shell/PanelView hosting, panel views, overlay system, ColorTheme system, and rendering flow |
 | [Visual Data Pipeline](visual-data-pipeline.md) | VisualProcessor template, distribution modes, FFT processing, and ScopeVisualProcessor |
 | [Configuration System](configuration-system.md) | AppConfig/DeviceConfig persistence, DataTree serialization, session management, and file locations |
 | [Bookmark System](bookmark-system.md) | BookmarkMgr data model, groups/ranges/recents, XML persistence, and default frequency bands |
@@ -52,7 +52,7 @@ src/
 | Class | File | Role |
 |-------|------|------|
 | `CubicSDR` | `src/CubicSDR.h` | Application singleton, owns all global threads |
-| `AppFrame` | `src/AppFrame.h` | Main wxWidgets window, UI event loop |
+| `AppFrame` | `src/AppFrame.h` | Main SDL window, UI event loop |
 | `AppConfig` | `src/AppConfig.h` | Application configuration persistence |
 | `SDRThread` | `src/sdr/SoapySDRThread.h` | Reads IQ samples from hardware |
 | `SDRPostThread` | `src/sdr/SDRPostThread.h` | Channelizes and distributes IQ data |

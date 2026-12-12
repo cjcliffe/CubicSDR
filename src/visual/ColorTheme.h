@@ -6,6 +6,7 @@
 #include "Gradient.h"
 
 #include <map>
+#include <memory>
 #include <vector>
 #include <string>
 
@@ -66,6 +67,11 @@ public:
     RGBA4f freqLine;
     RGBA4f button;
     RGBA4f buttonHighlight;
+    RGBA4f uiHover;
+    RGBA4f uiButton;
+    RGBA4f uiActive;
+    RGBA4f uiField;
+    RGBA4f uiBorder;
 
     RGBA4f scopeBackground;
     RGBA4f fftBackground;
@@ -81,7 +87,7 @@ public:
     ThemeMgr();
     ~ThemeMgr();
     ColorTheme *currentTheme;
-    std::map<int, ColorTheme *> themes;
+    std::map<int, std::unique_ptr<ColorTheme>> themes;
     void setTheme(int themeId_in);
     int getTheme() const;
     int themeId;

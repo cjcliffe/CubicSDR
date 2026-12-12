@@ -99,6 +99,7 @@ public:
 
 
     AppConfig();
+    ~AppConfig();
     std::string getConfigDir();
     DeviceConfig *getDevice(const std::string& deviceId);
 
@@ -134,7 +135,16 @@ public:
     
     void setCenterFreq(long long freqVal);
     long long getCenterFreq();
-    
+
+    void setViewCenterFreq(long long freqVal);
+    long long getViewCenterFreq();
+
+    void setViewBandwidth(long long bandwidthVal);
+    long long getViewBandwidth();
+
+    void setViewZoomed(bool zoomed);
+    bool getViewZoomed();
+
     void setWaterfallLinesPerSec(int lps);
     int getWaterfallLinesPerSec();
     
@@ -166,6 +176,8 @@ public:
     std::string getRecordingPath();
     void setLastDeviceId(std::string deviceId_in);
     std::string getLastDeviceId();
+    void setLastDemodType(std::string type_in);
+    std::string getLastDemodType();
 	bool isRecordingPathValid();
 	bool verifyRecordingPath();
 
@@ -219,6 +231,9 @@ private:
     std::atomic_int fontScale{};
     std::atomic_llong snap{};
     std::atomic_llong centerFreq{};
+    std::atomic_llong viewCenterFreq{};
+    std::atomic_llong viewBandwidth{};
+    std::atomic_bool viewZoomed{};
     std::atomic_int waterfallLinesPerSec{};
     std::atomic<float> spectrumAvgSpeed{}, mainSplit{}, visSplit{}, bookmarkSplit{};
     std::atomic_int dbOffset{};
@@ -232,6 +247,7 @@ private:
 
     std::string recordingPath;
     std::string lastDeviceId;
+    std::string lastDemodType;
 	int recordingSquelchOption = 0;
 	int recordingFileTimeLimitSeconds = 0;
 	int audioBufferFrames = 1024;

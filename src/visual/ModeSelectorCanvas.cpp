@@ -3,214 +3,204 @@
 
 #include "ModeSelectorCanvas.h"
 
-#include "wx/wxprec.h"
+#include <imgui.h>
 
-#ifndef WX_PRECOMP
-#include "wx/wx.h"
-#endif
-
-#if !wxUSE_GLCANVAS
-#error "OpenGL required: set wxUSE_GLCANVAS to 1 and rebuild the library"
-#endif
-
-#include "CubicSDR.h"
-#include "CubicSDRDefs.h"
+#include "ui/imgui/imgui_bgfx.h"
+#include "ui/imgui/imgui_draw_util.h"
 #include "ModeSelector.h"
+#include "CubicSDR.h"
 #include "AppFrame.h"
-#include <algorithm>
+
+
 #include <chrono>
 #include <cmath>
+#include <cstring>
 
-wxBEGIN_EVENT_TABLE(ModeSelectorCanvas, wxGLCanvas) EVT_PAINT(ModeSelectorCanvas::OnPaint)
-EVT_MOTION(ModeSelectorCanvas::OnMouseMoved)
-EVT_LEFT_DOWN(ModeSelectorCanvas::OnMouseDown)
-EVT_LEFT_UP(ModeSelectorCanvas::OnMouseReleased)
-EVT_LEAVE_WINDOW(ModeSelectorCanvas::OnMouseLeftWindow)
-EVT_ENTER_WINDOW(ModeSelectorCanvas::OnMouseEnterWindow)
-wxEND_EVENT_TABLE()
-
-ModeSelectorCanvas::ModeSelectorCanvas(wxWindow *parent, const wxGLAttributes& dispAttrs) :
-InteractiveCanvas(parent, dispAttrs), numChoices(0), currentSelection(-1), toggleMode(false), inputChanged(false), padX(4.0), padY(4.0), highlightOverride(false), pulseMode(false), pulsePhase(0.0f), disabled(false) {
-
-    glContext = new ModeSelectorContext(this, &wxGetApp().GetContext(this), wxGetApp().GetContextAttributes());
-    
-    highlightColor = RGBA4f(1.0,1.0,1.0,1.0);
+ModeSelectorCanvas::ModeSelectorCanvas(const std::string &windowName)
+    : PanelView(), viewName(windowName), numChoices(0), currentSelection(-1), toggleMode(false),
+      inputChanged(false), highlightColor(1, 1, 1), highlightOverride(false),
+      pulseMode(false), pulsePhase(0), disabled(false) {
+    requestCursor(SHELL_CURSOR_HAND);
 }
 
 ModeSelectorCanvas::~ModeSelectorCanvas() = default;
 
-int ModeSelectorCanvas::getHoveredSelection() {
-    return ModeSelector::hoveredRow(mouseTracker.getMouseY(), numChoices, mouseTracker.mouseInView());
-}
-
-void ModeSelectorCanvas::OnPaint(wxPaintEvent& WXUNUSED(event)) {
-   // wxPaintDC dc(this);
-    const wxSize ClientSize = GetClientSize() * GetContentScaleFactor();
-
-    glContext->SetCurrent(*this);
-    initGLExtensions();
-
-    glViewport(0, 0, ClientSize.x, ClientSize.y);
-
-    glContext->DrawBegin();
-
-    int yval = getHoveredSelection();
-
-    for (int i = 0; i < numChoices; i++) {
-        if (yval == i && !highlightOverride && !disabled) {
-            RGBA4f hc = ThemeMgr::mgr.currentTheme->buttonHighlight;
-            glContext->DrawSelector(selections[i].label, i, numChoices, true, hc.r, hc.g, hc.b, 1.0, padX, padY);
-        } else {
-            RGBA4f hc = ThemeMgr::mgr.currentTheme->button;
-            if (highlightOverride) {
-                hc = highlightColor;
-            }
-            if (pulseMode && i == currentSelection) {
-                // Breathe between the off-state look (outline plus
-                // button-color text) and the on-state look (filled
-                // button plus readable inverted text).
-                float blend = ModeSelector::pulseBlend(pulsePhase);
-                glContext->DrawSelector(selections[i].label, i, numChoices, false, hc.r, hc.g, hc.b, 1.0, padX, padY);
-                glContext->DrawSelector(selections[i].label, i, numChoices, true, hc.r, hc.g, hc.b, blend, padX, padY);
-            } else {
-                float alpha = 1.0f;
-                if (disabled) {
-                    hc = ThemeMgr::mgr.currentTheme->button;
-                    alpha = 0.3f;
-                }
-                glContext->DrawSelector(selections[i].label, i, numChoices, i == currentSelection, hc.r, hc.g, hc.b, alpha, padX, padY);
-            }
-        }
-    }
-
-    glContext->DrawEnd();
-
-    SwapBuffers();
-}
-
 void ModeSelectorCanvas::frameUpdate() {
     if (pulseMode && currentSelection != -1) {
-        // Wall-clock phase, one full breathe every two seconds: same rate
-        // as the recording glow in the spectrum view. The modulo stays in
-        // integer milliseconds so float precision cannot freeze the cycle.
-        auto t = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::high_resolution_clock::now().time_since_epoch()).count();
-        pulsePhase = ModeSelector::pulsePhaseAt(t);
-        Refresh();
+        long long timeMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::high_resolution_clock::now().time_since_epoch())
+                               .count();
+        pulsePhase = ModeSelector::pulsePhaseAt(timeMs);
     }
 }
 
-void ModeSelectorCanvas::OnMouseMoved(wxMouseEvent& event) {
-    InteractiveCanvas::OnMouseMoved(event);
-    Refresh();
+void ModeSelectorCanvas::onEnterView() {
+    PanelView::onEnterView();
+    requestCursor(SHELL_CURSOR_HAND);
 }
 
-void ModeSelectorCanvas::OnMouseDown(wxMouseEvent& event) {
-    InteractiveCanvas::OnMouseDown(event);
-    mouseTracker.setHorizDragLock(true);
-    mouseTracker.setVertDragLock(true);
+void ModeSelectorCanvas::onLeaveView() {
+    requestCursor(SHELL_CURSOR_CROSS);
 }
 
-void ModeSelectorCanvas::OnMouseWheelMoved(wxMouseEvent& event) {
-    InteractiveCanvas::OnMouseWheelMoved(event);
-}
+void ModeSelectorCanvas::drawView(const BgfxEdges &/*edges*/, float /*mx*/, float /*my*/) {
+    ImVec2 origin;
+    ImVec2 wsize;
+    ImDrawList *dl = nullptr;
+    beginPanelView(viewName.c_str(), origin, wsize, dl,
+        ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
 
-void ModeSelectorCanvas::OnMouseReleased(wxMouseEvent& event) {
-    InteractiveCanvas::OnMouseReleased(event);
-    mouseTracker.setHorizDragLock(false);
-    mouseTracker.setVertDragLock(false);
+    const RGBA4f &bg = ThemeMgr::mgr.currentTheme->generalBackground;
+    const RGBA4f &text = ThemeMgr::mgr.currentTheme->text;
+    const RGBA4f &uiBtn = ThemeMgr::mgr.currentTheme->uiButton;
+    const RGBA4f &uiHov = ThemeMgr::mgr.currentTheme->uiHover;
+    const RGBA4f &offHue = highlightOverride ? highlightColor : uiHov;
+    const RGBA4f &onFill = highlightOverride ? highlightColor : uiBtn;
+    ImU32 bgCol = packColor(bg.r, bg.g, bg.b);
+    ImU32 black = packColor(0.0f, 0.0f, 0.0f);
+    ImU32 foreCol = packColor(text.r, text.g, text.b);
+    float w = wsize.x;
+    float h = wsize.y;
+    float ox = origin.x;
+    float oy = origin.y;
+    dl->AddRectFilled(ImVec2(ox, oy), ImVec2(ox + w, oy + h), bgCol);
 
-    if (disabled) {
-        return;
+    float fontPx = (w < 30.0f || h < 200.0f) ? 16.0f : 18.0f;
+    int n = numChoices;
+    float rowH = n > 0 ? h / (float)n : h;
+    for (int i = 0; i < n; i++) {
+        float y0 = (float)i * rowH;
+        float y1 = (float)(i + 1) * rowH;
+        if (y1 <= y0 || w <= 0.0f) {
+            continue;
+        }
+        bool on = (i == currentSelection);
+        bool pulsing = pulseMode && on && !disabled;
+        const char *label = selections[(size_t)i].label.c_str();
+        ImGui::PushID(i);
+        ImGui::SetCursorPos(ImVec2(0.0f, y0));
+        bool clicked = ImGui::InvisibleButton("##msbtn", ImVec2(w, y1 - y0));
+        bool hov = ImGui::IsItemHovered();
+        ImVec2 rmin = ImGui::GetItemRectMin();
+        ImVec2 rmax = ImGui::GetItemRectMax();
+        ImU32 bgc = 0;
+        bool fillIt = false;
+        if (!disabled && hov && !highlightOverride && !pulsing) {
+            bgc = packColor(uiHov.r, uiHov.g, uiHov.b);
+            fillIt = true;
+        } else if (on && !pulsing) {
+            bgc = disabled ? packColor(onFill.r, onFill.g, onFill.b, 0.3f)
+                           : packColor(onFill.r, onFill.g, onFill.b);
+            fillIt = true;
+        }
+        if (fillIt) {
+            dl->AddRectFilled(rmin, rmax, bgc, 0.0f);
+        }
+        if (!disabled && clicked) {
+            ModeSelector::ReleaseResult result =
+                ModeSelector::resolveRelease(currentSelection, i, toggleMode, true, disabled);
+            if (result.changed) {
+                inputChanged = true;
+            }
+            currentSelection = result.selection;
+        }
+        ImU32 ink;
+        if (disabled) {
+            ink = on ? packColor(0.0f, 0.0f, 0.0f, 0.3f)
+                     : packColor(offHue.r, offHue.g, offHue.b, 0.3f);
+        } else if (on && !pulsing) {
+            ink = highlightOverride ? black : foreCol;
+        } else {
+            ink = (hov && !highlightOverride) ? foreCol : packColor(offHue.r, offHue.g, offHue.b);
+        }
+        drawProportionalText(
+            dl, label, (rmin.x + rmax.x) * 0.5f, (rmin.y + rmax.y) * 0.5f, fontPx, ink, TextAlign::Center);
+        if (pulsing) {
+            float blend = ModeSelector::pulseBlend(pulsePhase);
+            ImU32 fill = packColor(offHue.r, offHue.g, offHue.b, blend);
+            ImU32 over = packColor(0.0f, 0.0f, 0.0f, blend);
+            dl->AddRectFilled(rmin, rmax, fill, 0.0f);
+            drawProportionalText(dl, label, (rmin.x + rmax.x) * 0.5f, (rmin.y + rmax.y) * 0.5f,
+                fontPx, over, TextAlign::Center);
+        }
+        ImGui::PopID();
     }
-
-    const wxSize ClientSize = GetClientSize();
-
-    // A release only counts inside the press threshold; macOS does not
-    // lock drags, so without this a drag-release would report a
-    // re-click on the unchanged selection.
-    bool isClick = mouseTracker.getOriginDeltaMouseX() < 2.0 / ClientSize.y;
-    ModeSelector::ReleaseResult result = ModeSelector::resolveRelease(currentSelection, getHoveredSelection(), toggleMode, isClick,
-        disabled);
-    if (result.changed) {
-        inputChanged = true;
+    if (n > 0 && w > 1.0f && h > 1.0f) {
+        float dimA = disabled ? 0.3f : 1.0f;
+        ImU32 line = packColor(offHue.r, offHue.g, offHue.b, dimA);
+        auto need = [&](int r) {
+            bool onr = (r == currentSelection);
+            return !onr || (pulseMode && onr && !disabled);
+        };
+        float xa = ox + 0.5f;
+        float xb = ox + w - 0.5f;
+        auto yb = [&](int k) { return oy + roundf((float)k * rowH) + 0.5f; };
+        if (need(0)) {
+            dl->AddLine(ImVec2(xa, oy + 0.5f), ImVec2(xb, oy + 0.5f), line);
+        }
+        if (need(n - 1)) {
+            dl->AddLine(ImVec2(xa, oy + h - 0.5f), ImVec2(xb, oy + h - 0.5f), line);
+        }
+        for (int i = 1; i < n; i++) {
+            if (need(i - 1) || need(i)) {
+                dl->AddLine(ImVec2(xa, yb(i)), ImVec2(xb, yb(i)), line);
+            }
+        }
+        for (int i = 0; i < n; i++) {
+            if (!need(i)) {
+                continue;
+            }
+            float ya = (i == 0) ? oy + 0.5f : yb(i);
+            float yb2 = (i == n - 1) ? oy + h - 0.5f : yb(i + 1);
+            dl->AddLine(ImVec2(xa, ya), ImVec2(xa, yb2), line);
+            dl->AddLine(ImVec2(xb, ya), ImVec2(xb, yb2), line);
+        }
     }
-
-    currentSelection = result.selection;
-    
-    SetCursor (wxCURSOR_HAND);
-    Refresh();
+    endPanelView();
 }
-
-void ModeSelectorCanvas::OnMouseLeftWindow(wxMouseEvent& event) {
-    InteractiveCanvas::OnMouseLeftWindow(event);
-    SetCursor (wxCURSOR_CROSS);
-    Refresh();
-}
-
-void ModeSelectorCanvas::OnMouseEnterWindow(wxMouseEvent& event) {
-    InteractiveCanvas::mouseTracker.OnMouseEnterWindow(event);
-    SetCursor (wxCURSOR_HAND);
-    if (!helpTip.empty()) {
-        setStatusText(helpTip);
-    }
-    Refresh();
-}
-
-void ModeSelectorCanvas::setHelpTip(std::string tip) {
-    helpTip = tip;
-}
-
-void ModeSelectorCanvas::setNumChoices(int numChoices_in) {
-    numChoices = numChoices_in;
-    Refresh();
-}
-
 void ModeSelectorCanvas::addChoice(int value, std::string label) {
     selections.push_back(ModeSelectorMode(value, label));
-    numChoices = selections.size();
+    numChoices = (int)selections.size();
 }
 
 void ModeSelectorCanvas::addChoice(std::string label) {
-    selections.push_back(ModeSelectorMode(selections.size()+1, label));
-    numChoices = selections.size();
+    int value = (int)selections.size() + 1;
+    addChoice(value, label);
 }
 
 void ModeSelectorCanvas::setSelection(const std::string& label) {
-    for (int i = 0; i < numChoices; i++) {
+    for (size_t i = 0; i < selections.size(); i++) {
         if (selections[i].label == label) {
-            currentSelection = i;
-            Refresh();
+            currentSelection = (int)i;
             return;
         }
     }
     currentSelection = -1;
-    Refresh();
 }
 
 std::string ModeSelectorCanvas::getSelectionLabel() {
-    if (currentSelection == -1) {
-        return "";
+    if (currentSelection >= 0 && currentSelection < (int)selections.size()) {
+        return selections[currentSelection].label;
     }
-    return selections[currentSelection].label;
+    return "";
 }
 
 void ModeSelectorCanvas::setSelection(int value) {
-    for (int i = 0; i < numChoices; i++) {
+    for (size_t i = 0; i < selections.size(); i++) {
         if (selections[i].value == value) {
-            currentSelection = i;
-            Refresh();
+            currentSelection = (int)i;
             return;
         }
     }
     currentSelection = -1;
-    Refresh();
 }
 
 int ModeSelectorCanvas::getSelection() {
-    if (currentSelection == -1) {
+    if (currentSelection >= 0 && currentSelection < (int)selections.size()) {
+        return selections[currentSelection].value;
+    } else {
         return -1;
     }
-    return selections[currentSelection].value;
 }
 
 void ModeSelectorCanvas::setToggleMode(bool toggleMode_in) {
@@ -225,11 +215,6 @@ void ModeSelectorCanvas::clearModeChanged() {
     inputChanged = false;
 }
 
-void ModeSelectorCanvas::setPadding(float padX_in, float padY_in) {
-    padX = padX_in;
-    padY = padY_in;
-}
-
 void ModeSelectorCanvas::setHighlightColor(const RGBA4f& hc) {
     highlightColor = hc;
     highlightOverride = true;
@@ -241,7 +226,6 @@ void ModeSelectorCanvas::setPulseMode(bool pulseMode_in) {
 
 void ModeSelectorCanvas::setDisabled(bool disabled_in) {
     disabled = disabled_in;
-    Refresh();
 }
 
 bool ModeSelectorCanvas::isDisabled() const {

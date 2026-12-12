@@ -342,7 +342,12 @@ void DemodulatorThread::run() {
     // Purge any unused inputs, with a non-blocking pop
     iqInputQueue->flush();
     audioOutputQueue->flush();
-    
+
+    // The final pair is disposed by instance teardown after every
+    // thread has joined; the pre-thread and UI may still reference it.
+    cModem = nullptr;
+    cModemKit = nullptr;
+
 //    std::cout << "Demodulator thread done." << std::endl;
 }
 

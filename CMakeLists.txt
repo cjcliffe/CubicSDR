@@ -1,12 +1,31 @@
-cmake_minimum_required(VERSION 3.14...3.28)
+cmake_minimum_required(VERSION 3.21...3.28)
 
 project (CubicSDR)
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake/Modules/")
 
+include(FetchContent)
+
+FetchContent_Declare(
+    rtaudio
+    GIT_REPOSITORY https://github.com/thestk/rtaudio.git
+    GIT_TAG 6.0.1
+    GIT_SHALLOW TRUE
+)
+FetchContent_Declare(
+    tinyxml2
+    GIT_REPOSITORY https://github.com/leethomason/tinyxml2.git
+    GIT_TAG 11.0.0
+    GIT_SHALLOW TRUE
+)
+FetchContent_GetProperties(tinyxml2)
+if(NOT tinyxml2_POPULATED)
+    FetchContent_Populate(tinyxml2)
+endif()
+
 SET(CUBICSDR_VERSION_MAJOR "0")
 SET(CUBICSDR_VERSION_MINOR "3")
-SET(CUBICSDR_VERSION_PATCH "0")
+SET(CUBICSDR_VERSION_PATCH "1")
 SET(CUBICSDR_VERSION_SUFFIX "-alpha")
 SET(CUBICSDR_VERSION "${CUBICSDR_VERSION_MAJOR}.${CUBICSDR_VERSION_MINOR}.${CUBICSDR_VERSION_PATCH}${CUBICSDR_VERSION_SUFFIX}")
 
@@ -27,24 +46,12 @@ IF(CUSTOM_BUILD)
     # bundle flags
     SET (CUBICSDR_INSTALL_NAME CACHE "CubicSDR" "Installation Name")
     SET (CUBICSDR_INSTALL_TITLE CACHE "CubicSDR" "Installation Title")
-    SET (CUBICSDR_HEADER_IMAGE CACHE "" "Image file to display in header")
-    SET (CUBICSDR_HEADER_BG CACHE "000000" "Background Color (HEX) for header")
     # feature flags
     SET (CUBICSDR_ENABLE_VIEW_DEMOD ON CACHE BOOL "Enable Second Demodulator Spectrum/Waterfall view.")
     SET (CUBICSDR_ENABLE_VIEW_SCOPE ON CACHE BOOL "Enable Demodulator Scope/Spectrum view.")
     SET (CUBICSDR_ENABLE_ABOUT_DIALOG ON CACHE BOOL "Enable About Dialog.")
     SET (CUBICSDR_DEFAULT_HIDE_BOOKMARKS OFF CACHE BOOL "Hide Bookmarks by Default.")
     SET (CUBICSDR_MODEM_EXCLUDE CACHE "" "Comma-separated list of modems to exclude.")    
-
-    IF (NOT CUBICSDR_HEADER_IMAGE STREQUAL "")
-        SET(CUBICSDR_HAS_HEADER_IMAGE TRUE)
-        GET_FILENAME_COMPONENT(CUBICSDR_HEADER_IMAGE_FILE "${CUBICSDR_HEADER_IMAGE}" NAME)
-        GET_FILENAME_COMPONENT(CUBICSDR_HEADER_IMAGE_DIR "${CUBICSDR_HEADER_IMAGE}" PATH)
-        list(APPEND CUBICSDR_COMPILE_DEFINITIONS
-            "CUBICSDR_HEADER_IMAGE=\"${CUBICSDR_HEADER_IMAGE_FILE}\""
-            "CUBICSDR_HEADER_BG=\"${CUBICSDR_HEADER_BG}\""
-        )
-    ENDIF()
 
     IF (NOT CUBICSDR_MODEM_EXCLUDE STREQUAL "")
         list(APPEND CUBICSDR_COMPILE_DEFINITIONS
@@ -56,8 +63,6 @@ ELSE()
     # bundle flags
     SET (CUBICSDR_INSTALL_NAME "CubicSDR")
     SET (CUBICSDR_INSTALL_TITLE "CubicSDR ${CUBICSDR_VERSION} Installer")
-    SET (CUBICSDR_HEADER_IMAGE "")
-    SET (CUBICSDR_HEADER_BG "")
     # feature flags
     SET (CUBICSDR_ENABLE_VIEW_DEMOD ON)
     SET (CUBICSDR_ENABLE_VIEW_SCOPE ON)
@@ -103,6 +108,9 @@ if (USE_HAMLIB)
     endif ()
     
     list(APPEND CUBICSDR_INCLUDE_DIRS ${HAMLIB_INCLUDE_DIR})
+    if (MSVC AND PTHREADS_WIN32_INCLUDE_DIR)
+        list(APPEND CUBICSDR_INCLUDE_DIRS ${PTHREADS_WIN32_INCLUDE_DIR})
+    endif ()
     list(APPEND OTHER_LIBRARIES ${HAMLIB_LIBRARY})
 
     list(APPEND CUBICSDR_COMPILE_DEFINITIONS USE_HAMLIB)
@@ -145,11 +153,19 @@ endmacro(configure_files_recurse)
 if( CMAKE_SIZEOF_VOID_P EQUAL 8 )
     MESSAGE( "64 bit compiler detected" )
     SET( EX_PLATFORM 64 )
-    SET( EX_PLATFORM_NAME "x64" )
+    if( CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64)$" )
+        SET( EX_PLATFORM_NAME "arm64" )
+    else()
+        SET( EX_PLATFORM_NAME "x64" )
+    endif()
 else( CMAKE_SIZEOF_VOID_P EQUAL 8 ) 
     MESSAGE( "32 bit compiler detected" )
     SET( EX_PLATFORM 32 )
-    SET( EX_PLATFORM_NAME "x86" )
+    if( CMAKE_SYSTEM_PROCESSOR MATCHES "^arm" )
+        SET( EX_PLATFORM_NAME "armhf" )
+    else()
+        SET( EX_PLATFORM_NAME "x86" )
+    endif()
 endif( CMAKE_SIZEOF_VOID_P EQUAL 8 )
 
 
@@ -158,8 +174,11 @@ SET( CMAKE_RUNTIME_OUTPUT_DIRECTORY_DEBUG ${PROJECT_BINARY_DIR}/${EX_PLATFORM_NA
 SET( CMAKE_RUNTIME_OUTPUT_DIRECTORY_RELEASE ${PROJECT_BINARY_DIR}/${EX_PLATFORM_NAME})
 
 IF (MSVC)
-    list(APPEND CUBICSDR_INCLUDE_DIRS "${PROJECT_SOURCE_DIR}/external/wglext")
-    SET(HAMLIB_DLLS "${PROJECT_SOURCE_DIR}/external/hamlib/${EX_PLATFORM}/libhamlib-4.dll" CACHE STRING "HAMLIB DLLS")
+    unset(HAMLIB_DLLS CACHE)
+    get_filename_component(HAMLIB_BASE_DIR "${HAMLIB_LIBRARY}" DIRECTORY)
+    get_filename_component(HAMLIB_BASE_DIR "${HAMLIB_BASE_DIR}" DIRECTORY)
+    get_filename_component(HAMLIB_BASE_DIR "${HAMLIB_BASE_DIR}" DIRECTORY)
+    file(GLOB HAMLIB_DLLS "${HAMLIB_BASE_DIR}/bin/libhamlib-*.dll")
 ENDIF(MSVC)
 
 find_package(OpenGL REQUIRED)
@@ -171,10 +190,6 @@ IF (MSVC AND LIQUID_BUILTINS_LIB)
 ENDIF()
 list(APPEND CUBICSDR_INCLUDE_DIRS ${LIQUID_INCLUDES})
 SET(OTHER_LIBRARIES ${OTHER_LIBRARIES} ${LIQUID_LIBRARIES})
-
-find_package(wxWidgets COMPONENTS gl core propgrid adv base REQUIRED)
-set(wxWidgets_CONFIGURATION mswu)
-include(${wxWidgets_USE_FILE})
 
 find_package(SoapySDR "0.4.0" NO_MODULE REQUIRED)
 list(APPEND CUBICSDR_INCLUDE_DIRS ${SOAPY_SDR_INCLUDE_DIR})
@@ -200,8 +215,6 @@ if(CCACHE)
 endif(CCACHE)
 
 IF (WIN32)
-    set(wxWidgets_USE_STATIC ON)
-
     set(BUILD_INSTALLER OFF CACHE BOOL "Build Installer")
     
     # Audio device selection is not mandatory, dummy audio device is used if none are compiled in.
@@ -248,16 +261,33 @@ IF (WIN32)
 ENDIF (WIN32)
 
 MACRO(use_included_rtaudio)
-    SET (cubicsdr_sources
-        ${cubicsdr_sources}
-        external/rtaudio/RtAudio.cpp
-    )
-    SET (cubicsdr_headers
-        ${cubicsdr_headers}
-        external/rtaudio/RtAudio.h
-    )
-    SOURCE_GROUP("_ext-RTAudio" REGULAR_EXPRESSION "external/rtaudio/.*${REG_EXT}")
-    list(APPEND CUBICSDR_INCLUDE_DIRS ${PROJECT_SOURCE_DIR}/external/rtaudio)
+    set(RTAUDIO_BUILD_TESTING OFF CACHE BOOL "" FORCE)
+    set(RTAUDIO_TARGETNAME_UNINSTALL rtaudio-uninstall CACHE STRING "" FORCE)
+    if (WIN32)
+        set(RTAUDIO_API_DS ${USE_AUDIO_DS} CACHE BOOL "" FORCE)
+        set(RTAUDIO_API_WASAPI ${USE_AUDIO_WASAPI} CACHE BOOL "" FORCE)
+    elseif (APPLE)
+        set(RTAUDIO_API_CORE ON CACHE BOOL "" FORCE)
+    else ()
+        set(RTAUDIO_API_PULSE ${USE_AUDIO_PULSE} CACHE BOOL "" FORCE)
+        set(RTAUDIO_API_JACK ${USE_AUDIO_JACK} CACHE BOOL "" FORCE)
+        set(RTAUDIO_API_ALSA ${USE_AUDIO_ALSA} CACHE BOOL "" FORCE)
+        set(RTAUDIO_API_OSS ${USE_AUDIO_OSS} CACHE BOOL "" FORCE)
+    endif ()
+    if (DEFINED BUILD_SHARED_LIBS)
+        set(RTAUDIO_SAVED_SHARED_LIBS "${BUILD_SHARED_LIBS}")
+        set(RTAUDIO_SAVED_SHARED_DEFINED TRUE)
+    else ()
+        set(RTAUDIO_SAVED_SHARED_DEFINED FALSE)
+    endif ()
+    set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+    FetchContent_MakeAvailable(rtaudio)
+    if (RTAUDIO_SAVED_SHARED_DEFINED)
+        set(BUILD_SHARED_LIBS "${RTAUDIO_SAVED_SHARED_LIBS}" CACHE BOOL "" FORCE)
+    else ()
+        unset(BUILD_SHARED_LIBS CACHE)
+    endif ()
+    list(APPEND OTHER_LIBRARIES rtaudio)
 ENDMACRO(use_included_rtaudio)
 
 IF (UNIX AND NOT APPLE)
@@ -274,13 +304,13 @@ IF (UNIX AND NOT APPLE)
         list(APPEND CUBICSDR_COMPILE_OPTIONS ${RTAUDIO_DEFINITIONS})
         list(APPEND CUBICSDR_INCLUDE_DIRS ${RTAUDIO_INCLUDE_DIR})
     ELSE(USE_SYSTEM_RTAUDIO)
-        use_included_rtaudio()
-
         SET(USE_AUDIO_PULSE ON CACHE BOOL "Use Pulse Audio")
         SET(USE_AUDIO_JACK OFF CACHE BOOL "Use Jack Audio")
         SET(USE_AUDIO_ALSA OFF CACHE BOOL "Use ALSA Audio")
         SET(USE_AUDIO_OSS OFF CACHE BOOL "Use OSS Audio")
-  
+
+        use_included_rtaudio()
+
         IF(USE_AUDIO_PULSE)
            SET (OTHER_LIBRARIES ${OTHER_LIBRARIES} pulse-simple pulse)
            list(APPEND CUBICSDR_COMPILE_DEFINITIONS __LINUX_PULSE__)
@@ -325,17 +355,115 @@ IF (APPLE)
 
 ENDIF (APPLE)
 
+set(BGFX_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(BGFX_AMALGAMATED ON CACHE BOOL "" FORCE)
+set(BGFX_BUILD_TOOLS OFF CACHE BOOL "" FORCE)
+set(BGFX_INSTALL OFF CACHE BOOL "" FORCE)
+FetchContent_Declare(
+    bgfx.cmake
+    GIT_REPOSITORY https://github.com/bkaradzic/bgfx.cmake.git
+    GIT_TAG v1.172.9657-622
+    GIT_SHALLOW TRUE
+)
+FetchContent_MakeAvailable(bgfx.cmake)
+FetchContent_Declare(
+    glm
+    GIT_REPOSITORY https://github.com/g-truc/glm.git
+    GIT_TAG 1.0.3
+    GIT_SHALLOW TRUE
+)
+FetchContent_MakeAvailable(glm)
+FetchContent_Declare(
+    imgui
+    GIT_REPOSITORY https://github.com/ocornut/imgui.git
+    GIT_TAG v1.93.0
+    GIT_SHALLOW TRUE
+)
+FetchContent_GetProperties(imgui)
+if(NOT imgui_POPULATED)
+    FetchContent_Populate(imgui)
+endif()
+IF (UNIX AND NOT APPLE AND "$ENV{CUBICSDR_NO_LIBDECOR}" STREQUAL "")
+    find_package(PkgConfig QUIET)
+    IF (NOT PkgConfig_FOUND)
+        MESSAGE(FATAL_ERROR
+            "pkg-config is required on Linux to detect libdecor.")
+    ENDIF()
+    pkg_check_modules(CUBICSDR_WAYLAND QUIET wayland-client)
+    IF (CUBICSDR_WAYLAND_FOUND)
+        pkg_check_modules(CUBICSDR_LIBDECOR QUIET libdecor-0)
+        IF (NOT CUBICSDR_LIBDECOR_FOUND)
+            MESSAGE(FATAL_ERROR
+                "libdecor-0 development files not found; the Linux build would "
+                "have no Wayland window title bar. Install libdecor-0-dev and a "
+                "decoration plugin (libdecor-0-plugin-1-cairo or "
+                "libdecor-0-plugin-1-gtk), or set CUBICSDR_NO_LIBDECOR=1 to "
+                "build without them.")
+        ENDIF()
+        execute_process(
+            COMMAND ${PKG_CONFIG_EXECUTABLE} --variable=libdir libdecor-0
+            OUTPUT_VARIABLE CUBICSDR_LIBDECOR_LIBDIR
+            OUTPUT_STRIP_TRAILING_WHITESPACE)
+        file(GLOB CUBICSDR_LIBDECOR_PLUGINS
+            "${CUBICSDR_LIBDECOR_LIBDIR}/libdecor/plugins-1/*.so"
+            "${CUBICSDR_LIBDECOR_LIBDIR}/libdecor/plugins-1/*.so.*")
+        IF (NOT CUBICSDR_LIBDECOR_PLUGINS)
+            MESSAGE(FATAL_ERROR
+                "No libdecor decoration plugin found under "
+                "${CUBICSDR_LIBDECOR_LIBDIR}/libdecor/plugins-1; Wayland windows "
+                "would have no title bar. Install libdecor-0-plugin-1-cairo or "
+                "libdecor-0-plugin-1-gtk, or set CUBICSDR_NO_LIBDECOR=1 to "
+                "build without them.")
+        ENDIF()
+    ENDIF()
+ENDIF()
+set(SDL_WAYLAND_LIBDECOR ON CACHE BOOL "" FORCE)
+set(SDL_WAYLAND_LIBDECOR_SHARED ON CACHE BOOL "" FORCE)
+set(SDL_SHARED OFF CACHE BOOL "" FORCE)
+set(SDL_STATIC ON CACHE BOOL "" FORCE)
+set(SDL_TESTS OFF CACHE BOOL "" FORCE)
+set(SDL_AUDIO OFF CACHE BOOL "" FORCE)
+set(SDL_RENDER OFF CACHE BOOL "" FORCE)
+set(SDL_CAMERA OFF CACHE BOOL "" FORCE)
+set(SDL_GPU OFF CACHE BOOL "" FORCE)
+set(SDL_OPENGL OFF CACHE BOOL "" FORCE)
+set(SDL_OPENGLES OFF CACHE BOOL "" FORCE)
+set(SDL_VULKAN OFF CACHE BOOL "" FORCE)
+set(SDL_JOYSTICK OFF CACHE BOOL "" FORCE)
+set(SDL_HAPTIC OFF CACHE BOOL "" FORCE)
+set(SDL_SENSOR OFF CACHE BOOL "" FORCE)
+FetchContent_Declare(
+    SDL3
+    GIT_REPOSITORY https://github.com/libsdl-org/SDL.git
+    GIT_TAG release-3.4.20
+    GIT_SHALLOW TRUE
+)
+FetchContent_MakeAvailable(SDL3)
+if(TARGET SDL3::SDL3)
+    set(SDL_LINK_TARGET SDL3::SDL3)
+else()
+    set(SDL_LINK_TARGET SDL3::SDL3-static)
+endif()
+list(APPEND CUBICSDR_INCLUDE_DIRS
+    ${imgui_SOURCE_DIR}
+    ${PROJECT_SOURCE_DIR}/src/ui/imgui
+    ${PROJECT_SOURCE_DIR}/src/ui/imgui/shaders/generated
+)
+SET(OTHER_LIBRARIES ${OTHER_LIBRARIES} bgfx bimg_decode glm::glm ${SDL_LINK_TARGET} pngdecode)
+
 
 SET (cubicsdr_sources
     ${cubicsdr_sources}
     src/CubicSDR.cpp
     src/AppServices.cpp
     src/AppFrame.cpp
+    src/AppFrame_Menus.cpp
+    src/AppFrame_Handlers.cpp
+    src/AppFrame_Keyboard.cpp
+    src/AppFrame_Hamlib.cpp
     src/AppConfig.cpp
-    src/FrequencyDialog.cpp
-    src/DemodLabelDialog.cpp
     src/IOThread.cpp
-    src/ModemProperties.cpp
+    src/visual/ModemPropsCanvas.cpp
     src/BookmarkMgr.cpp
     src/SessionMgr.cpp
     src/sdr/SDRDeviceInfo.cpp
@@ -369,66 +497,48 @@ SET (cubicsdr_sources
     src/audio/AudioFileWAV.cpp
     src/util/Gradient.cpp
     src/util/Timer.cpp
-    src/util/MouseTracker.cpp
-    src/util/GLExt.cpp
-    src/util/GLFont.cpp
+    src/util/FontScale.cpp
     src/util/DataTree.cpp
     src/util/Frequency.cpp
     src/util/StringUtil.cpp
     src/util/FileUtil.cpp
-    src/panel/ScopePanel.cpp
-    src/panel/SpectrumPanel.cpp
-    src/panel/WaterfallPanel.cpp
     src/visual/WaterfallRing.cpp
-    src/panel/MeterPanel.cpp
     src/visual/ColorTheme.cpp
-    src/visual/PrimaryGLContext.cpp
-    src/visual/InteractiveCanvas.cpp
     src/visual/MeterCanvas.cpp
-    src/visual/MeterContext.cpp
     src/visual/TuningCanvas.cpp
-    src/visual/TuningContext.cpp
     src/visual/ModeSelectorCanvas.cpp
-    src/visual/ModeSelectorContext.cpp
     src/visual/ScopeCanvas.cpp
-    src/visual/ScopeContext.cpp
     src/visual/SpectrumCanvas.cpp
     src/visual/WaterfallCanvas.cpp
     src/visual/WaterfallPacer.cpp
     src/visual/GainCanvas.cpp
-    src/visual/ImagePanel.cpp
+
     src/process/VisualProcessor.cpp
     src/process/ScopeVisualProcessor.cpp
     src/process/SpectrumVisualProcessor.cpp
     src/process/FFTVisualDataThread.cpp
     src/process/FFTDataDistributor.cpp
     src/process/SpectrumVisualDataThread.cpp
-    src/ui/GLPanel.cpp
-    src/ui/UITestCanvas.cpp
-    src/ui/UITestContext.cpp
-    src/forms/SDRDevices/SDRDevices.cpp
-    src/forms/SDRDevices/SDRDevicesForm.cpp
-    src/forms/SDRDevices/SDRDeviceAdd.cpp
-    src/forms/SDRDevices/SDRDeviceAddForm.cpp
-    src/forms/Bookmark/BookmarkPanel.cpp
-    src/forms/Bookmark/BookmarkView.cpp
-    src/forms/Dialog/ActionDialogBase.cpp
-    src/forms/Dialog/ActionDialog.cpp
-    src/forms/Dialog/AboutDialogBase.cpp
-    src/forms/Dialog/AboutDialog.cpp
-    external/lodepng/lodepng.cpp
-    external/tinyxml/tinyxml.cpp
-    external/tinyxml/tinystr.cpp
-    external/tinyxml/tinyxmlparser.cpp
-    external/tinyxml/tinyxmlerror.cpp
-    external/cubicvr2/math/cubic_math.cpp
+    src/ui/imgui/imgui_bgfx.cpp
+    src/ui/imgui/ShellCanvas.cpp
+    src/ui/imgui/DialogState.cpp
+    src/ui/imgui/DeviceDialogState.cpp
+    src/ui/imgui/AboutDialogState.cpp
+    src/ui/imgui/PortDialogState.cpp
+    src/ui/imgui/MenuState.cpp
+    ${imgui_SOURCE_DIR}/imgui.cpp
+    ${imgui_SOURCE_DIR}/imgui_draw.cpp
+    ${imgui_SOURCE_DIR}/imgui_tables.cpp
+    ${imgui_SOURCE_DIR}/imgui_widgets.cpp
+    src/visual/BookmarkCanvas.cpp
+
+    ${tinyxml2_SOURCE_DIR}/tinyxml2.cpp
 )
 
 IF(ENABLE_DIGITAL_LAB)
     SET (cubicsdr_sources
         ${cubicsdr_sources}
-        src/forms/DigitalConsole/DigitalConsole.cpp
-        src/forms/DigitalConsole/DigitalConsoleFrame.cpp
+        src/ui/imgui/DigitalConsoleState.cpp
         src/modules/modem/digital/ModemASK.cpp
         src/modules/modem/digital/ModemAPSK.cpp
         src/modules/modem/digital/ModemBPSK.cpp
@@ -450,10 +560,14 @@ SET (cubicsdr_headers
     src/CubicSDR.h
     src/AppFrame.h
     src/AppConfig.h
-    src/FrequencyDialog.h
-    src/DemodLabelDialog.h
+    src/ui/imgui/KeyEvent.h
+    src/ui/imgui/DialogState.h
+    src/ui/imgui/DeviceDialogState.h
+    src/ui/imgui/AboutDialogState.h
+    src/ui/imgui/PortDialogState.h
+    src/ui/imgui/MenuState.h
     src/IOThread.h
-    src/ModemProperties.h
+    src/visual/ModemPropsCanvas.h
     src/BookmarkMgr.h
     src/SessionMgr.h
     src/sdr/SDRDeviceInfo.h
@@ -486,76 +600,36 @@ SET (cubicsdr_headers
     src/util/Gradient.h
     src/util/Timer.h
 	src/util/ThreadBlockingQueue.h
-    src/util/MouseTracker.h
-    src/util/GLExt.h
-    src/util/GLFont.h
+    src/util/FontScale.h
     src/util/DataTree.h
     src/util/Frequency.h
 	src/util/SpinMutex.h
-    src/panel/ScopePanel.h
-    src/panel/SpectrumPanel.h
-    src/panel/WaterfallPanel.h
     src/visual/WaterfallRing.h
-    src/panel/MeterPanel.h
     src/visual/ColorTheme.h
-    src/visual/PrimaryGLContext.h
-    src/visual/InteractiveCanvas.h
     src/visual/MeterCanvas.h
-    src/visual/MeterContext.h
     src/visual/TuningCanvas.h
-    src/visual/TuningContext.h
     src/visual/ModeSelectorCanvas.h
-    src/visual/ModeSelectorContext.h
     src/visual/ScopeCanvas.h
-    src/visual/ScopeContext.h
     src/visual/SpectrumCanvas.h
     src/visual/WaterfallCanvas.h
     src/visual/WaterfallPacer.h
     src/visual/GainCanvas.h
-    src/visual/ImagePanel.h
+
     src/process/VisualProcessor.h
     src/process/ScopeVisualProcessor.h
     src/process/SpectrumVisualProcessor.h
     src/process/FFTVisualDataThread.h
     src/process/FFTDataDistributor.h
     src/process/SpectrumVisualDataThread.h
-    src/ui/GLPanel.h
-    src/ui/UITestCanvas.h
-    src/ui/UITestContext.h    
-    src/forms/SDRDevices/SDRDevices.h
-    src/forms/SDRDevices/SDRDevicesForm.h
-    src/forms/SDRDevices/SDRDeviceAdd.h
-    src/forms/SDRDevices/SDRDeviceAddForm.h
-    src/forms/Bookmark/BookmarkPanel.h
-    src/forms/Bookmark/BookmarkView.h
-    src/forms/Dialog/ActionDialogBase.h
-    src/forms/Dialog/ActionDialog.h
-    src/forms/Dialog/AboutDialogBase.h
-    src/forms/Dialog/AboutDialog.h
-    external/lodepng/lodepng.h
-    external/tinyxml/tinyxml.h
-    external/tinyxml/tinystr.h
-    external/cubicvr2/math/aabb.h
-    external/cubicvr2/math/cubic_math.h
-    external/cubicvr2/math/cubic_types.h
-    external/cubicvr2/math/frustum.h
-    external/cubicvr2/math/mat3.h
-    external/cubicvr2/math/mat4.h
-    external/cubicvr2/math/plane.h
-    external/cubicvr2/math/quaternion.h
-    external/cubicvr2/math/sphere.h
-    external/cubicvr2/math/transform.h
-    external/cubicvr2/math/triangle.h
-    external/cubicvr2/math/vec2.h
-    external/cubicvr2/math/vec3.h
-    external/cubicvr2/math/vec4.h
+    src/visual/BookmarkCanvas.h
+
+    ${tinyxml2_SOURCE_DIR}/tinyxml2.h
 )
 
 IF(ENABLE_DIGITAL_LAB)
 SET (cubicsdr_headers
     ${cubicsdr_headers}
-    src/forms/DigitalConsole/DigitalConsole.h
-    src/forms/DigitalConsole/DigitalConsoleFrame.h
+    src/ui/imgui/DigitalConsoleState.h
     src/modules/modem/digital/ModemASK.h
     src/modules/modem/digital/ModemAPSK.h
     src/modules/modem/digital/ModemBPSK.h
@@ -575,92 +649,44 @@ ENDIF()
 IF (USE_HAMLIB)
     SET (cubicsdr_headers
         ${cubicsdr_headers}
-        src/forms/Dialog/PortSelectorDialogBase.h
-        src/forms/Dialog/PortSelectorDialog.h
         src/rig/RigThread.h
-        external/rs232/rs232.h
-    )    
+        src/util/SerialPorts.h
+    )
     SET (cubicsdr_sources
         ${cubicsdr_sources}
-	src/forms/Dialog/PortSelectorDialogBase.cpp
-        src/forms/Dialog/PortSelectorDialog.cpp
         src/rig/RigThread.cpp
+        src/util/SerialPorts.cpp
     )
-    
+
     IF(WIN32)
-        SET (cubicsdr_sources
-            ${cubicsdr_sources}
-            external/rs232/rs232-win.cpp
-        )
-    ELSE()
-        SET (cubicsdr_sources
-            ${cubicsdr_sources}
-            external/rs232/rs232-linux.cpp
-        )
-    ENDIF()    
-    
-    list(APPEND CUBICSDR_INCLUDE_DIRS external/rs232/)
+        SET(OTHER_LIBRARIES ${OTHER_LIBRARIES} setupapi)
+    ENDIF()
 ENDIF()
 
 
-SET (CUBICSDR_FONTS 
-    ${PROJECT_SOURCE_DIR}/font/vera_sans_mono12.fnt
-    ${PROJECT_SOURCE_DIR}/font/vera_sans_mono16.fnt
-    ${PROJECT_SOURCE_DIR}/font/vera_sans_mono18.fnt
-    ${PROJECT_SOURCE_DIR}/font/vera_sans_mono24.fnt
-    ${PROJECT_SOURCE_DIR}/font/vera_sans_mono27.fnt
-    ${PROJECT_SOURCE_DIR}/font/vera_sans_mono32.fnt
-    ${PROJECT_SOURCE_DIR}/font/vera_sans_mono36.fnt
-    ${PROJECT_SOURCE_DIR}/font/vera_sans_mono48.fnt
-    ${PROJECT_SOURCE_DIR}/font/vera_sans_mono64.fnt
-    ${PROJECT_SOURCE_DIR}/font/vera_sans_mono72.fnt
-    ${PROJECT_SOURCE_DIR}/font/vera_sans_mono96.fnt
-    ${PROJECT_SOURCE_DIR}/font/vera_sans_mono12_0.png
-    ${PROJECT_SOURCE_DIR}/font/vera_sans_mono16_0.png
-    ${PROJECT_SOURCE_DIR}/font/vera_sans_mono18_0.png
-    ${PROJECT_SOURCE_DIR}/font/vera_sans_mono24_0.png
-    ${PROJECT_SOURCE_DIR}/font/vera_sans_mono27_0.png
-    ${PROJECT_SOURCE_DIR}/font/vera_sans_mono32_0.png
-    ${PROJECT_SOURCE_DIR}/font/vera_sans_mono36_0.png
-    ${PROJECT_SOURCE_DIR}/font/vera_sans_mono48_0.png
-    ${PROJECT_SOURCE_DIR}/font/vera_sans_mono64_0.png
-    ${PROJECT_SOURCE_DIR}/font/vera_sans_mono72_0.png
-    ${PROJECT_SOURCE_DIR}/font/vera_sans_mono96_0.png
-)
+
 
 set(REG_EXT "[^/]*([.]cpp|[.]c|[.]h|[.]hpp)$")
 
 SOURCE_GROUP("Base" REGULAR_EXPRESSION "src/${REG_EXT}")
-SOURCE_GROUP("Forms\\SDRDevices" REGULAR_EXPRESSION "src/forms/SDRDevices/${REG_EXT}")
-SOURCE_GROUP("Forms\\Bookmark" REGULAR_EXPRESSION "src/forms/Bookmark/${REG_EXT}")
-SOURCE_GROUP("Forms\\Dialog" REGULAR_EXPRESSION "src/forms/Dialog/${REG_EXT}")
 SOURCE_GROUP("SDR" REGULAR_EXPRESSION "src/sdr/${REG_EXT}")
 IF(USE_HAMLIB)
-    SOURCE_GROUP("Rig" REGULAR_EXPRESSION "src/rig/${REG_EXT}")    
-    SOURCE_GROUP("_ext-RS-232" REGULAR_EXPRESSION "external/rs232/${REG_EXT}")    
+    SOURCE_GROUP("Rig" REGULAR_EXPRESSION "src/rig/${REG_EXT}")
 ENDIF()
 SOURCE_GROUP("Demodulator" REGULAR_EXPRESSION "src/demod/${REG_EXT}")
 SOURCE_GROUP("Modem" REGULAR_EXPRESSION "src/modules/modem/${REG_EXT}")
 SOURCE_GROUP("Modem\\Analog" REGULAR_EXPRESSION "src/modules/modem/analog/${REG_EXT}")
 IF(ENABLE_DIGITAL_LAB)
 SOURCE_GROUP("Modem\\Digital" REGULAR_EXPRESSION "src/modules/modem/digital/${REG_EXT}")
-SOURCE_GROUP("Forms\\DigitalConsole" REGULAR_EXPRESSION "src/forms/DigitalConsole/${REG_EXT}")
 ENDIF()
 SOURCE_GROUP("Audio" REGULAR_EXPRESSION "src/audio/${REG_EXT}")
 SOURCE_GROUP("Utility" REGULAR_EXPRESSION "src/util/${REG_EXT}")
 SOURCE_GROUP("Visual" REGULAR_EXPRESSION "src/visual/${REG_EXT}")
-SOURCE_GROUP("Panel" REGULAR_EXPRESSION "src/panel/${REG_EXT}")
 SOURCE_GROUP("Process" REGULAR_EXPRESSION "src/process/${REG_EXT}")
 SOURCE_GROUP("UI" REGULAR_EXPRESSION "src/ui/${REG_EXT}")
-SOURCE_GROUP("_ext-LodePNG" REGULAR_EXPRESSION "external/lodepng/.*${REG_EXT}")
-SOURCE_GROUP("_ext-TinyXML" REGULAR_EXPRESSION "external/tinyxml/.*${REG_EXT}")
-SOURCE_GROUP("_ext-CubicVR2" REGULAR_EXPRESSION "external/cubicvr2/.*${REG_EXT}")
+SOURCE_GROUP("_ext-TinyXML2" FILES ${tinyxml2_SOURCE_DIR}/tinyxml2.cpp ${tinyxml2_SOURCE_DIR}/tinyxml2.h)
 
 list(APPEND CUBICSDR_INCLUDE_DIRS
-    ${PROJECT_SOURCE_DIR}/src/forms/SDRDevices
-    ${PROJECT_SOURCE_DIR}/src/forms/DigitalConsole
-    ${PROJECT_SOURCE_DIR}/src/forms/Bookmark
-    ${PROJECT_SOURCE_DIR}/src/forms/Dialog
     ${PROJECT_SOURCE_DIR}/src/sdr
     ${PROJECT_SOURCE_DIR}/src/demod
     ${PROJECT_SOURCE_DIR}/src/modules
@@ -670,16 +696,18 @@ list(APPEND CUBICSDR_INCLUDE_DIRS
     ${PROJECT_SOURCE_DIR}/src/audio
     ${PROJECT_SOURCE_DIR}/src/util
     ${PROJECT_SOURCE_DIR}/src/viewmodel
-    ${PROJECT_SOURCE_DIR}/src/panel
     ${PROJECT_SOURCE_DIR}/src/visual
     ${PROJECT_SOURCE_DIR}/src/process
     ${PROJECT_SOURCE_DIR}/src/ui
     ${PROJECT_SOURCE_DIR}/src/rig
     ${PROJECT_SOURCE_DIR}/src
-    ${PROJECT_SOURCE_DIR}/external/lodepng
-    ${PROJECT_SOURCE_DIR}/external/tinyxml
-    ${PROJECT_SOURCE_DIR}/external/cubicvr2/math
+    ${tinyxml2_SOURCE_DIR}
 )
+
+add_library(pngdecode OBJECT src/ui/imgui/png_decode.cpp)
+target_include_directories(pngdecode PRIVATE ${CUBICSDR_INCLUDE_DIRS} ${imgui_SOURCE_DIR})
+target_compile_features(pngdecode PRIVATE cxx_std_20)
+target_link_libraries(pngdecode PRIVATE bimg_decode bgfx glm::glm)
 
 set(RES_FILES "")
 if(MINGW OR MSVC)
@@ -710,20 +738,15 @@ macro(cubicsdr_apply_target_settings target)
 endmacro()
 
 IF (NOT BUNDLE_APP)
-    configure_files(${PROJECT_SOURCE_DIR}/font ${CMAKE_BINARY_DIR}/${EX_PLATFORM_NAME}/fonts "*.fnt")
-    configure_files(${PROJECT_SOURCE_DIR}/font ${CMAKE_BINARY_DIR}/${EX_PLATFORM_NAME}/fonts "*.png")
     configure_files(${PROJECT_SOURCE_DIR}/icon ${CMAKE_BINARY_DIR}/${EX_PLATFORM_NAME} CubicSDR.ico)
     IF(MSVC)
 		configure_files(${PROJECT_SOURCE_DIR}/external/msvc/${EX_PLATFORM_NAME}/ ${CMAKE_BINARY_DIR}/${EX_PLATFORM_NAME} "*.dll")
 		IF(USE_HAMLIB)
-		    configure_files(${PROJECT_SOURCE_DIR}/external/hamlib/${EX_PLATFORM}/ ${CMAKE_BINARY_DIR}/${EX_PLATFORM_NAME} "*.dll")	
+		    configure_files(${HAMLIB_BASE_DIR}/bin/ ${CMAKE_BINARY_DIR}/${EX_PLATFORM_NAME} "libhamlib-*.dll")
 		ENDIF(USE_HAMLIB)
     ENDIF()
-    IF (CUBICSDR_HAS_HEADER_IMAGE)
-        configure_files(${CUBICSDR_HEADER_IMAGE_DIR} ${CMAKE_BINARY_DIR}/${EX_PLATFORM_NAME} ${CUBICSDR_HEADER_IMAGE_FILE})
-    ENDIF()
     add_executable(CubicSDR ${cubicsdr_sources} ${cubicsdr_headers} ${RES_FILES})
-    target_link_libraries(CubicSDR PRIVATE ${wxWidgets_LIBRARIES} ${OPENGL_LIBRARIES} ${OTHER_LIBRARIES})
+    target_link_libraries(CubicSDR PRIVATE ${OPENGL_LIBRARIES} ${OTHER_LIBRARIES})
     cubicsdr_apply_target_settings(CubicSDR)
 ENDIF (NOT BUNDLE_APP)
 
@@ -737,35 +760,7 @@ IF (MSVC)
   )
   set_target_properties (CubicSDR PROPERTIES OUTPUT_NAME "${CUBICSDR_INSTALL_NAME}")
 
-  set_source_files_properties(
-    external/lodepng/lodepng.cpp
-    external/tinyxml/tinyxml.cpp
-    external/tinyxml/tinystr.cpp
-    external/tinyxml/tinyxmlparser.cpp
-    external/tinyxml/tinyxmlerror.cpp
-    external/cubicvr2/math/cubic_math.cpp
-    external/rtaudio/RtAudio.cpp
-    PROPERTIES COMPILE_OPTIONS /wd4996)
-  IF(USE_HAMLIB)
-    set_source_files_properties(
-      external/rs232/rs232-win.cpp
-      PROPERTIES COMPILE_OPTIONS /wd4996)
-  ENDIF()
 ENDIF(MSVC)
-
-# Per-file warning relief for vendored sources on GCC/Clang, mirroring
-# the MSVC /wd4996 treatment above. Only flags for warnings these files
-# actually emit, so new warnings elsewhere still surface.
-IF (CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
-  set_source_files_properties(
-    external/tinyxml/tinyxmlparser.cpp
-    PROPERTIES COMPILE_OPTIONS -Wno-implicit-fallthrough)
-  IF(USE_HAMLIB)
-    set_source_files_properties(
-      external/rs232/rs232-linux.cpp
-      PROPERTIES COMPILE_OPTIONS "-Wno-sign-compare")
-  ENDIF()
-ENDIF()
 
 IF ((WIN32 OR (UNIX AND NOT APPLE)) AND BUNDLE_SOAPY_MODS)
     target_compile_definitions(CubicSDR PRIVATE BUNDLE_SOAPY_MODS=1)
@@ -803,7 +798,6 @@ IF (APPLE AND BUNDLE_APP)
         MACOSX_BUNDLE 
         ${cubicsdr_sources}
         ${cubicsdr_headers} 
-        ${CUBICSDR_FONTS}
         ${PROJECT_SOURCE_DIR}/icon/CubicSDR.icns
     ) 
     
@@ -813,13 +807,7 @@ IF (APPLE AND BUNDLE_APP)
         MACOSX_PACKAGE_LOCATION Resources
     )
 
-    SET_SOURCE_FILES_PROPERTIES(
-        ${CUBICSDR_FONTS}
-        PROPERTIES
-        MACOSX_PACKAGE_LOCATION Resources/fonts
-    )
-
-    target_link_libraries(CubicSDR PRIVATE ${LIQUID_LIB} ${wxWidgets_LIBRARIES} ${OPENGL_LIBRARIES} ${OTHER_LIBRARIES})
+    target_link_libraries(CubicSDR PRIVATE ${OPENGL_LIBRARIES} ${OTHER_LIBRARIES})
     cubicsdr_apply_target_settings(CubicSDR)
     SET_TARGET_PROPERTIES(CubicSDR PROPERTIES
         MACOSX_BUNDLE TRUE
@@ -839,7 +827,7 @@ IF (APPLE AND BUNDLE_APP)
         
     IF (BUNDLE_SOAPY_MODS)
     message(STATUS "SOAPY_ROOT: ${CMAKE_INSTALL_PREFIX}")
-    SET(SOAPY_SDR_MOD_PATH "${CMAKE_INSTALL_PREFIX}/lib/SoapySDR/modules${SOAPY_SDR_ABI_VERSION}")
+    SET(SOAPY_SDR_MOD_PATH "${CMAKE_INSTALL_PREFIX}/lib/SoapySDR/modules*")
     message(STATUS "SOAPY_SDR_MOD_PATH: ${SOAPY_SDR_MOD_PATH}")
     
     file(GLOB SOAPY_MODS ${SOAPY_SDR_MOD_PATH}/*.so)
@@ -950,7 +938,6 @@ IF(APPLE AND NOT BUNDLE_APP)
     IF (NOT CMAKE_INSTALL_PREFIX)
         SET(CMAKE_INSTALL_PREFIX "/usr/")
     ENDIF()
-    target_compile_definitions(CubicSDR PRIVATE RES_FOLDER="${CMAKE_INSTALL_PREFIX}/share/cubicsdr/")
 
     set(CMAKE_MODULE_LINKER_FLAGS "${CMAKE_MODULE_LINKER_FLAGS} -Wl,-z,relro")
     set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} -Wl,-z,relro")
@@ -959,10 +946,6 @@ IF(APPLE AND NOT BUNDLE_APP)
         install(FILES 
             ${PROJECT_SOURCE_DIR}/src/CubicSDR.png
         DESTINATION share/cubicsdr)
-
-        install(FILES 
-            ${CUBICSDR_FONTS}
-        DESTINATION share/cubicsdr/fonts)
 
     CONFIGURE_FILE(
       "${PROJECT_SOURCE_DIR}/cmake/cmake_uninstall.cmake.in"
@@ -975,7 +958,6 @@ ENDIF ()
 
 
 IF (WIN32 AND NOT BUILD_INSTALLER)
-    target_compile_definitions(CubicSDR PRIVATE RES_FOLDER="../share/cubicsdr/")
     
     INSTALL(TARGETS CubicSDR DESTINATION bin)
 
@@ -991,16 +973,6 @@ IF (WIN32 AND NOT BUILD_INSTALLER)
     INSTALL(FILES 
         ${PROJECT_SOURCE_DIR}/src/CubicSDR.png
      DESTINATION share/cubicsdr)
-
-    INSTALL(FILES 
-        ${CUBICSDR_FONTS}
-     DESTINATION share/cubicsdr/fonts)
-
-    IF (CUBICSDR_HAS_HEADER_IMAGE)
-        INSTALL(FILES 
-        ${CUBICSDR_HEADER_IMAGE}
-     DESTINATION share/cubicsdr/)
-    ENDIF()
 
 ENDIF()
 
@@ -1043,16 +1015,6 @@ IF (WIN32 AND BUILD_INSTALLER)
         ${PROJECT_SOURCE_DIR}/icon/CubicSDR.ico
         DESTINATION .)
 
-    install(FILES 
-        ${CUBICSDR_FONTS}
-        DESTINATION fonts)
-
-    IF (CUBICSDR_HAS_HEADER_IMAGE)
-        INSTALL(FILES 
-        ${CUBICSDR_HEADER_IMAGE}
-        DESTINATION .)
-    ENDIF()
-        
     IF(USE_HAMLIB)
         FOREACH(HAMLIB_DLL ${HAMLIB_DLLS})
             message(STATUS "Copying Hamlib DLL: ${HAMLIB_DLL}")
@@ -1073,7 +1035,7 @@ IF (WIN32 AND BUILD_INSTALLER)
         # invalid escapes in the generated install script.
         file(TO_CMAKE_PATH "${SOAPY_SDR_ROOT}" SOAPY_SDR_ROOT)
         file(GLOB SOAPY_BINS ${SOAPY_SDR_ROOT}/bin/*.dll)
-        file(GLOB SOAPY_MODS ${SOAPY_SDR_ROOT}/lib/SoapySDR/modules${SOAPY_SDR_ABI_VERSION}/*.dll)
+        file(GLOB SOAPY_MODS ${SOAPY_SDR_ROOT}/lib/SoapySDR/modules*/*.dll)
         message(STATUS "SOAPY_BINS: ${SOAPY_BINS}")
         message(STATUS "SOAPY_MODS: ${SOAPY_MODS}")
         install(FILES ${SOAPY_BINS} DESTINATION .)
@@ -1111,10 +1073,12 @@ ENDIF (WIN32 AND BUILD_INSTALLER)
 IF (UNIX AND NOT APPLE AND BUILD_DEB) 
     set(CPACK_GENERATOR DEB)
     set(CPACK_PACKAGE_NAME "CubicSDR")
-    SET(CPACK_DEBIAN_PACKAGE_DEPENDS "libwxgtk3.2-1t64, libpulse0, libsoapysdr0.8, libhamlib4")
+    set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)
      SET(CPACK_DEBIAN_PACKAGE_MAINTAINER "Charles J. Cliffe <cj@cubicproductions.com>")
     SET(CPACK_DEBIAN_PACKAGE_DESCRIPTION "CubicSDR Software Defined Radio application v${CUBICSDR_VERSION}")
     SET(CPACK_DEBIAN_PACKAGE_SECTION "comm")
+    SET(CPACK_DEBIAN_PACKAGE_RECOMMENDS
+        "libdecor-0-0, libdecor-0-plugin-1-cairo | libdecor-0-plugin-1-gtk")
         SET(CPACK_RESOURCE_FILE_LICENSE "${CMAKE_SOURCE_DIR}/LICENSE")
     SET(CPACK_PACKAGE_FILE_NAME "${CPACK_PACKAGE_NAME}-${CPACK_PACKAGE_VERSION}-${EX_PLATFORM_NAME}")
 
@@ -1122,16 +1086,13 @@ IF (UNIX AND NOT APPLE AND BUILD_DEB)
         SET(CMAKE_INSTALL_PREFIX "/usr" CACHE PATH "Install prefix" FORCE)
     ENDIF()
     # The DEB generator lays the package out under CPACK_PACKAGING_INSTALL_PREFIX,
-    # so it must agree with the compiled-in RES_FOLDER or the app will not find
-    # its fonts at runtime.
+    # so it must agree with CMAKE_INSTALL_PREFIX or the installed icon and
+    # desktop entry land in the wrong place.
     SET(CPACK_PACKAGING_INSTALL_PREFIX "${CMAKE_INSTALL_PREFIX}")
-    target_compile_definitions(CubicSDR PRIVATE RES_FOLDER="${CMAKE_INSTALL_PREFIX}/share/cubicsdr/" _FORTIFY_SOURCE=2)
+    target_compile_definitions(CubicSDR PRIVATE _FORTIFY_SOURCE=2)
         
     set(CMAKE_MODULE_LINKER_FLAGS "${CMAKE_MODULE_LINKER_FLAGS} -Wl,-z,relro")
     set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} -Wl,-z,relro")
-
-    CONFIGURE_FILE("${CMAKE_CURRENT_SOURCE_DIR}/external/deb/deb_post.sh.in" 
-            "${CMAKE_CURRENT_BINARY_DIR}/deb_post.sh" @ONLY IMMEDIATE)
 
     CONFIGURE_FILE("${CMAKE_CURRENT_SOURCE_DIR}/cmake/CubicSDR.desktop.in"
             "${CMAKE_CURRENT_BINARY_DIR}/CubicSDR.desktop" @ONLY IMMEDIATE)
@@ -1141,10 +1102,6 @@ IF (UNIX AND NOT APPLE AND BUILD_DEB)
             ${PROJECT_SOURCE_DIR}/src/CubicSDR.png
         DESTINATION share/cubicsdr)
 
-        install(FILES 
-            ${CUBICSDR_FONTS}
-        DESTINATION share/cubicsdr/fonts)
-        
     INSTALL(FILES "${CMAKE_CURRENT_BINARY_DIR}/CubicSDR.desktop" 
         DESTINATION share/applications)
         
@@ -1154,7 +1111,6 @@ IF(UNIX AND NOT APPLE AND NOT BUILD_DEB)
     IF (NOT CMAKE_INSTALL_PREFIX)
         SET(CMAKE_INSTALL_PREFIX "/usr/")
     ENDIF()
-    target_compile_definitions(CubicSDR PRIVATE RES_FOLDER="${CMAKE_INSTALL_PREFIX}/share/cubicsdr/")
 
     set(CMAKE_MODULE_LINKER_FLAGS "${CMAKE_MODULE_LINKER_FLAGS} -Wl,-z,relro")
     set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} -Wl,-z,relro")
@@ -1168,22 +1124,10 @@ IF(UNIX AND NOT APPLE AND NOT BUILD_DEB)
             ${PROJECT_SOURCE_DIR}/src/CubicSDR.png
             DESTINATION share/cubicsdr)
 
-    INSTALL(FILES 
-            ${CUBICSDR_FONTS}
-            DESTINATION share/cubicsdr/fonts)
-
-
-    IF (CUBICSDR_HAS_HEADER_IMAGE)
-        INSTALL(FILES 
-            ${CUBICSDR_HEADER_IMAGE}
-            DESTINATION share/cubicsdr)
-    ENDIF()
 
     INSTALL(FILES "${CMAKE_CURRENT_BINARY_DIR}/CubicSDR.desktop"
             DESTINATION share/applications)
-        
-    CONFIGURE_FILE("${CMAKE_CURRENT_SOURCE_DIR}/external/deb/deb_post.sh.in" 
-            "${CMAKE_CURRENT_BINARY_DIR}/deb_post.sh" @ONLY IMMEDIATE)
+
     CONFIGURE_FILE(
       "${PROJECT_SOURCE_DIR}/cmake/cmake_uninstall.cmake.in"
       "${CMAKE_CURRENT_BINARY_DIR}/cmake_uninstall.cmake"

@@ -108,19 +108,103 @@ class NormalizeLiquidMacosTests(unittest.TestCase):
             self.assertEqual(sorted(os.listdir(lib)), sorted(before))
 
 
-class ScrubWxConfigTests(unittest.TestCase):
-    def test_replaces_egrep_placeholder(self):
-        with tempfile.TemporaryDirectory() as src:
-            confdir = os.path.join(src, "lib", "wx", "config")
-            os.makedirs(confdir)
-            script = os.path.join(confdir, "osx-test")
-            with open(script, "w") as handle:
-                handle.write('EGREP="@EGREP@"\nOTHER="@FOO@"\n')
-            build.scrub_wx_config(src)
-            with open(script) as handle:
-                text = handle.read()
-        self.assertIn('EGREP="grep -E"', text)
-        self.assertIn("@FOO@", text)
+class NormalizeLiquidLinuxTests(unittest.TestCase):
+    def test_drops_shared_keeps_archive(self):
+        with tempfile.TemporaryDirectory() as prefix:
+            lib = os.path.join(prefix, "lib")
+            os.makedirs(lib)
+            for name in ("libliquid.a", "libliquid.so",
+                         "libliquid.so.1", "libliquid.so.1.8.3",
+                         "libother.so"):
+                with open(os.path.join(lib, name), "w") as handle:
+                    handle.write("x")
+            build.normalize_liquid_linux(prefix)
+            remaining = sorted(os.listdir(lib))
+        self.assertEqual(remaining, ["libliquid.a", "libother.so"])
+
+    def test_dry_run_changes_nothing(self):
+        with tempfile.TemporaryDirectory() as prefix:
+            lib = os.path.join(prefix, "lib")
+            os.makedirs(lib)
+            before = ["libliquid.a", "libliquid.so.1"]
+            for name in before:
+                with open(os.path.join(lib, name), "w") as handle:
+                    handle.write("x")
+            build.normalize_liquid_linux(prefix, dry_run=True)
+            self.assertEqual(sorted(os.listdir(lib)), sorted(before))
+
+
+class SystemLibdecorTests(unittest.TestCase):
+    def test_missing_pkg_config_is_not_found(self):
+        from unittest import mock
+        with mock.patch.object(build.shutil, "which", return_value=None):
+            self.assertFalse(build.system_libdecor_found())
+
+    def test_pkg_config_failure_is_not_found(self):
+        import subprocess
+        from unittest import mock
+        with mock.patch.object(build.shutil, "which",
+                               return_value="/usr/bin/pkg-config"), \
+                mock.patch.object(build.subprocess, "run",
+                                  return_value=subprocess.CompletedProcess(
+                                      [], 1, "", "")):
+            self.assertFalse(build.system_libdecor_found())
+
+    def test_pkg_config_success_is_found(self):
+        import subprocess
+        from unittest import mock
+        with mock.patch.object(build.shutil, "which",
+                               return_value="/usr/bin/pkg-config"), \
+                mock.patch.object(build.subprocess, "run",
+                                  return_value=subprocess.CompletedProcess(
+                                      [], 0, "", "")):
+            self.assertTrue(build.system_libdecor_found())
+
+
+class SystemWaylandTests(unittest.TestCase):
+    def test_missing_pkg_config_is_not_found(self):
+        from unittest import mock
+        with mock.patch.object(build.shutil, "which", return_value=None):
+            self.assertFalse(build.system_wayland_found())
+
+    def test_pkg_config_failure_is_not_found(self):
+        import subprocess
+        from unittest import mock
+        with mock.patch.object(build.shutil, "which",
+                               return_value="/usr/bin/pkg-config"), \
+                mock.patch.object(build.subprocess, "run",
+                                  return_value=subprocess.CompletedProcess(
+                                      [], 1, "", "")):
+            self.assertFalse(build.system_wayland_found())
+
+    def test_pkg_config_success_is_found(self):
+        import subprocess
+        from unittest import mock
+        with mock.patch.object(build.shutil, "which",
+                               return_value="/usr/bin/pkg-config"), \
+                mock.patch.object(build.subprocess, "run",
+                                  return_value=subprocess.CompletedProcess(
+                                      [], 0, "", "")):
+            self.assertTrue(build.system_wayland_found())
+
+
+class LinuxdeployAssetTests(unittest.TestCase):
+    def test_x86_64_asset(self):
+        self.assertEqual(build.linuxdeploy_asset("x86_64"),
+                         "linuxdeploy-x86_64.AppImage")
+
+    def test_aarch64_variants(self):
+        for machine in ("aarch64", "arm64", "ARM64"):
+            self.assertEqual(build.linuxdeploy_asset(machine),
+                             "linuxdeploy-aarch64.AppImage")
+
+    def test_arm32_is_armhf(self):
+        self.assertEqual(build.linuxdeploy_asset("armv7l"),
+                         "linuxdeploy-armhf.AppImage")
+
+    def test_unknown_defaults_to_x86_64(self):
+        self.assertEqual(build.linuxdeploy_asset("riscv64"),
+                         "linuxdeploy-x86_64.AppImage")
 
 
 class MacosModulesDryRunTests(unittest.TestCase):
@@ -193,6 +277,31 @@ class MacosModulesDryRunTests(unittest.TestCase):
             self.assertNotIn("Cellar", out)
             self.assertIn("+ rewrite @rpath load commands in macOS "
                           "prefix libraries", out)
+
+    def test_pinned_native_build_uses_source_libusb(self):
+        import io
+        from contextlib import redirect_stdout
+        with tempfile.TemporaryDirectory() as prefix:
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                build.build_modules_macos(
+                    prefix, "Release", 2, ["rtlsdr"],
+                    dry_run=True, host=None,
+                    env={"CMAKE_OSX_ARCHITECTURES": "arm64",
+                         "MACOSX_DEPLOYMENT_TARGET": "11.0"})
+            self.assertIn("libusb-1.0.27.tar.bz2", buf.getvalue())
+
+    def test_unpinned_native_build_uses_brew_libusb(self):
+        import io
+        from contextlib import redirect_stdout
+        with tempfile.TemporaryDirectory() as prefix:
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                build.build_modules_macos(
+                    prefix, "Release", 2, ["rtlsdr"],
+                    dry_run=True, host=None,
+                    env={"CMAKE_OSX_ARCHITECTURES": "arm64"})
+            self.assertNotIn("libusb-1.0.27.tar.bz2", buf.getvalue())
 
     def test_full_macos_plan_both_arches(self):
         for extra in ([], ["--macos-arch", "x86_64"]):
@@ -400,20 +509,6 @@ class MacosRestampTests(unittest.TestCase):
             self.assertIn("SoapySDR flags changed; rebuilding", out)
             self.assertNotIn("already built; skipping", out)
 
-    def test_wx_rebuilds_when_floor_changes(self):
-        import io
-        from contextlib import redirect_stdout
-        with tempfile.TemporaryDirectory() as prefix:
-            build.mark_done(prefix, "wx")
-            env, host = build.macos_build_flags("x86_64", "11.0")
-            buf = io.StringIO()
-            with redirect_stdout(buf):
-                build.build_wx_macos(prefix, 2, dry_run=True,
-                                     env=env, host=host)
-            out = buf.getvalue()
-            self.assertIn("wxWidgets flags changed; rebuilding", out)
-            self.assertNotIn("already built; skipping", out)
-
     def test_module_key_covers_floor(self):
         from unittest import mock
         seen = {}
@@ -446,6 +541,9 @@ class MacosRestampTests(unittest.TestCase):
         from contextlib import redirect_stdout
         with tempfile.TemporaryDirectory() as prefix:
             build.mark_done(prefix, "lib-liquid")
+            os.makedirs(os.path.join(prefix, "lib"))
+            with open(os.path.join(prefix, "lib", "libliquid.a"), "w") as handle:
+                handle.write("x")
             env, host = build.macos_build_flags("x86_64")
             buf = io.StringIO()
             with redirect_stdout(buf):
@@ -453,6 +551,29 @@ class MacosRestampTests(unittest.TestCase):
                                    env=env, host=host)
             self.assertIn("liquid-dsp already built; skipping",
                           buf.getvalue())
+
+    def test_missing_static_lib_purges_shared_and_rebuilds(self):
+        import io
+        from contextlib import redirect_stdout
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as prefix:
+            libdir = os.path.join(prefix, "lib")
+            os.makedirs(libdir)
+            stale = os.path.join(libdir, "libliquid.so.1")
+            with open(stale, "w") as handle:
+                handle.write("x")
+            build.mark_done(prefix, "lib-liquid")
+            env, host = build.macos_build_flags("x86_64")
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                with mock.patch.object(build, "run") as run_mock, \
+                        mock.patch.object(build, "git_clone"):
+                    build.build_liquid(prefix, 2, dry_run=False,
+                                       env=env, host=host)
+            self.assertFalse(os.path.exists(stale))
+            self.assertNotIn("liquid-dsp already built; skipping",
+                             buf.getvalue())
+            self.assertTrue(run_mock.called)
 
 
 class MacosPrefixFlavorTests(unittest.TestCase):
@@ -1231,6 +1352,42 @@ class DmgPackageRetryTests(unittest.TestCase):
                     build.log_dmg_forensics(pkgdir)
         self.assertIn(["hdiutil", "verify", temp_image], cmds)
         self.assertEqual(len(cmds), 5)
+
+
+class FetchHamlibWindowsTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.prefix = self.tmp.name
+        dest = os.path.join(
+            self.prefix, "src", "hamlib-w64-" + build.HAMLIB_VERSION)
+        os.makedirs(os.path.join(dest, "lib", "msvc"))
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def run_fetch(self):
+        from unittest import mock
+        with mock.patch.object(build, "download") as dl, \
+                mock.patch.object(build, "run") as run, \
+                mock.patch.object(build, "msvc_lib_exe",
+                                  return_value="lib"):
+            build.fetch_hamlib_windows(self.prefix, "x64")
+        return dl, run
+
+    def test_current_stamp_skips(self):
+        build.mark_done(self.prefix, "hamlib", key=build.HAMLIB_VERSION)
+        _dl, run = self.run_fetch()
+        run.assert_not_called()
+
+    def test_old_version_stamp_refetches(self):
+        build.mark_done(self.prefix, "hamlib", key="4.4")
+        _dl, run = self.run_fetch()
+        run.assert_called_once()
+
+    def test_unkeyed_stamp_refetches(self):
+        build.mark_done(self.prefix, "hamlib")
+        _dl, run = self.run_fetch()
+        run.assert_called_once()
 
 
 if __name__ == "__main__":

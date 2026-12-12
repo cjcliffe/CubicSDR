@@ -59,7 +59,7 @@ TEST_SUITE("AudioDeviceMatch") {
             REQUIRE(found.size() == 1);
             loaded = static_cast<std::string>(*found[0]);
         }
-        CHECK(loaded == collapseAudioDeviceName(live));
+        CHECK(loaded == live);
         CHECK(audioDeviceNameMatches(loaded, live));
 
         std::remove(path.c_str());

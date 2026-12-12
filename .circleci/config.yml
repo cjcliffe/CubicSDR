@@ -13,7 +13,7 @@ jobs:
           name: Install Dependencies
           command: |
             sudo apt-get update
-            sudo apt-get install -y build-essential cmake git autoconf automake libtool pkg-config libpulse-dev libgtk-3-dev freeglut3-dev libhamlib-dev libwxgtk3.2-dev libsoapysdr-dev soapysdr-tools
+            sudo apt-get install -y build-essential cmake git autoconf automake libtool pkg-config libpulse-dev freeglut3-dev libhamlib-dev libsoapysdr-dev soapysdr-tools libx11-dev libxext-dev libxrandr-dev libxi-dev libxcursor-dev libxinerama-dev libxss-dev libxtst-dev libxfixes-dev libxrender-dev libdbus-1-dev libgl1-mesa-dev libibus-1.0-dev libxxf86vm-dev libxkbcommon-dev libwayland-dev libdecor-0-dev libdecor-0-plugin-1-cairo
       - run:
           name: Build CubicSDR
           command: python3 build.py --modules none
@@ -40,12 +40,12 @@ jobs:
           name: Install Dependencies
           command: |
             sudo apt-get update
-            sudo apt-get install -y build-essential cmake git autoconf automake libtool pkg-config libpulse-dev libgtk-3-dev freeglut3-dev libhamlib-dev zlib1g-dev libudev-dev libsqlite3-dev libncurses-dev libasound2-dev libjack-jackd2-dev
+            sudo apt-get install -y build-essential cmake git autoconf automake libtool pkg-config libpulse-dev freeglut3-dev libhamlib-dev zlib1g-dev libudev-dev libsqlite3-dev libncurses-dev libasound2-dev libjack-jackd2-dev libx11-dev libxext-dev libxrandr-dev libxi-dev libxcursor-dev libxinerama-dev libxss-dev libxtst-dev libxfixes-dev libxrender-dev libdbus-1-dev libgl1-mesa-dev libibus-1.0-dev libxxf86vm-dev libxkbcommon-dev libwayland-dev libdecor-0-dev libdecor-0-plugin-1-cairo
       - run:
           name: Build AppImage
           command: python3 build.py --build-deps --package appimage
       - run:
-          name: Verify bundled modules and fonts
+          name: Verify bundled modules
           command: |
             ./build/CubicSDR-x86_64.AppImage --appimage-extract
             echo '--- bundled modules: ---'
@@ -61,14 +61,47 @@ jobs:
                 ldd squashfs-root/usr/bin/modules/*audioSupport.so | grep -q "$need" || { echo "SoapyAudio module missing $need backend"; exit 1; }
               done
             fi
-            echo '--- bundled GL fonts: ---'
-            ls squashfs-root/usr/bin/fonts/ | head -5
-            test -n "$(ls squashfs-root/usr/bin/fonts/*.fnt 2>/dev/null)" || { echo 'GL fonts missing from AppDir'; exit 1; }
             echo '--- unresolved linkage summary: ---'
             for mod in squashfs-root/usr/bin/modules/*.so; do ldd "$mod"; done 2>/dev/null | tee /tmp/ldd.log | grep 'not found' | sort | uniq -c || true
             if grep -q 'not found' /tmp/ldd.log; then echo 'missing module dependencies'; exit 1; fi
       - store_artifacts:
           path: build/CubicSDR-x86_64.AppImage
+  appimage-arm64:
+    docker:
+      - image: cimg/base:current-22.04
+    resource_class: arm.medium
+    steps:
+      - checkout
+      - run:
+          name: Install Dependencies
+          command: |
+            sudo apt-get update
+            sudo apt-get install -y build-essential cmake git autoconf automake libtool pkg-config libpulse-dev freeglut3-dev libhamlib-dev zlib1g-dev libudev-dev libsqlite3-dev libncurses-dev libasound2-dev libjack-jackd2-dev libx11-dev libxext-dev libxrandr-dev libxi-dev libxcursor-dev libxinerama-dev libxss-dev libxtst-dev libxfixes-dev libxrender-dev libdbus-1-dev libgl1-mesa-dev libibus-1.0-dev libxxf86vm-dev libxkbcommon-dev libwayland-dev libdecor-0-dev libdecor-0-plugin-1-cairo
+      - run:
+          name: Build AppImage
+          command: python3 build.py --build-deps --package appimage
+      - run:
+          name: Verify bundled modules
+          command: |
+            ./build/CubicSDR-aarch64.AppImage --appimage-extract
+            echo '--- bundled modules: ---'
+            ls squashfs-root/usr/bin/modules/
+            test "$(ls build/deps/lib/SoapySDR/modules*/*.so 2>/dev/null | wc -l)" -gt 0 || { echo 'no SoapySDR modules built'; exit 1; }
+            for mod in build/deps/lib/SoapySDR/modules*/*.so; do
+              [ -f "$mod" ] || continue
+              base="$(basename "$mod")"
+              test -f "squashfs-root/usr/bin/modules/$base" || { echo "SoapySDR module $base missing from AppDir"; exit 1; }
+            done
+            if ls squashfs-root/usr/bin/modules/*audioSupport.so >/dev/null 2>&1; then
+              for need in libasound.so libjack.so; do
+                ldd squashfs-root/usr/bin/modules/*audioSupport.so | grep -q "$need" || { echo "SoapyAudio module missing $need backend"; exit 1; }
+              done
+            fi
+            echo '--- unresolved linkage summary: ---'
+            for mod in squashfs-root/usr/bin/modules/*.so; do ldd "$mod"; done 2>/dev/null | tee /tmp/ldd.log | grep 'not found' | sort | uniq -c || true
+            if grep -q 'not found' /tmp/ldd.log; then echo 'missing module dependencies'; exit 1; fi
+      - store_artifacts:
+          path: build/CubicSDR-aarch64.AppImage
   deb:
     docker:
       - image: cimg/base:current-24.04
@@ -82,7 +115,7 @@ jobs:
           name: Install Dependencies
           command: |
             sudo apt-get update
-            sudo apt-get install -y build-essential cmake git autoconf automake libtool pkg-config libpulse-dev libgtk-3-dev freeglut3-dev libhamlib-dev libwxgtk3.2-dev libsoapysdr-dev soapysdr-tools
+            sudo apt-get install -y build-essential cmake git autoconf automake libtool pkg-config libpulse-dev freeglut3-dev libhamlib-dev libsoapysdr-dev soapysdr-tools libx11-dev libxext-dev libxrandr-dev libxi-dev libxcursor-dev libxinerama-dev libxss-dev libxtst-dev libxfixes-dev libxrender-dev libdbus-1-dev libgl1-mesa-dev libibus-1.0-dev libxxf86vm-dev libxkbcommon-dev libwayland-dev libdecor-0-dev libdecor-0-plugin-1-cairo
       - run:
           name: Build DEB
           command: python3 build.py --modules none --package deb
@@ -95,6 +128,46 @@ jobs:
           command: |
             mkdir -p dist
             mv build/linux-deb/CubicSDR-*.deb dist/
+      - run:
+          name: Verify DEB installs
+          command: |
+            sudo dpkg -i dist/CubicSDR-*.deb || true
+            sudo apt-get install -f -y
+            dpkg -s CubicSDR | grep -q 'Status: install ok installed'
+      - store_artifacts:
+          path: dist
+  deb-arm64:
+    docker:
+      - image: cimg/base:current-24.04
+    resource_class: arm.medium
+    steps:
+      - checkout
+      - restore_cache:
+          keys:
+            - deb-arm64-deps-{{ checksum "build.py" }}
+      - run:
+          name: Install Dependencies
+          command: |
+            sudo apt-get update
+            sudo apt-get install -y build-essential cmake git autoconf automake libtool pkg-config libpulse-dev freeglut3-dev libhamlib-dev libsoapysdr-dev soapysdr-tools libx11-dev libxext-dev libxrandr-dev libxi-dev libxcursor-dev libxinerama-dev libxss-dev libxtst-dev libxfixes-dev libxrender-dev libdbus-1-dev libgl1-mesa-dev libibus-1.0-dev libxxf86vm-dev libxkbcommon-dev libwayland-dev libdecor-0-dev libdecor-0-plugin-1-cairo
+      - run:
+          name: Build DEB
+          command: python3 build.py --modules none --package deb
+      - save_cache:
+          key: deb-arm64-deps-{{ checksum "build.py" }}
+          paths:
+            - build/deps
+      - run:
+          name: Collect DEB artifact
+          command: |
+            mkdir -p dist
+            mv build/linux-deb/CubicSDR-*.deb dist/
+      - run:
+          name: Verify DEB installs
+          command: |
+            sudo dpkg -i dist/CubicSDR-*.deb || true
+            sudo apt-get install -f -y
+            dpkg -s CubicSDR | grep -q 'Status: install ok installed'
       - store_artifacts:
           path: dist
   dmg-x64:
@@ -117,7 +190,6 @@ jobs:
             # are passed explicitly.
             cmake -S . -B build/macos-tests -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=Release \
               -DCMAKE_PREFIX_PATH="$PWD/build/deps" \
-              -DwxWidgets_CONFIG_EXECUTABLE="$PWD/build/deps/wx/bin/wx-config" \
               -DSoapySDR_DIR="$(dirname "$(find build/deps -name SoapySDRConfig.cmake | head -1)")"
             cmake --build build/macos-tests --target cubicsdr_tests --parallel
             ctest --test-dir build/macos-tests --output-on-failure
@@ -148,7 +220,7 @@ jobs:
             - dmg-arm64-deps-
       - run:
           name: Build DMG (Apple Silicon)
-          command: python3 build.py --modules default --package dmg
+          command: python3 build.py --modules default --package dmg --macos-min-version 11.0
       - run:
           name: Build and run unit tests
           command: |
@@ -156,7 +228,6 @@ jobs:
             # are passed explicitly.
             cmake -S . -B build/macos-tests -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=Release \
               -DCMAKE_PREFIX_PATH="$PWD/build/deps" \
-              -DwxWidgets_CONFIG_EXECUTABLE="$PWD/build/deps/wx/bin/wx-config" \
               -DSoapySDR_DIR="$(dirname "$(find build/deps -name SoapySDRConfig.cmake | head -1)")"
             cmake --build build/macos-tests --target cubicsdr_tests --parallel
             ctest --test-dir build/macos-tests --output-on-failure
@@ -177,7 +248,7 @@ jobs:
           path: dist
   nsis:
     machine:
-      image: windows-server-2022-gui:current
+      image: windows-server-2025-gui:current
     resource_class: windows.medium
     steps:
       - checkout
@@ -186,19 +257,26 @@ jobs:
             - nsis-deps-{{ checksum "build.py" }}
             - nsis-deps-
       - run:
+          name: Probe toolchain
+          shell: powershell.exe
+          command: |
+            & 'C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe' -all -property displayName,installationVersion,installationPath
+            $vs17 = & 'C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe' -version "[17.0,18.0)" -property installationPath
+            if (-not $vs17) { throw 'no Visual Studio 17 2022 instance found' }
+      - run:
           name: Build NSIS installer
           shell: powershell.exe
           command: |
             choco install nsis -y
-            choco install cmake --version 3.31.6 -y
+            choco install cmake -y
             choco install ninja -y
-            $vs = & 'C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe' -latest -property installationPath
+            $vs = & 'C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe' -version "[17.0,18.0)" -property installationPath
             & 'C:\Program Files (x86)\Microsoft Visual Studio\Installer\vs_installer.exe' modify --installPath "$vs" --add Microsoft.VisualStudio.Component.VC.Llvm.Clang --add Microsoft.VisualStudio.Component.VC.Llvm.ClangToolset --quiet --wait --norestart --nocache
             if ($LASTEXITCODE -ne 0 -and $LASTEXITCODE -ne 3010) { exit $LASTEXITCODE }
             if ((Get-Command cmake -ErrorAction SilentlyContinue) -eq $null) {
               $env:PATH = "C:\Program Files\CMake\bin;$env:PATH"
             }
-            python build.py --modules default --package nsis
+            python build.py --vs-version 17 --modules default --package nsis
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - save_cache:
           when: always
@@ -210,7 +288,7 @@ jobs:
           shell: powershell.exe
           command: |
             New-Item -ItemType Directory -Force dist | Out-Null
-            Move-Item build\windows\CubicSDR-*.exe dist\
+            Move-Item build\windows-vs2022\CubicSDR-*.exe dist\
             if (-not (Test-Path dist\CubicSDR-*.exe)) { throw 'nsis artifact missing from dist/' }
       - store_artifacts:
           path: dist
@@ -228,7 +306,19 @@ workflows:
               ignore: /.*/
             tags:
               only: /.*/
+      - appimage-arm64:
+          filters:
+            branches:
+              ignore: /.*/
+            tags:
+              only: /.*/
       - deb:
+          filters:
+            branches:
+              ignore: /.*/
+            tags:
+              only: /.*/
+      - deb-arm64:
           filters:
             branches:
               ignore: /.*/

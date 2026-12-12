@@ -23,15 +23,34 @@ import zipfile
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 
-WX_VERSION = "3.2.1"
-WX_URL = "https://github.com/wxWidgets/wxWidgets/releases/download/v%s/wxWidgets-%s.tar.bz2"
 SOAPY_TAG = "soapy-sdr-0.8.1"
 SOAPY_URL = "https://github.com/pothosware/SoapySDR.git"
 LIQUID_URL = "https://github.com/jgaeddert/liquid-dsp.git"
 LIQUID_TAG = "v1.8.3"
-HAMLIB_VERSION = "4.4"
-HAMLIB_URL = "https://github.com/Hamlib/Hamlib/releases/download/4.4/hamlib-%s-4.4.zip"
-LINUXDEPLOY_URL = "https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage"
+HAMLIB_VERSION = "4.7.2"
+HAMLIB_URL = (
+    "https://github.com/Hamlib/Hamlib/releases/download/"
+    + HAMLIB_VERSION
+    + "/hamlib-%s-"
+    + HAMLIB_VERSION
+    + ".zip"
+)
+LINUXDEPLOY_RELEASE = "https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous"
+
+
+def linuxdeploy_asset(machine=None):
+    """linuxdeploy AppImage file name matching the host architecture."""
+    if machine is None:
+        machine = platform.machine()
+    if machine in ("aarch64", "arm64", "ARM64"):
+        tag = "aarch64"
+    elif machine.startswith("arm"):
+        tag = "armhf"
+    elif machine in ("i386", "i686"):
+        tag = "i386"
+    else:
+        tag = "x86_64"
+    return "linuxdeploy-%s.AppImage" % tag
 
 
 def log(text):
@@ -86,6 +105,16 @@ def download(url, dest, dry_run=False, retries=3):
     sys.exit("error: download failed after %d attempts: %s" % (retries, url))
 
 
+VS_VERSION = 18
+
+
+def vs_generator():
+    """CMake generator matching the selected Visual Studio version."""
+    if VS_VERSION == 17:
+        return "Visual Studio 17 2022"
+    return "Visual Studio 18 2026"
+
+
 def vs_install_root(what):
     """Newest Visual Studio installation path via vswhere."""
     vswhere = os.path.join(os.environ.get("ProgramFiles(x86)", ""),
@@ -113,6 +142,31 @@ def msvc_lib_exe():
     """Path to lib.exe for building import libraries from .def files."""
     return vs_file(("VC", "Tools", "MSVC", "*", "bin", "Hostx64", "x64",
                     "lib.exe"), "lib.exe")
+
+
+def prefer_vs_cmake():
+    """Put Visual Studio's bundled CMake first on PATH (Windows).
+
+    A system CMake predates new VS generators; the copy bundled with
+    the newest VS install always matches the configured generator.
+    """
+    if os.name != "nt":
+        return
+    vswhere = os.path.join(os.environ.get("ProgramFiles(x86)", ""),
+                           "Microsoft Visual Studio", "Installer", "vswhere.exe")
+    if not os.path.exists(vswhere):
+        return
+    root = subprocess.run(
+        [vswhere, "-latest", "-property", "installationPath"],
+        capture_output=True, text=True).stdout.strip()
+    bindir = os.path.join(root, "Common7", "IDE", "CommonExtensions",
+                          "Microsoft", "CMake", "CMake", "bin")
+    if root and os.path.isfile(os.path.join(bindir, "cmake.exe")):
+        os.environ["PATH"] = bindir + os.pathsep + os.environ.get("PATH", "")
+        # Pinned third-party sources predate CMake 4 support; allow their
+        # old minimums instead of failing the configure.
+        os.environ.setdefault("CMAKE_POLICY_VERSION_MINIMUM", "3.5")
+        log("using Visual Studio CMake from %s" % bindir)
 
 
 def vsdevcmd_env(arch, dry_run=False):
@@ -209,7 +263,7 @@ def cmake_build(src, build, config, jobs, prefix, arch=None, extra=None,
            "-DCMAKE_BUILD_TYPE=%s" % config,
            "-DCMAKE_INSTALL_PREFIX=%s" % prefix] + (extra or [])
     if arch:
-        cmd += ["-G", "Visual Studio 17 2022", "-A", arch]
+        cmd += ["-G", vs_generator(), "-A", arch]
     run(cmd, dry_run=dry_run, env=env)
     cmd = ["cmake", "--build", build]
     if arch:
@@ -346,7 +400,11 @@ def stage_runtime_windows(prefix, out, dry_run=False):
 
 
 def stage_dlls(libs, prefix, dry_run=False):
-    """Copy each library's sibling DLLs into the prefix bin directory."""
+    """Copy each library's sibling DLLs into the prefix bin directory.
+
+    Skips C runtime DLLs: stale copies beside the exe shadow the system
+    runtime and crash builds from a newer toolchain.
+    """
     dest = os.path.join(prefix, "bin")
     if dry_run:
         log("+ stage dependency DLLs to %s" % dest)
@@ -354,6 +412,9 @@ def stage_dlls(libs, prefix, dry_run=False):
     os.makedirs(dest, exist_ok=True)
     for lib in libs:
         for dll in glob.glob(os.path.join(os.path.dirname(lib), "*.dll")):
+            base = os.path.basename(dll).lower()
+            if base.startswith(("msvcp", "msvcr", "vcruntime", "concrt", "vcomp")):
+                continue
             target = os.path.join(dest, os.path.basename(dll))
             if os.path.abspath(dll) != os.path.abspath(target):
                 shutil.copy(dll, target)
@@ -512,6 +573,9 @@ def parse_args(argv):
                         choices=["auto", "windows", "linux", "macos"])
     parser.add_argument("--config", default="Release", choices=["Release", "Debug"])
     parser.add_argument("--arch", default="x64", choices=["x64", "Win32"])
+    parser.add_argument("--vs-version", type=int, default=18, choices=[17, 18],
+                        help="Visual Studio major version for Windows builds "
+                        "(17 = 2022, 18 = 2026)")
     parser.add_argument("--macos-arch", default="native",
                         choices=["native", "x86_64", "arm64"],
                         help="macOS binary architecture; anything but native "
@@ -529,12 +593,21 @@ def parse_args(argv):
                         help="'default', 'all', 'none', or comma-separated module list")
     parser.add_argument("--skip-app", action="store_true",
                         help="build and stage modules only; skip the CubicSDR app")
+    parser.add_argument("--spike", default=None,
+                        help="build only the named experiment under spike/ "
+                        "(e.g. tuner) instead of the app")
+    parser.add_argument("--shaders", default="prebuilt", choices=["prebuilt", "build"],
+                        help="use committed shader headers or rebuild them "
+                        "with shaderc (spike builds)")
     parser.add_argument("--build-deps", action="store_true",
                         help="build all dependencies from source instead of using system packages (Linux)")
-    parser.add_argument("--package", default="none",
-                        choices=["none", "deb", "nsis", "dmg", "appimage"])
     parser.add_argument("--digital-lab", action="store_true",
                         help="enable the experimental digital-lab modems and console")
+    parser.add_argument("--run-tests", action="store_true",
+                        help="configure, build, and run the C++ unit tests "
+                        "after the platform build")
+    parser.add_argument("--package", default="none",
+                        choices=["none", "deb", "nsis", "dmg", "appimage"])
     parser.add_argument("--clean", action="store_true")
     parser.add_argument("--dry-run", action="store_true")
     return parser.parse_args(argv)
@@ -588,67 +661,6 @@ def git_clone(url, dest, dry_run=False, branch=None):
     run(cmd + [url, dest], dry_run=dry_run)
 
 
-def wx_source(prefix, dry_run=False):
-    """Download and unpack the pinned wxWidgets release under src/."""
-    dest = os.path.join(prefix, "src", "wxWidgets-%s" % WX_VERSION)
-    if not os.path.isdir(dest):
-        tarball = os.path.join(prefix, "src", "wxWidgets-%s.tar.bz2" % WX_VERSION)
-        download(WX_URL % (WX_VERSION, WX_VERSION), tarball, dry_run)
-        if not dry_run:
-            with tarfile.open(tarball) as archive:
-                archive.extractall(os.path.join(prefix, "src"))
-    return dest
-
-
-def build_wx_linux(prefix, jobs, dry_run=False):
-    """Build static monolithic wxWidgets for Linux into the prefix."""
-    src = wx_source(prefix, dry_run)
-    if os.path.exists(stamp_path(prefix, "wx")):
-        log("wxWidgets already built; skipping")
-        return os.path.join(prefix, "wx", "bin", "wx-config")
-    run(["sh", "autogen.sh"], cwd=src, dry_run=dry_run)
-    run(["./configure", "--with-opengl", "--disable-glcanvasegl",
-         "--disable-shared", "--enable-monolithic", "--with-libjpeg",
-         "--with-libtiff", "--with-libpng", "--with-zlib",
-         "--disable-sdltest", "--enable-unicode", "--enable-display",
-         "--enable-propgrid", "--disable-webview", "--disable-webviewwebkit",
-         "--prefix=%s" % os.path.join(prefix, "wx")], cwd=src, dry_run=dry_run)
-    run(["make", "-j%s" % jobs], cwd=src, dry_run=dry_run)
-    run(["make", "install"], cwd=src, dry_run=dry_run)
-    mark_done(prefix, "wx", dry_run)
-    return os.path.join(prefix, "wx", "bin", "wx-config")
-
-
-def scrub_wx_config(src, dry_run=False):
-    """Replace surviving @EGREP@ placeholders in generated wx-config.
-
-    wx 3.2.1's configure can leave @EGREP@ unsubstituted (seen on the
-    macOS CI runners for both native and cross builds); every wx-config
-    query then fails, including the ones CMake's FindwxWidgets relies on.
-    Repairing the generated scripts covers every cause uniformly.
-    """
-    configs = sorted(glob.glob(os.path.join(src, "lib", "wx", "config", "*")))
-    if dry_run:
-        log("+ scrub unsubstituted placeholders from generated wx-config")
-        return
-    for path in configs:
-        if not os.path.isfile(path):
-            continue
-        with open(path) as handle:
-            text = handle.read()
-        fixed = text.replace("@EGREP@", "grep -E")
-        if fixed == text:
-            continue
-        log("wx-config: substituting unexpanded @EGREP@ in %s"
-            % os.path.basename(path))
-        with open(path, "w") as handle:
-            handle.write(fixed)
-        leftovers = sorted(set(re.findall(r"@[A-Z_]+@", fixed)))
-        if leftovers:
-            log("warning: %s still has placeholders: %s"
-                % (os.path.basename(path), ", ".join(leftovers)))
-
-
 def normalize_liquid_macos(prefix, dry_run=False):
     """Make the macOS liquid-dsp install link statically.
 
@@ -675,67 +687,21 @@ def normalize_liquid_macos(prefix, dry_run=False):
         os.remove(stale)
 
 
-def build_wx_macos(prefix, jobs, dry_run=False, env=None, host=None):
-    """Build static monolithic wxWidgets for macOS into the prefix.
+def normalize_liquid_linux(prefix, dry_run=False):
+    """Drop any shared liquid-dsp install; Linux links it statically.
 
-    Always exports a working CPP: wx appends its deployment-target flag
-    to whatever CPP it finds, so an unset CPP becomes bare flags and
-    kills the bundled-library sub-configures. host is the autoconf
-    --host triplet for cross-compiles.
+    liquid-dsp ignores --disable-shared: it always installs
+    libliquid.so alongside the archive, and FindLiquid prefers the
+    shared object. A shared liquid becomes an unshippable runtime
+    dependency for packaged builds, so remove it after install.
     """
-    src = wx_source(prefix, dry_run)
-    parts = macos_stamp_parts(env, host)
-    key = stamp_key(parts) if parts is not None else None
-    floor = (env or {}).get("MACOSX_DEPLOYMENT_TARGET")
-    if stamp_valid(prefix, "wx", key,
-                   adopt=not dry_run and floor is None):
-        log("wxWidgets already built; skipping")
-        return os.path.join(prefix, "wx", "bin", "wx-config")
-    if os.path.exists(stamp_path(prefix, "wx")):
-        log("wxWidgets flags changed; rebuilding")
-    env = dict(env or {})
-    cpp = "gcc -E"
-    if host is not None:
-        # $CPP never sees $CFLAGS, so the -arch flag rides along here.
-        cpp += " -arch %s" % host.split("-")[0]
-    env.setdefault("CPP", cpp)
-    cmd = ["./configure", "--with-opengl", "--with-libjpeg", "--disable-shared",
-           "--enable-monolithic", "--with-libtiff", "--with-libpng",
-           "--with-zlib", "--disable-sdltest", "--enable-unicode",
-           "--enable-display", "--enable-propgrid", "--disable-webview",
-           "--disable-webviewwebkit",
-           "--prefix=%s" % os.path.join(prefix, "wx")]
-    if host is not None:
-        cmd += ["--host=%s" % host]
-    run(["sh", "autogen.sh"], cwd=src, dry_run=dry_run, env=env)
-    run(cmd, cwd=src, dry_run=dry_run, env=env)
-    scrub_wx_config(src, dry_run)
-    run(["make", "-j%s" % jobs], cwd=src, dry_run=dry_run, env=env)
-    run(["make", "install"], cwd=src, dry_run=dry_run, env=env)
-    mark_done(prefix, "wx", dry_run, key)
-    return os.path.join(prefix, "wx", "bin", "wx-config")
-
-
-def build_wx_windows(prefix, config, arch, jobs, dry_run=False):
-    """Build static wxWidgets for Windows via its CMake build into the prefix."""
-    if os.path.exists(stamp_path(prefix, "wx")):
-        log("wxWidgets already built; skipping")
-        return os.path.join(prefix, "wx")
-    tarball = os.path.join(prefix, "src", "wxWidgets-%s.zip" % WX_VERSION)
-    download("https://github.com/wxWidgets/wxWidgets/releases/download/v%s/wxWidgets-%s.zip" % (WX_VERSION, WX_VERSION), tarball, dry_run)
-    src = os.path.join(prefix, "src", "wxWidgets-%s" % WX_VERSION)
-    if not dry_run:
-        unzip_staged(tarball, src, dry_run)
-    build = os.path.join(src, "cmake-build")
-    run(["cmake", "-S", src, "-B", build, "-G", "Visual Studio 17 2022",
-         "-A", arch, "-DwxBUILD_SHARED=OFF",
-         "-DCMAKE_INSTALL_PREFIX=%s" % os.path.join(prefix, "wx")],
-        dry_run=dry_run)
-    run(["cmake", "--build", build, "--config", config, "--parallel", str(jobs)],
-        dry_run=dry_run)
-    run(["cmake", "--install", build, "--config", config], dry_run=dry_run)
-    mark_done(prefix, "wx", dry_run)
-    return os.path.join(prefix, "wx")
+    if dry_run:
+        log("+ normalize Linux liquid-dsp install to static-only")
+        return
+    for stale in glob.glob(os.path.join(prefix, "lib", "libliquid.so*")):
+        log("removing shared %s; Linux links liquid-dsp statically"
+            % os.path.basename(stale))
+        os.remove(stale)
 
 
 def build_liquid(prefix, jobs, dry_run=False, env=None, host=None):
@@ -749,18 +715,21 @@ def build_liquid(prefix, jobs, dry_run=False, env=None, host=None):
     parts = macos_stamp_parts(env, host)
     key = stamp_key([LIQUID_TAG] + flags + (parts or []))
     floor = (env or {}).get("MACOSX_DEPLOYMENT_TARGET")
+    if not dry_run:
+        for stale in glob.glob(os.path.join(prefix, "lib", "libliquid.so*")):
+            log("removing stale shared %s" % stale)
+            os.remove(stale)
+        if (not glob.glob(os.path.join(prefix, "lib", "libliquid.a"))
+                and os.path.exists(stamp_path(prefix, stamp))):
+            os.remove(stamp_path(prefix, stamp))
+        if os.path.exists(stamp_path(prefix, "liquid")):
+            os.remove(stamp_path(prefix, "liquid"))
     if stamp_valid(prefix, stamp, key,
                    adopt=not dry_run and floor is None):
         log("liquid-dsp already built; skipping")
         return
     if os.path.exists(stamp_path(prefix, stamp)):
         log("liquid-dsp flags changed; rebuilding")
-    if os.path.exists(stamp_path(prefix, "liquid")):
-        log("liquid-dsp was shared; rebuilding static")
-        if not dry_run:
-            for stale in glob.glob(os.path.join(prefix, "lib", "libliquid.so*")):
-                os.remove(stale)
-            os.remove(stamp_path(prefix, "liquid"))
     src = os.path.join(prefix, "src", "liquid-dsp")
     git_clone(LIQUID_URL, src, dry_run, branch=LIQUID_TAG)
     cmd = ["./configure", "--prefix=%s" % prefix] + flags
@@ -914,7 +883,7 @@ def build_soapy(prefix, config, jobs, arch=None, dry_run=False, env=None,
            "-DCMAKE_BUILD_TYPE=%s" % config,
            "-DCMAKE_INSTALL_PREFIX=%s" % prefix]
     if arch:
-        cmd += ["-G", "Visual Studio 17 2022", "-A", arch]
+        cmd += ["-G", vs_generator(), "-A", arch]
     run(cmd, dry_run=dry_run, env=env)
     if arch:
         run(["cmake", "--build", soapy_build_dir(prefix), "--config", config,
@@ -940,12 +909,8 @@ def find_soapysdr_cmake(prefix, dry_run=False):
 
 
 def fetch_hamlib_windows(prefix, arch, dry_run=False):
-    """Unpack the Hamlib Windows archive and build its MSVC import library.
-
-    Also comments out the POSIX-only sys/time.h include in rig.h, which
-    MSVC cannot provide.
-    """
-    if os.path.exists(stamp_path(prefix, "hamlib")):
+    """Unpack the Hamlib Windows archive and build its MSVC import library."""
+    if stamp_valid(prefix, "hamlib", key=HAMLIB_VERSION, adopt=False):
         log("hamlib already fetched; skipping")
     else:
         tag = "w64" if arch == "x64" else "w32"
@@ -959,13 +924,7 @@ def fetch_hamlib_windows(prefix, arch, dry_run=False):
         run([msvc_lib_exe() if not dry_run else "lib",
              "/def:libhamlib-4.def", "/MACHINE:%s" % machine],
             cwd=os.path.join(dest, "lib", "msvc"), dry_run=dry_run)
-        if not dry_run:
-            rig = os.path.join(dest, "include", "hamlib", "rig.h")
-            with open(rig) as handle:
-                text = handle.read()
-            with open(rig, "w") as handle:
-                handle.write(text.replace("#include <sys/time.h>", "// # include <sys/time.h>"))
-        mark_done(prefix, "hamlib", dry_run)
+        mark_done(prefix, "hamlib", dry_run, key=HAMLIB_VERSION)
     base = os.path.join(prefix, "src", "hamlib-%s-%s" % ("w64" if arch == "x64" else "w32", HAMLIB_VERSION))
     return os.path.join(base, "lib", "msvc", "libhamlib-4.lib"), os.path.join(base, "include")
 
@@ -1018,9 +977,10 @@ def ensure_ninja(dry_run=False):
 def fetch_vc_redist(prefix, arch, dry_run=False):
     """Download the matching VC++ redistributable for the NSIS installer."""
     name = "vc_redist.%s.exe" % arch
-    dest = os.path.join(prefix, name)
+    dest = os.path.join(prefix, "vc_redist.%s.vs%d.exe" % (arch, VS_VERSION))
     if not os.path.exists(dest):
-        download("https://aka.ms/vs/17/release/%s" % name, dest, dry_run)
+        download("https://aka.ms/vs/%d/release/%s" % (VS_VERSION, name),
+                 dest, dry_run)
     return dest
 
 
@@ -1985,15 +1945,6 @@ def build_modules_linux(prefix, config, jobs, selected, from_source,
                      dry_run, extra=libs.get(key))
 
 
-def system_wx_config():
-    """wx-config on PATH, else the versioned config script distros ship."""
-    found = shutil.which("wx-config")
-    if found:
-        return found
-    return first_glob(["/usr/lib/*/wx/config/*",
-                       "/usr/local/lib/*/wx/config/*"])
-
-
 def system_soapy_found():
     """True when a distro SoapySDR is usable: tool or CMake config present.
 
@@ -2008,55 +1959,111 @@ def system_soapy_found():
                        "/usr/local/share/cmake/SoapySDR/SoapySDRConfig*.cmake"]) is not None
 
 
+def system_libdecor_found():
+    """True when libdecor development files are available.
+
+    SDL silently builds its Wayland backend without client-side decorations
+    when they are missing, leaving windows title-bar-less on compositors that
+    do not provide server-side decorations (GNOME), so the build requires it.
+    """
+    if shutil.which("pkg-config") is None:
+        return False
+    proc = subprocess.run(["pkg-config", "--exists", "libdecor-0"],
+                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return proc.returncode == 0
+
+
+def system_wayland_found():
+    """True when Wayland client development files are available.
+
+    SDL only builds its Wayland backend against them; without them the
+    build is X11-only and libdecor is irrelevant.
+    """
+    if shutil.which("pkg-config") is None:
+        return False
+    proc = subprocess.run(["pkg-config", "--exists", "wayland-client"],
+                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return proc.returncode == 0
+
+
+def build_tests(args, target, dry_run=False):
+    """Configure a separate tests-only build dir, build and run the suite.
+
+    Assumes dependencies are already available (same as CI): the top-level
+    configure still needs SoapySDR and liquid-dsp findable even though the
+    test target itself links neither.
+    """
+    prefix = os.path.abspath(args.deps_prefix or default_prefix())
+    testdir = os.path.join(ROOT, "build", "tests")
+    cmd = ["cmake", "-S", ROOT, "-B", testdir, "-DBUILD_TESTING=ON",
+           "-DCMAKE_PREFIX_PATH=%s" % prefix]
+    if target == "windows":
+        liquid_lib = os.path.join(prefix, "lib", "liquid.lib")
+        if not os.path.exists(liquid_lib) and not dry_run:
+            sys.exit("error: liquid-dsp is not built; rerun without --skip-deps")
+        cmd += ["-G", vs_generator(), "-A", args.arch,
+                "-DSOAPY_SDR_ROOT=%s" % prefix,
+                "-DLIQUID_INCLUDES=%s" % os.path.join(prefix, "include"),
+                "-DLIQUID_LIBRARIES=%s" % liquid_lib,
+                "-DLIQUID_BUILTINS_LIB=%s" % os.path.join(prefix, "lib", "clang_rt.builtins.lib")]
+    else:
+        cmd += ["-DCMAKE_BUILD_TYPE=%s" % args.config]
+    if target == "macos":
+        cmd += ["-DSoapySDR_DIR=%s" % find_soapysdr_cmake(prefix, dry_run)]
+    run(cmd, dry_run=dry_run)
+    build_cmd = ["cmake", "--build", testdir, "--target", "cubicsdr_tests"]
+    if target == "windows":
+        build_cmd += ["--config", args.config]
+    else:
+        build_cmd += ["-j", str(args.jobs)]
+    run(build_cmd, dry_run=dry_run)
+    ctest_cmd = ["ctest", "--test-dir", testdir, "--output-on-failure"]
+    if target == "windows":
+        ctest_cmd += ["-C", args.config]
+    run(ctest_cmd, dry_run=dry_run)
+
+
 def build_linux(args, dry_run=False, preset=None):
     """Full Linux build: deps, Soapy modules, then the app preset.
 
-    System wxWidgets/SoapySDR are preferred because building wx from
-    source dominates the build time; liquid-dsp is always built since no
+    System SoapySDR is preferred; liquid-dsp is always built since no
     distro packages it. Modules install into the prefix; the AppImage
     flow stages them into the AppDir instead (see build_appimage).
     """
     for prog in ["cmake", "git", "make"]:
         require(prog, dry_run)
+    if (not dry_run and not os.environ.get("CUBICSDR_NO_LIBDECOR")
+            and system_wayland_found() and not system_libdecor_found()):
+        sys.exit("error: libdecor-0 development files not found; the build "
+                 "would have no Wayland window title bar. Install "
+                 "libdecor-0-dev and a decoration plugin "
+                 "(libdecor-0-plugin-1-cairo or libdecor-0-plugin-1-gtk), "
+                 "or set CUBICSDR_NO_LIBDECOR=1 to build without them.")
     prefix = os.path.abspath(args.deps_prefix or default_prefix())
     if not args.skip_deps:
         if args.build_deps:
-            wx_config = build_wx_linux(prefix, args.jobs, dry_run)
             build_liquid(prefix, args.jobs, dry_run)
             build_soapy(prefix, args.config, args.jobs, dry_run=dry_run)
         else:
             if dry_run:
-                wx_config = "wx-config"
-                log("would use system wxWidgets and SoapySDR")
+                log("would use system SoapySDR")
             else:
-                wx_config = system_wx_config()
-                missing = []
-                if wx_config is None:
-                    missing.append("wxWidgets (libwxgtk3.x-gtk3-dev)")
                 if not system_soapy_found():
-                    missing.append("SoapySDR (libsoapysdr-dev)")
-                if missing:
-                    sys.exit("error: system %s not found; install the dev "
+                    sys.exit("error: system SoapySDR (libsoapysdr-dev) not found; install the dev "
                              "packages (see the apt list in "
-                             ".circleci/config.yml) or pass --build-deps"
-                             % " and ".join(missing))
-                log("using system wxWidgets and SoapySDR")
+                             ".circleci/config.yml) or pass --build-deps")
+                log("using system SoapySDR")
             build_liquid(prefix, args.jobs, dry_run)
         build_modules_linux(prefix, args.config, args.jobs,
                             selected_modules(args.modules), args.build_deps,
                             dry_run)
-    else:
-        wx_config = (system_wx_config() if not dry_run else "wx-config") or \
-            os.path.join(prefix, "wx", "bin", "wx-config")
-    if not dry_run and shutil.which(wx_config) is None \
-            and not os.path.exists(wx_config):
-        sys.exit("error: %s missing; run without --skip-deps first" % wx_config)
+    normalize_liquid_linux(prefix, dry_run)
     if preset is None:
         preset = "linux-deb" if args.package == "deb" else "linux"
     run(["cmake", "--preset", preset, "-DCMAKE_BUILD_TYPE=%s" % args.config]
         + digital_lab_flag(args),
         dry_run=dry_run,
-        env={"CUBICSDR_WXCONFIG": wx_config, "CMAKE_PREFIX_PATH": prefix})
+        env={"CMAKE_PREFIX_PATH": prefix})
     run(["cmake", "--build", "--preset", preset, "-j", str(args.jobs)], dry_run=dry_run)
     if args.package == "deb":
         run(["cpack", "-G", "DEB"], cwd=os.path.join(ROOT, "build", preset),
@@ -2074,14 +2081,16 @@ def build_windows(args, dry_run=False):
     prefix = os.path.abspath(args.deps_prefix or default_prefix())
     extra = []
     if not args.skip_deps:
-        wx_root = build_wx_windows(prefix, args.config, args.arch, args.jobs, dry_run)
         build_soapy(prefix, args.config, args.jobs, arch=args.arch, dry_run=dry_run)
         hamlib_lib, hamlib_include = fetch_hamlib_windows(prefix, args.arch, dry_run)
+        build_pthreads_windows(prefix, args.config, args.arch, dry_run)
         build_liquid_windows(prefix, args.config, args.arch, args.jobs, dry_run)
     else:
-        wx_root = os.path.join(prefix, "wx")
         hamlib_lib = ""
         hamlib_include = ""
+    extra += ["-DPTHREADS_WIN32_INCLUDE_DIR=%s"
+              % os.path.join(prefix, "src",
+                             "pthread-win32-%s" % PTHREADS_VERSION)]
     if args.package == "nsis":
         ensure_nsis(dry_run)
         redist = fetch_vc_redist(prefix, args.arch, dry_run)
@@ -2099,10 +2108,13 @@ def build_windows(args, dry_run=False):
               "-DLIQUID_BUILTINS_LIB=%s" % os.path.join(prefix, "lib", "clang_rt.builtins.lib")]
     build_modules_windows(prefix, args.config, args.arch, args.jobs,
                           selected_modules(args.modules), args.dry_run)
-    preset = "windows-x86" if args.arch == "Win32" else "windows"
+    if VS_VERSION == 17:
+        preset = "windows-x86-vs2022" if args.arch == "Win32" else "windows-vs2022"
+    else:
+        preset = "windows-x86" if args.arch == "Win32" else "windows"
     if not args.skip_app:
         run(["cmake", "--preset", preset] + extra + digital_lab_flag(args), dry_run=dry_run,
-            env={"CUBICSDR_WXWIN": wx_root, "CUBICSDR_SOAPY": prefix})
+            env={"CUBICSDR_SOAPY": prefix})
         run(["cmake", "--build", "--preset", preset, "--config", args.config,
              "-j", str(args.jobs)], dry_run=dry_run)
     out = os.path.join(ROOT, "build", preset,
@@ -2263,9 +2275,11 @@ def build_modules_macos(prefix, config, jobs, selected, dry_run=False,
     paths, which fixup_bundle resolves when the app bundle is packaged.
     Cross-compiles cannot use Homebrew bottles (host-arch only), so they
     build libusb and FFTW from source and link the SDK system curses
-    instead of the brew one. SoapyAudio needs no backend flags: it uses
-    CoreAudio on Apple platforms unconditionally. The SDRplay API comes
-    from a local install when usable, else a prefix-local .pkg fetch.
+    instead of the brew one. A deployment-target floor also forces
+    libusb from source: bottles track the runner OS and would break the
+    floor check. SoapyAudio needs no backend flags: it uses CoreAudio on
+    Apple platforms unconditionally. The SDRplay API comes from a local
+    install when usable, else a prefix-local .pkg fetch.
     """
     selected = [key for key in SUPPORTED_MODULES if key in set(selected)]
     sdrplay_inc = sdrplay_lib = ""
@@ -2273,7 +2287,8 @@ def build_modules_macos(prefix, config, jobs, selected, dry_run=False,
         sdrplay_inc, sdrplay_lib = sdrplay_api_macos(prefix, dry_run)
     if not selected:
         return
-    if host is None:
+    floor_pinned = env is not None and "MACOSX_DEPLOYMENT_TARGET" in env
+    if host is None and not floor_pinned:
         usb_inc, usb_lib = brew_lib_dirs("libusb-1.0/libusb.h",
                                          "libusb-1.0.dylib", "libusb", prefix,
                                          dry_run)
@@ -2660,7 +2675,7 @@ def run_dmg_package(build_dir, dry_run=False):
 
 
 def build_macos(args, dry_run=False):
-    """Full macOS build: Homebrew deps, source wx/liquid/Soapy, modules, app."""
+    """Full macOS build: Homebrew deps, source liquid/Soapy, modules, app."""
     # brew comes first; cmake arrives via brew, so it is required later.
     for prog in ["brew", "git", "make"]:
         require(prog, dry_run)
@@ -2675,8 +2690,6 @@ def build_macos(args, dry_run=False):
              "ncurses"],
             dry_run=dry_run)
         require("cmake", dry_run)
-        wx_config = build_wx_macos(prefix, args.jobs, dry_run, arch_env,
-                                   host=host)
         build_liquid(prefix, args.jobs, dry_run, arch_env, host=host)
         build_soapy(prefix, args.config, args.jobs, dry_run=dry_run,
                     env=arch_env, host=host)
@@ -2685,13 +2698,9 @@ def build_macos(args, dry_run=False):
                             host=host, env=arch_env)
     else:
         require("cmake", dry_run)
-        wx_config = os.path.join(prefix, "wx", "bin", "wx-config")
     normalize_liquid_macos(prefix, dry_run)
-    if not dry_run and not os.path.exists(wx_config):
-        sys.exit("error: %s missing; run without --skip-deps first" % wx_config)
     soapy_cmake = find_soapysdr_cmake(prefix, dry_run)
     app_env = {"CUBICSDR_MACOS_PREFIX": prefix,
-               "CUBICSDR_WXCONFIG": wx_config,
                "CUBICSDR_SOAPY_CMAKE": soapy_cmake,
                "CMAKE_PREFIX_PATH": prefix}
     app_env.update(arch_env)
@@ -2748,8 +2757,6 @@ def build_appimage(args, dry_run=False):
             % os.path.join(appdir, "usr", "lib"))
         log("+ stage SoapySDR modules into %s"
             % os.path.join(appdir, "usr", "bin", "modules"))
-        log("+ mirror GL fonts into %s"
-            % os.path.join(appdir, "usr", "bin", "fonts"))
         log("+ stage SDRplay API notice into %s"
             % os.path.join(appdir, "usr", "share", "doc", "cubicsdr"))
     else:
@@ -2772,14 +2779,6 @@ def build_appimage(args, dry_run=False):
         for mods in glob.glob(os.path.join(prefix, "lib", "SoapySDR", "modules*")):
             for mod in glob.glob(os.path.join(mods, "*.so")):
                 shutil.copy(mod, moddir)
-        # The GL font loader falls back to exe-relative fonts/; mirror the
-        # installed fonts there as on Windows.
-        fontdir = os.path.join(appdir, "usr", "bin", "fonts")
-        os.makedirs(fontdir, exist_ok=True)
-        for font in glob.glob(os.path.join(appdir, "usr", "share",
-                                            "cubicsdr", "fonts", "*")):
-            if os.path.isfile(font):
-                shutil.copy(font, fontdir)
         # License compliance: the SDRplay notice ships wherever its
         # library does.
         if first_glob([os.path.join(prefix, "lib", "SoapySDR", "modules*",
@@ -2788,9 +2787,10 @@ def build_appimage(args, dry_run=False):
             os.makedirs(docdir, exist_ok=True)
             shutil.copy(os.path.join(ROOT, "docs", "SDRplay-API-NOTICE.txt"),
                         docdir)
-    tool = os.path.join(prefix, "linuxdeploy-x86_64.AppImage")
+    tool = os.path.join(prefix, linuxdeploy_asset())
     if not os.path.exists(tool):
-        download(LINUXDEPLOY_URL, tool, dry_run)
+        download(LINUXDEPLOY_RELEASE + "/" + linuxdeploy_asset(), tool,
+                 dry_run)
     if not dry_run:
         os.chmod(tool, 0o755)
     run([tool, "--appimage-extract-and-run", "--appdir", appdir,
@@ -2799,6 +2799,33 @@ def build_appimage(args, dry_run=False):
          "--output", "appimage"], cwd=os.path.join(ROOT, "build"), dry_run=dry_run,
         env={"APPIMAGE_EXTRACT_AND_RUN": "1",
              "LD_LIBRARY_PATH": os.path.join(prefix, "lib")})
+
+
+def build_spike(args, target, dry_run=False):
+    """Configure and build one experiment under spike/ (standalone project)."""
+    src = os.path.join(ROOT, "spike")
+    main_file = os.path.join(src, "%s_spike.cpp" % args.spike)
+    if not os.path.isfile(main_file):
+        sys.exit("error: unknown spike '%s' (no %s)" % (args.spike, main_file))
+    for prog in ["cmake", "git"]:
+        require(prog, dry_run)
+    build = os.path.join(ROOT, "build", "spike")
+    cmd = ["cmake", "-S", src, "-B", build]
+    cmd += ["-DBGFXSPIKE_PREBUILT_SHADERS=%s" % ("ON" if args.shaders == "prebuilt" else "OFF")]
+    if target == "windows":
+        cmd += ["-G", vs_generator(), "-A", args.arch]
+    else:
+        cmd += ["-DCMAKE_BUILD_TYPE=%s" % args.config]
+    run(cmd, dry_run=dry_run)
+    cmd = ["cmake", "--build", build, "--target", "%s_spike" % args.spike]
+    if target == "windows":
+        cmd += ["--config", args.config, "--parallel", str(args.jobs)]
+        exe = os.path.join(build, args.config, "%s_spike.exe" % args.spike)
+    else:
+        cmd += ["-j", str(args.jobs)]
+        exe = os.path.join(build, "%s_spike" % args.spike)
+    run(cmd, dry_run=dry_run)
+    log("spike binary: %s" % exe)
 
 
 def clean(target, dry_run=False):
@@ -2822,12 +2849,22 @@ def main(argv=None):
         sys.exit("error: --macos-arch is macOS-only")
     if args.macos_min_version is not None and target != "macos":
         sys.exit("error: --macos-min-version is macOS-only")
+    if args.vs_version != 18 and target != "windows":
+        sys.exit("error: --vs-version is Windows-only")
+    global VS_VERSION
+    VS_VERSION = args.vs_version
+    if target == "windows":
+        prefer_vs_cmake()
     pairs = {"deb": "linux", "nsis": "windows", "dmg": "macos", "appimage": "linux"}
     if args.package != "none" and pairs[args.package] != target:
         sys.exit("error: --package %s needs --platform %s"
                  % (args.package, pairs[args.package]))
     if args.clean:
         clean(target, args.dry_run)
+        return 0
+    if args.spike:
+        build_spike(args, target, args.dry_run)
+        log("done")
         return 0
     log("building CubicSDR for %s (%s)" % (target, args.config))
     if target == "windows":
@@ -2839,6 +2876,8 @@ def main(argv=None):
             build_linux(args, args.dry_run)
     elif target == "macos":
         build_macos(args, args.dry_run)
+    if args.run_tests:
+        build_tests(args, target, args.dry_run)
     log("done")
     return 0
 

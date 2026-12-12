@@ -1,6 +1,6 @@
 # Agent Instructions
 
-This is a C++ Software-Defined Radio application (CubicSDR) built with wxWidgets, OpenGL, liquid-dsp, and SoapySDR.
+This is a C++ Software-Defined Radio application (CubicSDR) built with SDL3, bgfx, Dear ImGui, liquid-dsp, and SoapySDR.
 
 ## Project Documentation
 
@@ -8,13 +8,10 @@ This is a C++ Software-Defined Radio application (CubicSDR) built with wxWidgets
 - `docs/PLAN.md` — Index of implementation plans with risk/effort estimates and execution order
 - `docs/design/` — Architecture documentation (signal flow, threading model, modem system)
 - `docs/plans/` — Individual implementation plans for each recommendation:
-  - `modernize-cmake.md` — CMake 2.8 → 3.14+ modernization
+  - `gpu-port.md` — Port history for the bgfx/ImGui/SDL shell (complete)
   - `smart-pointers.md` — Replace raw new/delete with std::unique_ptr
   - `split-appframe.md` — Split monolithic AppFrame.cpp into multiple files
-  - `remove-c4996-suppression.md` — Address unsafe CRT function usage
-  - `replace-reinterpret-cast.md` — Fix undefined behavior in DataTree
   - `update-vendored-deps.md` — Update or replace third-party libraries
-  - `resolve-todos.md` — Address open TODO/FIXME markers
 
 ## Build
 
@@ -27,7 +24,7 @@ Built via `python build.py`, which drives the CMake presets, vendored dependenci
 ## Key Directories
 
 - `src/` — Application source (sdr/, demod/, audio/, visual/, modules/modem/, util/)
-- `external/` — Vendored third-party libraries (lodepng, tinyxml, rtaudio, hamlib, cubicvr2)
+- `external/` — Vendored third-party libraries (lodepng, tinyxml, rtaudio, hamlib)
 - `.circleci/` — CI configuration (the Linux build job runs the C++ unit tests; packaging jobs are tag-gated)
 - `font/` — Bitmap fonts
 - `cmake/` — CMake helper modules

@@ -20,7 +20,7 @@ SDREnumerator (background thread)
 SDRDeviceInfo (per-device capabilities)
     |
     v
-SDRDevicesDialog (UI selection)
+Device overlay (UI selection)
     |
     v
 SDRThread (active device usage)
@@ -160,7 +160,7 @@ SoapySDR devices are configured via key-value argument strings:
 | `label` | Human-readable device label |
 
 **Stream arguments** (stored in `streamArgs`):
-`SDRThread` carries a `SoapySDR::Kwargs streamArgs` member that stores and applies driver-specific stream configuration (the set of possible arguments is declared by the device's `getStreamArgsInfo()`, not by `SDRThread`). When a device is selected in the UI, `SDRDevicesDialog::OnUseSelected()` queries `getStreamArgsInfo(SOAPY_SDR_RX, 0)`, populates the `streamArgs` map from the edited property values, persists them via `DeviceConfig::setStreamOpts()`, and pushes them through `CubicSDR::setStreamArgs()` into `SDRThread::setStreamArgs()`. `SDRThread` itself does not add keys; it applies the selections received from the dialog.
+`SDRThread` carries a `SoapySDR::Kwargs streamArgs` member that stores and applies driver-specific stream configuration (the set of possible arguments is declared by the device's `getStreamArgsInfo()`, not by `SDRThread`). When a device is started in the UI, the overlay start action queries `getStreamArgsInfo(SOAPY_SDR_RX, 0)`, populates the `streamArgs` map from the edited property values, persists them via `DeviceConfig::setStreamOpts()`, and pushes them through `CubicSDR::setStreamArgs()` into `SDRThread::setStreamArgs()`. `SDRThread` itself does not add keys; it applies the selections received from the dialog.
 
 **Device settings** (stored in `DeviceConfig::settings`):
 - Driver-specific settings (e.g., `bias_tee` for RTL-SDR)
@@ -189,7 +189,7 @@ Manual devices are:
 
 ## Device Selection UI
 
-`SDRDevicesDialog` (`src/forms/SDRDevices/`) provides:
+The device overlay (`drawDeviceOverlay`) provides:
 
 - List of all discovered devices (local, remote, manual)
 - Device properties display (general settings, stream settings, antenna, sample rate)
@@ -200,7 +200,8 @@ Manual devices are:
 - Start doubles as Stop while the selected device is active, and leaves the dialog open with Starting/Stopping progress on the status line
 - ESC closes the dialog; double-clicking a device starts it and closes, or just closes when it is already active
 - The startup-shown dialog dismisses on Start; manual re-opens stay open
-- Ctrl+D opens or focuses the dialog from the main window
+- Ctrl+D opens the dialog from the main window
+- The dialog is modal: the app behind stays visible but takes no input until it closes
 - The active device, else the last started one, is pre-selected on open
 
 While modules load, the device tree holds a static "Initializing" placeholder

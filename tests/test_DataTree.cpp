@@ -3,7 +3,9 @@
 
 #include <cstdio>
 #include <cstring>
+#include <fstream>
 #include <set>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -776,6 +778,432 @@ TEST_SUITE("DataTree") {
             for (size_t i = 0; i < in.size(); i++) {
                 CHECK(out[i] == static_cast<int>(in[i]));
             }
+        }
+
+        std::remove(path.c_str());
+    }
+
+    TEST_CASE("attributes round-trip as at-named children") {
+        const std::string path = "datatree_test_tmp.xml";
+        std::remove(path.c_str());
+
+        {
+            DataTree tree("config");
+            DataNode *group = tree.rootNode()->newChild("group");
+            *group->newChild("@name") = std::string("favorites");
+            *group->newChild("@expanded") = std::string("true");
+            CHECK(tree.SaveToFileXML(path));
+        }
+        {
+            std::ifstream saved(path);
+            std::stringstream text;
+            text << saved.rdbuf();
+            CHECK(text.str().find("name=\"favorites\"") != std::string::npos);
+            CHECK(text.str().find("expanded=\"true\"") != std::string::npos);
+        }
+        {
+            DataTree loaded;
+            REQUIRE(loaded.LoadFromFileXML(path));
+            std::vector<DataNode *> found;
+            loaded.rootNode()->findAll("group", found);
+            REQUIRE(found.size() == 1);
+            REQUIRE(found[0]->hasAnother("@name"));
+            std::string name;
+            found[0]->getNext("@name")->element()->get(name);
+            CHECK(name == "favorites");
+            REQUIRE(found[0]->hasAnother("@expanded"));
+            std::string expanded;
+            found[0]->getNext("@expanded")->element()->get(expanded);
+            CHECK(expanded == "true");
+        }
+
+        std::remove(path.c_str());
+    }
+
+    TEST_CASE("numeric attributes decode to numbers") {
+        const std::string path = "datatree_test_tmp.xml";
+        std::remove(path.c_str());
+
+        {
+            std::ofstream out(path);
+            out << "<config><group count=\"42\" /></config>\n";
+        }
+        {
+            DataTree loaded;
+            REQUIRE(loaded.LoadFromFileXML(path));
+            DataNode *group = loaded.rootNode()->child("group");
+            REQUIRE(group->hasAnother("@count"));
+            CHECK(group->getNext("@count")->element()->getInt() == 42);
+        }
+
+        std::remove(path.c_str());
+    }
+
+    TEST_CASE("nested elements round-trip") {
+        const std::string path = "datatree_test_tmp.xml";
+        std::remove(path.c_str());
+
+        {
+            DataTree tree("config");
+            DataNode *window = tree.rootNode()->newChild("window");
+            window->newChild("width")->element()->set(1280);
+            DataNode *nested = window->newChild("nested");
+            nested->newChild("deep")->element()->set(std::string("value"));
+            tree.rootNode()->newChild("top")->element()->set(1.5f);
+            CHECK(tree.SaveToFileXML(path));
+        }
+        {
+            DataTree loaded;
+            REQUIRE(loaded.LoadFromFileXML(path));
+            DataNode *window = loaded.rootNode()->child("window");
+            CHECK(window->child("width")->element()->getInt() == 1280);
+            std::string deep;
+            window->child("nested")->child("deep")->element()->get(deep);
+            CHECK(deep == "value");
+            float top = 0.0f;
+            loaded.rootNode()->child("top")->element()->get(top);
+            CHECK(top == doctest::Approx(1.5f).epsilon(1e-5));
+        }
+
+        std::remove(path.c_str());
+    }
+
+    TEST_CASE("empty elements load as null") {
+        const std::string path = "datatree_test_tmp.xml";
+        std::remove(path.c_str());
+
+        {
+            DataTree tree("config");
+            tree.rootNode()->newChild("empty");
+            CHECK(tree.SaveToFileXML(path));
+        }
+        {
+            DataTree loaded;
+            REQUIRE(loaded.LoadFromFileXML(path));
+            std::vector<DataNode *> found;
+            loaded.rootNode()->findAll("empty", found);
+            REQUIRE(found.size() == 1);
+            CHECK(found[0]->element()->getDataType() == DataElement::Type::DATA_NULL);
+            std::string out = "x";
+            found[0]->element()->get(out);
+            CHECK(out.empty());
+        }
+
+        std::remove(path.c_str());
+    }
+
+    TEST_CASE("special characters survive XML") {
+        const std::string path = "datatree_test_tmp.xml";
+        std::remove(path.c_str());
+
+        const std::string in = "<tag> & \"quoted\" 'apos'";
+        {
+            DataTree tree("config");
+            tree.rootNode()->newChild("text")->element()->set(in);
+            CHECK(tree.SaveToFileXML(path));
+        }
+        {
+            DataTree loaded;
+            REQUIRE(loaded.LoadFromFileXML(path));
+            std::vector<DataNode *> found;
+            loaded.rootNode()->findAll("text", found);
+            REQUIRE(found.size() == 1);
+            std::string out;
+            found[0]->element()->get(out);
+            CHECK(out == in);
+        }
+
+        std::remove(path.c_str());
+    }
+
+    TEST_CASE("padded strings round-trip exactly") {
+        const std::string path = "datatree_test_tmp.xml";
+        std::remove(path.c_str());
+
+        const std::string in = "  padded  ";
+        {
+            DataTree tree("config");
+            tree.rootNode()->newChild("text")->element()->set(in);
+            CHECK(tree.SaveToFileXML(path));
+        }
+        {
+            DataTree loaded;
+            REQUIRE(loaded.LoadFromFileXML(path));
+            std::vector<DataNode *> found;
+            loaded.rootNode()->findAll("text", found);
+            REQUIRE(found.size() == 1);
+            std::string out;
+            found[0]->element()->get(out);
+            CHECK(out == in);
+        }
+
+        std::remove(path.c_str());
+    }
+
+    TEST_CASE("comments and declarations are ignored on load") {
+        const std::string path = "datatree_test_tmp.xml";
+        std::remove(path.c_str());
+
+        {
+            std::ofstream out(path);
+            out << "<?xml version=\"1.0\" ?>\n";
+            out << "<!-- a comment -->\n";
+            out << "<config>\n";
+            out << "  <!-- another -->\n";
+            out << "  <answer>42</answer>\n";
+            out << "</config>\n";
+        }
+        {
+            DataTree loaded;
+            REQUIRE(loaded.LoadFromFileXML(path));
+            CHECK(loaded.rootNode()->getName() == "config");
+            CHECK(loaded.rootNode()->child("answer")->element()->getInt() == 42);
+        }
+
+        std::remove(path.c_str());
+    }
+
+    TEST_CASE("empty string vectors load as null") {
+        const std::string path = "datatree_test_tmp.xml";
+        std::remove(path.c_str());
+
+        {
+            DataTree tree("config");
+            tree.rootNode()->newChild("words")->element()->set(std::vector<std::string>());
+            CHECK(tree.SaveToFileXML(path));
+        }
+        {
+            DataTree loaded;
+            REQUIRE(loaded.LoadFromFileXML(path));
+            std::vector<DataNode *> found;
+            loaded.rootNode()->findAll("words", found);
+            REQUIRE(found.size() == 1);
+            CHECK(found[0]->element()->getDataType() == DataElement::Type::DATA_NULL);
+        }
+
+        std::remove(path.c_str());
+    }
+
+    TEST_CASE("single-element int vectors load as scalars") {
+        const std::string path = "datatree_test_tmp.xml";
+        std::remove(path.c_str());
+
+        {
+            DataTree tree("config");
+            tree.rootNode()->newChild("one")->element()->set(std::vector<int>{5});
+            CHECK(tree.SaveToFileXML(path));
+        }
+        {
+            DataTree loaded;
+            REQUIRE(loaded.LoadFromFileXML(path));
+            std::vector<DataNode *> found;
+            loaded.rootNode()->findAll("one", found);
+            REQUIRE(found.size() == 1);
+            CHECK(found[0]->element()->getDataType() == DataElement::Type::DATA_INT);
+            CHECK(found[0]->element()->getInt() == 5);
+        }
+
+        std::remove(path.c_str());
+    }
+
+    TEST_CASE("small int vectors load as char vectors") {
+        const std::string path = "datatree_test_tmp.xml";
+        std::remove(path.c_str());
+
+        {
+            DataTree tree("config");
+            tree.rootNode()->newChild("small")->element()->set(std::vector<int>{1, 2, 3});
+            CHECK(tree.SaveToFileXML(path));
+        }
+        {
+            DataTree loaded;
+            REQUIRE(loaded.LoadFromFileXML(path));
+            std::vector<DataNode *> found;
+            loaded.rootNode()->findAll("small", found);
+            REQUIRE(found.size() == 1);
+            CHECK(found[0]->element()->getDataType() == DataElement::Type::DATA_CHAR_VECTOR);
+            std::vector<int> out;
+            found[0]->element()->get(out);
+            const std::vector<int> expected{1, 2, 3};
+            CHECK(out == expected);
+        }
+
+        std::remove(path.c_str());
+    }
+
+    TEST_CASE("scalar integers narrow to the smallest fitting type") {
+        const std::string path = "datatree_test_tmp.xml";
+        std::remove(path.c_str());
+
+        {
+            DataTree tree("config");
+            tree.rootNode()->newChild("as_long")->element()->set(42L);
+            tree.rootNode()->newChild("neg")->element()->set(-5);
+            tree.rootNode()->newChild("big")->element()->set(10000000000LL);
+            CHECK(tree.SaveToFileXML(path));
+        }
+        {
+            DataTree loaded;
+            REQUIRE(loaded.LoadFromFileXML(path));
+            std::vector<DataNode *> found;
+            loaded.rootNode()->findAll("as_long", found);
+            REQUIRE(found.size() == 1);
+            CHECK(found[0]->element()->getDataType() == DataElement::Type::DATA_INT);
+            CHECK(found[0]->element()->getInt() == 42);
+
+            found.clear();
+            loaded.rootNode()->findAll("neg", found);
+            REQUIRE(found.size() == 1);
+            CHECK(found[0]->element()->getInt() == -5);
+
+            found.clear();
+            loaded.rootNode()->findAll("big", found);
+            REQUIRE(found.size() == 1);
+            // Narrowing follows platform long width: 64-bit long keeps
+            // DATA_LONG, 32-bit long falls through to DATA_LONGLONG.
+            DataElement::Type bigType = found[0]->element()->getDataType();
+            CHECK((bigType == DataElement::Type::DATA_LONG
+                || bigType == DataElement::Type::DATA_LONGLONG));
+            CHECK(found[0]->element()->getLongLong() == 10000000000LL);
+        }
+
+        std::remove(path.c_str());
+    }
+
+    TEST_CASE("inexact floats round-trip approximately") {
+        const std::string path = "datatree_test_tmp.xml";
+        std::remove(path.c_str());
+
+        {
+            DataTree tree("config");
+            tree.rootNode()->newChild("approx")->element()->set(0.1f);
+            CHECK(tree.SaveToFileXML(path));
+        }
+        {
+            DataTree loaded;
+            REQUIRE(loaded.LoadFromFileXML(path));
+            std::vector<DataNode *> found;
+            loaded.rootNode()->findAll("approx", found);
+            REQUIRE(found.size() == 1);
+            float out = 0.0f;
+            found[0]->element()->get(out);
+            CHECK(out == doctest::Approx(0.1f).epsilon(1e-5));
+        }
+
+        std::remove(path.c_str());
+    }
+
+    TEST_CASE("unnamed roots save as root") {
+        const std::string path = "datatree_test_tmp.xml";
+        std::remove(path.c_str());
+
+        {
+            DataTree tree;
+            tree.rootNode()->newChild("a")->element()->set(1);
+            CHECK(tree.SaveToFileXML(path));
+        }
+        {
+            DataTree loaded;
+            REQUIRE(loaded.LoadFromFileXML(path));
+            CHECK(loaded.rootNode()->getName() == "root");
+            CHECK(loaded.rootNode()->child("a")->element()->getInt() == 1);
+        }
+
+        std::remove(path.c_str());
+    }
+
+    TEST_CASE("malformed XML fails to load") {
+        const std::string path = "datatree_test_tmp.xml";
+        std::remove(path.c_str());
+
+        {
+            std::ofstream out(path);
+            out << "<config><unclosed></config>\n";
+        }
+        {
+            DataTree loaded;
+            CHECK_FALSE(loaded.LoadFromFileXML(path));
+        }
+
+        std::remove(path.c_str());
+    }
+
+    TEST_CASE("same-name siblings round-trip") {
+        const std::string path = "datatree_test_tmp.xml";
+        std::remove(path.c_str());
+
+        {
+            DataTree tree("config");
+            tree.rootNode()->newChild("item")->element()->set(1);
+            tree.rootNode()->newChild("item")->element()->set(2);
+            CHECK(tree.SaveToFileXML(path));
+        }
+        {
+            DataTree loaded;
+            REQUIRE(loaded.LoadFromFileXML(path));
+            CHECK(loaded.rootNode()->numChildren("item") == 2);
+            CHECK(loaded.rootNode()->child("item", 0)->element()->getInt() == 1);
+            CHECK(loaded.rootNode()->child("item", 1)->element()->getInt() == 2);
+        }
+
+        std::remove(path.c_str());
+    }
+
+    TEST_CASE("utf8 strings round-trip byte-identical") {
+        const std::string path = "datatree_test_tmp.xml";
+        std::remove(path.c_str());
+
+        const std::string in = "caf\xc3\xa9 \xe2\x82\xac";
+        {
+            DataTree tree("config");
+            tree.rootNode()->newChild("text")->element()->set(in);
+            CHECK(tree.SaveToFileXML(path));
+        }
+        {
+            DataTree loaded;
+            REQUIRE(loaded.LoadFromFileXML(path));
+            std::vector<DataNode *> found;
+            loaded.rootNode()->findAll("text", found);
+            REQUIRE(found.size() == 1);
+            std::string out;
+            found[0]->element()->get(out);
+            CHECK(out == in);
+        }
+
+        std::remove(path.c_str());
+    }
+
+    TEST_CASE("bookmark-shaped documents load") {
+        const std::string path = "datatree_test_tmp.xml";
+        std::remove(path.c_str());
+
+        {
+            std::ofstream out(path);
+            out << "<?xml version=\"1.0\" ?>\n";
+            out << "<bookmarks>\n";
+            out << "  <group name=\"favorites\" expanded=\"true\">\n";
+            out << "    <range>\n";
+            out << "      <a>88000000</a>\n";
+            out << "      <b>108000000</b>\n";
+            out << "      <mode>FMS</mode>\n";
+            out << "    </range>\n";
+            out << "  </group>\n";
+            out << "</bookmarks>\n";
+        }
+        {
+            DataTree loaded;
+            REQUIRE(loaded.LoadFromFileXML(path));
+            DataNode *group = loaded.rootNode()->child("group");
+            std::string name;
+            REQUIRE(group->hasAnother("@name"));
+            group->getNext("@name")->element()->get(name);
+            CHECK(name == "favorites");
+            DataNode *range = group->child("range");
+            CHECK(range->child("a")->element()->getInt() == 88000000);
+            CHECK(range->child("b")->element()->getInt() == 108000000);
+            std::string mode;
+            range->child("mode")->element()->get(mode);
+            CHECK(mode == "FMS");
         }
 
         std::remove(path.c_str());

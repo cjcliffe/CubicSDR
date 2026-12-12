@@ -20,17 +20,24 @@ staged alongside it on Windows.
 Install these before the first run; everything else is built from source.
 
 - All platforms: Python 3, CMake, git.
-- Windows: Visual Studio 2022 with the C++ workload plus the "C++ Clang
+- Windows: Visual Studio 2026 with the C++ workload plus the "C++ Clang
   Compiler for Windows" component (liquid-dsp builds from source with
   clang-cl). NSIS is needed only for `--package nsis` and is picked up
   from its default install location.
 - Linux: `cmake`, `git`, `make`, plus the development packages (the
-  CI config lists the exact set: build tools, pulseaudio/GTK/OpenGL
-  headers, hamlib, wxWidgets, and SoapySDR). Install them yourself
+  CI config lists the exact set: build tools, pulseaudio/X11/Wayland/OpenGL
+  headers, hamlib, and SoapySDR). Install them yourself
   with apt; the script never installs system packages. Pass
-  `--build-deps` to build wxWidgets, liquid-dsp, and SoapySDR from
+  `--build-deps` to build liquid-dsp and SoapySDR from
   source instead (liquid-dsp is always built from source, since it is
   not packaged).
+  On Wayland-capable systems (detected via `wayland-client`), also
+  install `libdecor-0-dev` and a decoration plugin
+  (`libdecor-0-plugin-1-cairo` or `libdecor-0-plugin-1-gtk`). SDL uses
+  libdecor to draw client-side decorations on Wayland, and compositors
+  that do not provide server-side decorations (GNOME) otherwise show the
+  window with no title bar. Configuration fails when either is missing;
+  set `CUBICSDR_NO_LIBDECOR=1` to build without them.
 - macOS: the script installs its dependencies itself via Homebrew.
 
 ## Useful options
@@ -59,6 +66,9 @@ Install these before the first run; everything else is built from source.
   using system packages; the slow, fully controlled variant.
 - `--skip-app` (Windows): rebuild modules and restage them without
   reconfiguring the application; the fast loop for module work.
+- `--run-tests`: configure a separate `build/tests` directory, build
+  the `cubicsdr_tests` target, and run it with `ctest` after the
+  platform build.
 - `--clean`: remove the `build/` tree. `--deps-prefix`: relocate
   `build/deps`. `--arch x64|Win32`, `--config Release|Debug`,
   `--jobs N` behave as expected.

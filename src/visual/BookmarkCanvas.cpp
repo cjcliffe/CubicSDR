@@ -1,0 +1,964 @@
+// Copyright (c) Charles J. Cliffe
+// SPDX-License-Identifier: GPL-2.0+
+
+#include "BookmarkCanvas.h"
+
+#include <imgui.h>
+
+#include "ui/imgui/UiTheme.h"
+#include "ui/imgui/imgui_draw_util.h"
+#include "CubicSDR.h"
+#include "AppFrame.h"
+#include "FontScale.h"
+#include "Frequency.h"
+#include "StringUtil.h"
+#include "ui/imgui/DialogState.h"
+
+
+#include <chrono>
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+
+namespace {
+
+const float kSearchH = 28.0f;
+const float kPropsH = 166.0f;
+const float kIndent = 18.0f;
+const float kValH = 20.0f;
+const float kBtnH = 26.0f;
+const float kFontPx = 15.0f;
+
+BookmarkRangeEntryPtr makeActiveRangeEntry();
+
+std::string rangeConfirmName(const BookmarkRangeEntryPtr &rangeEnt) {
+    std::wstring name = rangeEnt->label;
+
+    if (name.length() == 0) {
+        return frequencyToStr(rangeEnt->startFreq) + " - " + frequencyToStr(rangeEnt->endFreq);
+    }
+
+    return wstringToUtf8(name);
+}
+
+BookmarkRangeEntryPtr makeActiveRangeEntry() {
+    BookmarkRangeEntryPtr re(new BookmarkRangeEntry);
+
+    re->startFreq =
+        GetCubicSDR().getAppFrame()->getViewCenterFreq() - (GetCubicSDR().getAppFrame()->getViewBandwidth() / 2);
+    re->endFreq =
+        GetCubicSDR().getAppFrame()->getViewCenterFreq() + (GetCubicSDR().getAppFrame()->getViewBandwidth() / 2);
+
+    re->freq = (re->startFreq + re->endFreq) / 2;
+
+    return re;
+}
+
+std::string ptrToken(const void *p, char prefix) {
+    char buf[32];
+    std::snprintf(buf, sizeof(buf), "%c%llx", prefix, (unsigned long long)(uintptr_t)p);
+    return buf;
+}
+
+} // namespace
+
+BookmarkCanvas::BookmarkCanvas() : PanelView() {
+}
+
+BookmarkCanvas::~BookmarkCanvas() = default;
+
+void BookmarkCanvas::updateActiveList() {
+    doUpdate.store(true);
+}
+
+void BookmarkCanvas::updateActiveLabels() {
+    doUpdate.store(true);
+}
+
+void BookmarkCanvas::updateBookmarks() {
+    doUpdate.store(true);
+}
+
+void BookmarkCanvas::updateBookmarks(const std::string & /*group*/) {
+    doUpdate.store(true);
+}
+
+bool BookmarkCanvas::getExpandState(const std::string &branch) {
+    if (branch == "active") {
+        return branchExpanded[(int)BookmarkTree::Branch::Active];
+    }
+    if (branch == "bookmark") {
+        return branchExpanded[(int)BookmarkTree::Branch::Bookmarks];
+    }
+    if (branch == "recent") {
+        return branchExpanded[(int)BookmarkTree::Branch::Recent];
+    }
+    if (branch == "range") {
+        return branchExpanded[(int)BookmarkTree::Branch::Ranges];
+    }
+    return true;
+}
+
+void BookmarkCanvas::setExpandState(const std::string &branch, bool expanded) {
+    if (branch == "active") {
+        branchExpanded[(int)BookmarkTree::Branch::Active] = expanded;
+    } else if (branch == "bookmark") {
+        branchExpanded[(int)BookmarkTree::Branch::Bookmarks] = expanded;
+    } else if (branch == "recent") {
+        branchExpanded[(int)BookmarkTree::Branch::Recent] = expanded;
+    } else if (branch == "range") {
+        branchExpanded[(int)BookmarkTree::Branch::Ranges] = expanded;
+    } else {
+        return;
+    }
+    doUpdate.store(true);
+}
+
+void BookmarkCanvas::updateTheme() {
+}
+
+void BookmarkCanvas::pollUpdates() {
+    if (doUpdate.exchange(false)) {
+        rebuild();
+    }
+}
+
+bool BookmarkCanvas::capturesKeys() const {
+    return labelEditing || searchActive;
+}
+
+void BookmarkCanvas::commitEditors() {
+    if (labelEditing) {
+        commitLabel();
+    }
+    searchActive = false;
+}
+
+void BookmarkCanvas::rebuild() {
+    using namespace BookmarkTree;
+    input = TreeInput();
+    demods.clear();
+    bookmarks.clear();
+    recents.clear();
+    ranges.clear();
+
+    BookmarkMgr &mgr = GetCubicSDR().getBookmarkMgr();
+    for (const auto &demod : GetCubicSDR().getDemodMgr().getOrderedDemodulators(false)) {
+        EntryIn e;
+        e.type = ItemType::Active;
+        e.token = ptrToken(demod.get(), 'd');
+        e.label = BookmarkMgr::getActiveDisplayName(demod);
+        std::string freqStr = frequencyToStr(demod->getFrequency());
+        std::string bwStr = frequencyToStr(demod->getBandwidth());
+        e.matchText = e.label + L" " + demod->getDemodulatorUserLabel() + L" "
+            + std::to_wstring(demod->getFrequency()) + L" " + utf8ToWstring(freqStr) + L" "
+            + utf8ToWstring(bwStr) + L" " + utf8ToWstring(demod->getDemodulatorType());
+        e.recording = demod->isRecording();
+        input.active.push_back(e);
+        demods[e.token] = demod;
+    }
+
+    BookmarkNames groupNames;
+    mgr.getGroups(groupNames);
+    for (const auto &name : groupNames) {
+        GroupIn g;
+        g.name = name;
+        g.expanded = mgr.getExpandState(name);
+        BookmarkList list = mgr.getBookmarks(name);
+        for (const auto &be : list) {
+            EntryIn e;
+            e.type = ItemType::Bookmark;
+            e.token = ptrToken(be.get(), 'b');
+            e.label = BookmarkMgr::getBookmarkEntryDisplayName(be);
+            std::string freqStr = frequencyToStr(be->frequency);
+            std::string bwStr = frequencyToStr(be->bandwidth);
+            e.matchText = e.label + L" " + be->label + L" " + std::to_wstring(be->frequency) + L" "
+                + utf8ToWstring(freqStr) + L" " + utf8ToWstring(bwStr) + L" " + utf8ToWstring(be->type);
+            g.entries.push_back(e);
+            bookmarks[e.token] = be;
+        }
+        input.groups.push_back(g);
+    }
+
+    BookmarkList recentList = mgr.getRecents();
+    for (const auto &be : recentList) {
+        EntryIn e;
+        e.type = ItemType::Recent;
+        e.token = ptrToken(be.get(), 'r');
+        std::wstring labelVal;
+        be->node->child("user_label")->element()->get(labelVal);
+        if (labelVal.empty()) {
+            labelVal = utf8ToWstring(frequencyToStr(be->frequency) + " " + be->type);
+        }
+        e.label = labelVal;
+        std::string freqStr = frequencyToStr(be->frequency);
+        std::string bwStr = frequencyToStr(be->bandwidth);
+        e.matchText = e.label + L" " + std::to_wstring(be->frequency) + L" " + utf8ToWstring(freqStr)
+            + L" " + utf8ToWstring(bwStr) + L" " + utf8ToWstring(be->type);
+        input.recent.push_back(e);
+        recents[e.token] = be;
+    }
+
+    BookmarkRangeList rangeList = mgr.getRanges();
+    for (const auto &re : rangeList) {
+        EntryIn e;
+        e.type = ItemType::Range;
+        e.token = ptrToken(re.get(), 'g');
+        e.label = re->label;
+        if (e.label.empty()) {
+            e.label = utf8ToWstring(frequencyToStr(re->startFreq) + " - " + frequencyToStr(re->endFreq));
+        }
+        input.ranges.push_back(e);
+        ranges[e.token] = re;
+    }
+
+    for (int i = 0; i < 4; i++) {
+        input.branchExpanded[i] = branchExpanded[i];
+    }
+    std::string searchUtf8 = searchBuf;
+    input.keywords = parseKeywords(std::wstring(searchUtf8.begin(), searchUtf8.end()));
+    if (sel >= 0 && sel < (int)rows.size()) {
+        hints.prevToken = rows[(size_t)sel].token;
+    } else {
+        hints.prevToken.clear();
+    }
+    DemodulatorInstancePtr current = GetCubicSDR().getDemodMgr().getCurrentModem();
+    hints.autoToken = current ? ptrToken(current.get(), 'd') : "";
+    rows = buildRows(input);
+    sel = resolveSelection(rows, hints);
+    hints.focusToken.clear();
+    hints.prevToken.clear();
+}
+
+std::wstring BookmarkCanvas::labelFor(const std::string &token, BookmarkTree::ItemType type) const {
+    using namespace BookmarkTree;
+    if (type == ItemType::Active) {
+        auto it = demods.find(token);
+        return it != demods.end() ? it->second->getDemodulatorUserLabel() : L"";
+    }
+    if (type == ItemType::Bookmark) {
+        auto it = bookmarks.find(token);
+        return it != bookmarks.end() ? it->second->label : L"";
+    }
+    if (type == ItemType::Recent) {
+        auto it = recents.find(token);
+        if (it == recents.end()) {
+            return L"";
+        }
+        std::wstring label;
+        it->second->node->child("user_label")->element()->get(label);
+        return label;
+    }
+    if (type == ItemType::Range) {
+        auto it = ranges.find(token);
+        return it != ranges.end() ? it->second->label : L"";
+    }
+    return L"";
+}
+
+std::string BookmarkCanvas::freqFor(const std::string &token, BookmarkTree::ItemType type) const {
+    using namespace BookmarkTree;
+    if (type == ItemType::Active) {
+        auto it = demods.find(token);
+        return it != demods.end() ? frequencyToStr(it->second->getFrequency()) : "";
+    }
+    if (type == ItemType::Bookmark) {
+        auto it = bookmarks.find(token);
+        return it != bookmarks.end() ? frequencyToStr(it->second->frequency) : "";
+    }
+    if (type == ItemType::Recent) {
+        auto it = recents.find(token);
+        return it != recents.end() ? frequencyToStr(it->second->frequency) : "";
+    }
+    if (type == ItemType::Range) {
+        auto it = ranges.find(token);
+        if (it == ranges.end()) {
+            return "";
+        }
+        return frequencyToStr(it->second->startFreq) + " - " + frequencyToStr(it->second->endFreq);
+    }
+    return "";
+}
+
+std::string BookmarkCanvas::bwFor(const std::string &token, BookmarkTree::ItemType type) const {
+    using namespace BookmarkTree;
+    if (type == ItemType::Active) {
+        auto it = demods.find(token);
+        return it != demods.end() ? frequencyToStr(it->second->getBandwidth()) : "";
+    }
+    if (type == ItemType::Bookmark) {
+        auto it = bookmarks.find(token);
+        return it != bookmarks.end() ? frequencyToStr(it->second->bandwidth) : "";
+    }
+    if (type == ItemType::Recent) {
+        auto it = recents.find(token);
+        return it != recents.end() ? frequencyToStr(it->second->bandwidth) : "";
+    }
+    return "";
+}
+
+std::string BookmarkCanvas::modeFor(const std::string &token, BookmarkTree::ItemType type) const {
+    using namespace BookmarkTree;
+    if (type == ItemType::Active) {
+        auto it = demods.find(token);
+        return it != demods.end() ? it->second->getDemodulatorType() : "";
+    }
+    if (type == ItemType::Bookmark) {
+        auto it = bookmarks.find(token);
+        return it != bookmarks.end() ? it->second->type : "";
+    }
+    if (type == ItemType::Recent) {
+        auto it = recents.find(token);
+        return it != recents.end() ? it->second->type : "";
+    }
+    return "";
+}
+
+void BookmarkCanvas::selectRow(int row) {
+    using namespace BookmarkTree;
+    sel = row;
+    if (row < 0 || row >= (int)rows.size()) {
+        return;
+    }
+    const TreeRow &r = rows[(size_t)row];
+    PropsFields f = propsFieldsFor(r.type, r.branch);
+    if (f.showLabel) {
+        std::wstring initial;
+        if (r.type == ItemType::Group) {
+            initial = std::wstring(r.group.begin(), r.group.end());
+        } else if (r.type != ItemType::Branch) {
+            initial = labelFor(r.token, r.type);
+        }
+        std::string seeded = wstringToUtf8(initial);
+        std::strncpy(labelBuf, seeded.c_str(), sizeof(labelBuf) - 1);
+        labelBuf[sizeof(labelBuf) - 1] = '\0';
+        committedLabel = labelBuf;
+        labelEpoch++;
+    }
+}
+
+void BookmarkCanvas::activateRow(int row) {
+    using namespace BookmarkTree;
+    if (row < 0 || row >= (int)rows.size()) {
+        return;
+    }
+    const TreeRow &r = rows[(size_t)row];
+    if (r.type == ItemType::Active) {
+        auto it = demods.find(r.token);
+        if (it != demods.end() && !it->second->isActive()) {
+            GetCubicSDR().setFrequency(it->second->getFrequency());
+            GetCubicSDR().getDemodMgr().setActiveDemodulator(it->second);
+        }
+    } else if (r.type == ItemType::Bookmark || r.type == ItemType::Recent) {
+        auto it = r.type == ItemType::Bookmark ? bookmarks.find(r.token) : recents.find(r.token);
+        auto &map = r.type == ItemType::Bookmark ? bookmarks : recents;
+        if (it != map.end()) {
+            if (r.type == ItemType::Recent) {
+                GetCubicSDR().getBookmarkMgr().removeRecent(it->second);
+            }
+            activateBookmark(it->second);
+        }
+    } else if (r.type == ItemType::Range) {
+        auto it = ranges.find(r.token);
+        if (it != ranges.end()) {
+            activateRange(it->second);
+        }
+    }
+}
+
+void BookmarkCanvas::activateBookmark(const BookmarkEntryPtr &bmEnt) {
+    DemodulatorInstancePtr matchingDemod = GetCubicSDR().getDemodMgr().getLastDemodulatorWith(
+        bmEnt->type, bmEnt->label, bmEnt->frequency, bmEnt->bandwidth);
+    if (matchingDemod == nullptr) {
+        matchingDemod = GetCubicSDR().getDemodMgr().loadInstance(bmEnt->node);
+        matchingDemod->run();
+        GetCubicSDR().notifyDemodulatorsChanged();
+    }
+    matchingDemod->setActive(true);
+    long long freq = matchingDemod->getFrequency();
+    long long currentFreq = GetCubicSDR().getFrequency();
+    long long currentRate = GetCubicSDR().getSampleRate();
+    if ((abs(freq - currentFreq) > currentRate / 2) || (abs(currentFreq - freq) > currentRate / 2)) {
+        GetCubicSDR().setFrequency(freq);
+    }
+    hints.focusToken = ptrToken(matchingDemod.get(), 'd');
+    GetCubicSDR().getDemodMgr().setActiveDemodulator(matchingDemod);
+    updateActiveList();
+}
+
+void BookmarkCanvas::activateRange(const BookmarkRangeEntryPtr &rangeEnt) {
+    GetCubicSDR().setFrequency(rangeEnt->freq);
+    long long rangeCenter = rangeEnt->startFreq + (rangeEnt->endFreq - rangeEnt->startFreq) / 2;
+    long long rangeWidth = rangeEnt->endFreq - rangeEnt->startFreq;
+    long long maxViewWidth = GetCubicSDR().getSampleRate();
+    if (maxViewWidth > 0 && rangeWidth > maxViewWidth) {
+        rangeWidth = maxViewWidth;
+    }
+    GetCubicSDR().getAppFrame()->setViewState(rangeCenter, (int)rangeWidth);
+}
+
+void BookmarkCanvas::removeRow(int row) {
+    using namespace BookmarkTree;
+    if (row < 0 || row >= (int)rows.size()) {
+        return;
+    }
+    const TreeRow &r = rows[(size_t)row];
+    if (r.type == ItemType::Active) {
+        auto it = demods.find(r.token);
+        if (it != demods.end()) {
+            GetCubicSDR().getBookmarkMgr().removeActive(it->second);
+            GetCubicSDR().getBookmarkMgr().updateActiveList();
+        }
+    } else if (r.type == ItemType::Bookmark) {
+        auto it = bookmarks.find(r.token);
+        if (it != bookmarks.end()) {
+            BookmarkEntryPtr entry = it->second;
+            deferAction([entry]() {
+                std::wstring displayName = BookmarkMgr::getBookmarkEntryDisplayName(entry);
+                std::string msg = "Are you sure you want to remove the bookmark\n '"
+                    + wstringToUtf8(displayName) + "'?";
+                openConfirm("Remove Bookmark?", msg, [entry]() {
+                    GetCubicSDR().getBookmarkMgr().removeBookmark(entry);
+                    GetCubicSDR().getBookmarkMgr().updateBookmarks();
+                });
+            });
+        }
+    } else if (r.type == ItemType::Recent) {
+        auto it = recents.find(r.token);
+        if (it != recents.end()) {
+            GetCubicSDR().getBookmarkMgr().removeRecent(it->second);
+            GetCubicSDR().getBookmarkMgr().updateActiveList();
+        }
+    } else if (r.type == ItemType::Group) {
+        std::string group = r.group;
+        deferAction([group]() {
+            std::string msg = "Warning: Are you sure you want to remove the group\n '" + group
+                + "' AND ALL BOOKMARKS WITHIN IT?";
+            openConfirm("Remove Group?", msg, [group]() {
+                GetCubicSDR().getBookmarkMgr().removeGroup(group);
+                GetCubicSDR().getBookmarkMgr().updateBookmarks();
+                GetCubicSDR().getBookmarkMgr().updateActiveList();
+            });
+        });
+    } else if (r.type == ItemType::Range) {
+        auto it = ranges.find(r.token);
+        if (it != ranges.end()) {
+            BookmarkRangeEntryPtr entry = it->second;
+            deferAction([entry]() {
+                std::string msg = "Are you sure you want to remove the range\n '"
+                    + rangeConfirmName(entry) + "'?";
+                openConfirm("Remove Range?", msg, [entry]() {
+                    GetCubicSDR().getBookmarkMgr().removeRange(entry);
+                    GetCubicSDR().getBookmarkMgr().updateActiveList();
+                });
+            });
+        }
+    }
+}
+
+void BookmarkCanvas::commitLabel() {
+    using namespace BookmarkTree;
+    if (sel < 0 || sel >= (int)rows.size()) {
+        return;
+    }
+    const TreeRow &r = rows[(size_t)sel];
+    if (r.type == ItemType::Branch) {
+        return;
+    }
+    committedLabel = labelBuf;
+    std::wstring value = utf8ToWstring(labelBuf);
+    if (r.type == ItemType::Active) {
+        auto it = demods.find(r.token);
+        if (it != demods.end() && value != it->second->getDemodulatorUserLabel()) {
+            it->second->setDemodulatorUserLabel(value);
+            GetCubicSDR().getBookmarkMgr().updateActiveList();
+        }
+    } else if (r.type == ItemType::Bookmark || r.type == ItemType::Recent) {
+        auto &map = r.type == ItemType::Bookmark ? bookmarks : recents;
+        auto it = map.find(r.token);
+        if (it != map.end() && value != it->second->label) {
+            it->second->label = value;
+            it->second->node->child("user_label")->element()->set(value);
+            if (r.type == ItemType::Bookmark) {
+                GetCubicSDR().getBookmarkMgr().updateBookmarks();
+            } else {
+                GetCubicSDR().getBookmarkMgr().updateActiveList();
+            }
+        }
+    } else if (r.type == ItemType::Range) {
+        auto it = ranges.find(r.token);
+        if (it != ranges.end() && value != it->second->label) {
+            it->second->label = value;
+            GetCubicSDR().getBookmarkMgr().updateActiveList();
+        }
+    } else if (r.type == ItemType::Group) {
+        if (labelBuf[0] != '\0' && labelBuf != r.group) {
+            GetCubicSDR().getBookmarkMgr().renameGroup(r.group, labelBuf);
+            hints.focusToken = "group:" + std::string(labelBuf);
+            GetCubicSDR().getBookmarkMgr().updateBookmarks();
+        }
+    }
+}
+
+void BookmarkCanvas::pressButton(BookmarkTree::PropButton id) {
+    using namespace BookmarkTree;
+    if (sel < 0 || sel >= (int)rows.size()) {
+        return;
+    }
+    const TreeRow &r = rows[(size_t)sel];
+    switch (id) {
+    case PropButton::GroupChoice:
+        break;
+    case PropButton::StartRecording: {
+        auto it = demods.find(r.token);
+        if (it != demods.end() && !it->second->isRecording() && GetCubicSDR().getConfig()->verifyRecordingPath()) {
+            it->second->setRecording(true);
+            GetCubicSDR().getBookmarkMgr().updateActiveList();
+        }
+        break;
+    }
+    case PropButton::StopRecording: {
+        auto it = demods.find(r.token);
+        if (it != demods.end() && it->second->isRecording()) {
+            it->second->setRecording(false);
+            GetCubicSDR().getBookmarkMgr().updateActiveList();
+        }
+        break;
+    }
+    case PropButton::RemoveActive:
+    case PropButton::RemoveBookmark:
+    case PropButton::RemoveRecent:
+    case PropButton::RemoveGroup:
+    case PropButton::RemoveRange:
+        removeRow(sel);
+        break;
+    case PropButton::ActivateBookmark:
+    case PropButton::ActivateRecent:
+        activateRow(sel);
+        break;
+    case PropButton::AddGroup:
+        addGroupHere("Group " + std::to_string(rows.size() + 1));
+        break;
+    case PropButton::ClearRecents:
+        GetCubicSDR().getBookmarkMgr().clearRecents();
+        GetCubicSDR().getBookmarkMgr().updateActiveList();
+        break;
+    case PropButton::GoToRange:
+        activateRow(sel);
+        break;
+    case PropButton::UpdateRange: {
+        auto it = ranges.find(r.token);
+        if (it != ranges.end()) {
+            BookmarkRangeEntryPtr entry = it->second;
+            deferAction([entry]() {
+                std::string msg = "Are you sure you want to update the range\n '"
+                    + rangeConfirmName(entry) + "' to the active range?";
+                openConfirm("Update Range?", msg, [entry]() {
+                    BookmarkRangeEntryPtr ue = makeActiveRangeEntry();
+                    entry->freq = ue->freq;
+                    entry->startFreq = ue->startFreq;
+                    entry->endFreq = ue->endFreq;
+                    GetCubicSDR().getBookmarkMgr().updateActiveList();
+                });
+            });
+        }
+        break;
+    }
+    case PropButton::AddRange: {
+        BookmarkRangeEntryPtr re = makeActiveRangeEntry();
+        std::string name = labelBuf[0] != '\0' ? labelBuf : "Unnamed";
+        re->label = std::wstring(name.begin(), name.end());
+        GetCubicSDR().getBookmarkMgr().addRange(re);
+        hints.focusToken = ptrToken(re.get(), 'g');
+        GetCubicSDR().getBookmarkMgr().updateActiveList();
+        break;
+    }
+    }
+}
+
+void BookmarkCanvas::bookmarkInto(const std::string &srcToken, const std::string &group) {
+    using namespace BookmarkTree;
+    for (const auto &row : rows) {
+        if (row.token == srcToken) {
+            if (row.type == ItemType::Active) {
+                auto it = demods.find(srcToken);
+                if (it == demods.end()) {
+                    return;
+                }
+                GetCubicSDR().getBookmarkMgr().addBookmark(group, it->second);
+                GetCubicSDR().getBookmarkMgr().updateBookmarks();
+                GetCubicSDR().getBookmarkMgr().updateActiveList();
+                return;
+            }
+            if (row.type == ItemType::Recent) {
+                auto it = recents.find(srcToken);
+                if (it == recents.end()) {
+                    return;
+                }
+                GetCubicSDR().getBookmarkMgr().addBookmark(group, it->second);
+                hints.focusToken = srcToken;
+                GetCubicSDR().getBookmarkMgr().removeRecent(it->second);
+                GetCubicSDR().getBookmarkMgr().updateBookmarks();
+                return;
+            }
+            if (row.type == ItemType::Bookmark) {
+                auto it = bookmarks.find(srcToken);
+                if (it == bookmarks.end()) {
+                    return;
+                }
+                GetCubicSDR().getBookmarkMgr().moveBookmark(it->second, group);
+                hints.focusToken = srcToken;
+                GetCubicSDR().getBookmarkMgr().updateBookmarks();
+                return;
+            }
+            return;
+        }
+    }
+}
+
+void BookmarkCanvas::addGroupHere(const std::string &name) {
+    GetCubicSDR().getBookmarkMgr().addGroup(name);
+    hints.focusToken = "group:" + name;
+    GetCubicSDR().getBookmarkMgr().updateBookmarks();
+    GetCubicSDR().getBookmarkMgr().updateActiveList();
+    doUpdate.store(true);
+    labelBuf[0] = '\0';
+    committedLabel.clear();
+    focusLabelOnce = true;
+    labelEpoch++;
+}
+
+void BookmarkCanvas::acceptDrop(const BookmarkTree::TreeRow &dst) {
+    using namespace BookmarkTree;
+    if (!ImGui::BeginDragDropTarget()) {
+        return;
+    }
+    const ImGuiPayload *pl = ImGui::AcceptDragDropPayload("BM_ROW");
+    if (pl != nullptr && pl->Data != nullptr) {
+        std::string srcToken = (const char *)pl->Data;
+        ItemType srcType = ItemType::Branch;
+        for (const auto &row : rows) {
+            if (row.token == srcToken) {
+                srcType = row.type;
+                break;
+            }
+        }
+        if (resolveDrop(srcType, dst.type, dst.branch) != DropAction::None) {
+            std::string group = dst.group;
+            if (group.empty() && dst.type == ItemType::Branch) {
+                group = "Unnamed";
+            }
+            bookmarkInto(srcToken, group);
+        }
+    }
+    ImGui::EndDragDropTarget();
+}
+
+void BookmarkCanvas::drawTreeRow(int i, bool &ctxOpen) {
+    using namespace BookmarkTree;
+    const TreeRow &r = rows[(size_t)i];
+    float fs = (float)FontScale::getScaleFactor();
+    float stepIndent = kIndent * fs;
+    std::string utf8 = wstringToUtf8(r.label);
+    ImGui::PushID(r.token.c_str());
+    float rowIndent = (float)r.depth * stepIndent;
+    if (rowIndent > 0.0f) {
+        ImGui::Indent(rowIndent);
+    }
+    if (r.type == ItemType::Branch || r.type == ItemType::Group) {
+        ImGui::SetNextItemOpen(r.expanded, ImGuiCond_Always);
+        ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_OpenOnArrow
+            | ImGuiTreeNodeFlags_OpenOnDoubleClick | ImGuiTreeNodeFlags_NoTreePushOnOpen
+            | ImGuiTreeNodeFlags_SpanFullWidth;
+        if (i == sel) {
+            flags |= ImGuiTreeNodeFlags_Selected;
+        }
+        ImGui::TreeNodeEx(utf8.c_str(), flags);
+        if (ImGui::IsItemToggledOpen()) {
+            if (r.type == ItemType::Branch) {
+                branchExpanded[(int)r.branch] = !r.expanded;
+            } else {
+                GetCubicSDR().getBookmarkMgr().setExpandState(r.group, !r.expanded);
+            }
+            doUpdate.store(true);
+        } else if (ImGui::IsItemClicked(ImGuiMouseButton_Left)) {
+            selectRow(i);
+        }
+        if (r.type == ItemType::Branch && r.branch == Branch::Bookmarks) {
+            if (ImGui::BeginPopupContextItem("##bmctx")) {
+                ctxOpen = true;
+                if (ImGui::MenuItem("Add Group")) {
+                    std::string name = "Group " + std::to_string(rows.size() + 1);
+                    deferAction([this, name]() { addGroupHere(name); });
+                }
+                ImGui::EndPopup();
+            }
+            acceptDrop(r);
+        } else if (r.type == ItemType::Group) {
+            acceptDrop(r);
+        }
+    } else {
+        ImGuiTreeNodeFlags leafFlags = ImGuiTreeNodeFlags_Leaf | ImGuiTreeNodeFlags_NoTreePushOnOpen
+            | ImGuiTreeNodeFlags_SpanFullWidth;
+        if (i == sel) {
+            leafFlags |= ImGuiTreeNodeFlags_Selected;
+        }
+        float dotCx = 0.0f;
+        if (r.recording) {
+            dotCx = ImGui::GetCursorScreenPos().x + 7.0f * fs;
+        }
+        ImGui::TreeNodeEx(utf8.c_str(), leafFlags);
+        if (ImGui::IsItemClicked(ImGuiMouseButton_Left)) {
+            selectRow(i);
+        }
+        if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
+            activateRow(i);
+        }
+        if (r.recording) {
+            ImDrawList *rdl = ImGui::GetWindowDrawList();
+            ImVec2 rmin = ImGui::GetItemRectMin();
+            ImVec2 rmax = ImGui::GetItemRectMax();
+            rdl->AddCircleFilled(
+                ImVec2(dotCx, (rmin.y + rmax.y) * 0.5f), 4.0f * fs, IM_COL32(255, 60, 60, 255));
+        }
+        if (dragSourceAllowed(r.type) && ImGui::BeginDragDropSource()) {
+            ImGui::SetDragDropPayload("BM_ROW", r.token.c_str(), r.token.size() + 1);
+            ImGui::TextUnformatted(utf8.c_str());
+            ImGui::EndDragDropSource();
+        }
+        if (r.type == ItemType::Bookmark) {
+            acceptDrop(r);
+        }
+    }
+    if (rowIndent > 0.0f) {
+        ImGui::Unindent(rowIndent);
+    }
+    ImGui::PopID();
+}
+
+void BookmarkCanvas::drawView(const BgfxEdges &edges, float /*mx*/, float /*my*/) {
+    using namespace BookmarkTree;
+    ImVec2 origin;
+    ImVec2 wsize;
+    ImDrawList *dl = nullptr;
+    beginPanelView("Bookmarks", origin, wsize, dl,
+        ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+
+    const RGBA4f &bg = ThemeMgr::mgr.currentTheme->generalBackground;
+    const RGBA4f &text = ThemeMgr::mgr.currentTheme->text;
+    const RGBA4f &uiBrd = ThemeMgr::mgr.currentTheme->uiBorder;
+    ImU32 bgCol = packColor(bg.r, bg.g, bg.b);
+    ImU32 lineCol = packColor(uiBrd.r, uiBrd.g, uiBrd.b);
+    ImU32 dimCol = packColor(text.r * 0.65f, text.g * 0.65f, text.b * 0.65f);
+
+    float fs = (float)FontScale::getScaleFactor();
+    float fontPx = kFontPx * fs;
+    float searchH = kSearchH * fs;
+    float propsH = kPropsH * fs;
+    float valH = kValH * fs;
+    float btnH = kBtnH * fs;
+    float padX = 8.0f * fs;
+    float ox = origin.x;
+    float oy = origin.y;
+    float w = wsize.x;
+    float h = wsize.y;
+
+    dl->AddRectFilled(ImVec2(ox, oy), ImVec2(ox + w, oy + h), bgCol);
+
+    ImGui::PushFont(imguiSansFont(), fontPx);
+    int themeColors = pushUiThemeColors();
+    bool anyHand = false;
+    bool anyText = false;
+    bool comboOpen = false;
+    bool ctxOpen = false;
+    bool escNow = false;
+    for (int i = 0; i < edges.numKeys; i++) {
+        if (edges.keys[i] == EditKey::Escape) {
+            escNow = true;
+        }
+    }
+
+    bool searchHasText = searchBuf[0] != '\0';
+    float clearW = searchH - 8.0f * fs;
+    ImGui::SetCursorPos(ImVec2(padX, 4.0f * fs));
+    ImGui::SetNextItemWidth(w - 2.0f * padX - (searchHasText ? clearW + 4.0f * fs : 0.0f));
+    ImGui::PushID(searchEpoch);
+    ImGui::InputTextWithHint(
+        "##bmsearch", "Search..", searchBuf, sizeof(searchBuf), ImGuiInputTextFlags_AutoSelectAll);
+    searchActive = ImGui::IsItemActive() || ImGui::IsItemFocused();
+    if (ImGui::IsItemHovered()) {
+        anyText = true;
+    }
+    if (searchActive && !anyOverlayOpen() && ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
+        std::strncpy(searchBuf, lastSearch.c_str(), sizeof(searchBuf) - 1);
+        searchBuf[sizeof(searchBuf) - 1] = '\0';
+        searchEpoch++;
+    }
+    ImGui::PopID();
+    if (searchHasText) {
+        ImGui::SetCursorPos(ImVec2(w - padX - clearW, 4.0f * fs));
+        if (ImGui::Button("\xc3\x97", ImVec2(clearW, 0.0f))) {
+            searchBuf[0] = '\0';
+            searchEpoch++;
+        }
+        if (ImGui::IsItemHovered()) {
+            anyHand = true;
+        }
+    }
+    if (searchBuf != lastSearch) {
+        lastSearch = searchBuf;
+        rebuild();
+    }
+    int n = (int)rows.size();
+
+    dl->AddLine(ImVec2(ox, oy + searchH), ImVec2(ox + w, oy + searchH), lineCol);
+    float treeTop = searchH + 2.0f * fs;
+    float pTop = h - propsH;
+    float treeH = pTop - 2.0f * fs - treeTop;
+    if (treeH > 0.0f) {
+        ImGui::SetCursorPos(ImVec2(0.0f, treeTop));
+        if (ImGui::BeginChild("##bmtree", ImVec2(w, treeH), ImGuiChildFlags_None)) {
+            ImGui::SetCursorPosX(padX);
+            if (ImGui::BeginChild(
+                    "##bmrows", ImVec2(w - 2.0f * padX, 0.0f), ImGuiChildFlags_AutoResizeY)) {
+                for (int i = 0; i < n; i++) {
+                    drawTreeRow(i, ctxOpen);
+                }
+            }
+            ImGui::EndChild();
+        }
+        ImGui::EndChild();
+    }
+
+    dl->AddLine(ImVec2(ox, oy + pTop), ImVec2(ox + w, oy + pTop), lineCol);
+    const TreeRow *selPtr = nullptr;
+    PropsFields fields;
+    if (sel >= 0 && sel < n) {
+        selPtr = &rows[(size_t)sel];
+        fields = propsFieldsFor(selPtr->type, selPtr->branch);
+    }
+    if (selPtr != nullptr && fields.showLabel) {
+        float labelY = pTop + 6.0f * fs;
+        ImGui::SetCursorPos(ImVec2(padX, labelY + 2.0f * fs));
+        ImGui::PushStyleColor(ImGuiCol_Text, dimCol);
+        ImGui::TextUnformatted("Label");
+        ImGui::PopStyleColor();
+        ImGui::SetCursorPos(ImVec2(68.0f * fs, labelY));
+        ImGui::SetNextItemWidth(w - 68.0f * fs - padX);
+        if (focusLabelOnce) {
+            if (!anyOverlayOpen()) {
+                ImGui::SetKeyboardFocusHere();
+            }
+            focusLabelOnce = false;
+        }
+        ImGui::PushID(labelEpoch);
+        bool done =
+            ImGui::InputText("##bmlabel", labelBuf, sizeof(labelBuf), ImGuiInputTextFlags_EnterReturnsTrue);
+        labelEditing = ImGui::IsItemActive() || ImGui::IsItemFocused();
+        if (ImGui::IsItemHovered()) {
+            anyText = true;
+        }
+        if (done || (ImGui::IsItemDeactivatedAfterEdit() && !escNow)) {
+            commitLabel();
+        }
+        if (labelEditing && !anyOverlayOpen() && ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
+            std::strncpy(labelBuf, committedLabel.c_str(), sizeof(labelBuf) - 1);
+            labelBuf[sizeof(labelBuf) - 1] = '\0';
+            labelEpoch++;
+        }
+        ImGui::PopID();
+    } else {
+        labelEditing = false;
+        focusLabelOnce = false;
+    }
+    if (selPtr != nullptr) {
+        float vy = pTop + 34.0f * fs;
+        auto valueRow = [&](const char *cap, const std::string &val) {
+            ImGui::SetCursorPos(ImVec2(padX, vy + 1.0f * fs));
+            ImGui::PushStyleColor(ImGuiCol_Text, dimCol);
+            ImGui::TextUnformatted(cap);
+            ImGui::PopStyleColor();
+            ImGui::SetCursorPos(ImVec2(68.0f * fs, vy + 1.0f * fs));
+            ImGui::TextUnformatted(val.c_str());
+        };
+        if (fields.showFreq) {
+            valueRow("Freq", freqFor(selPtr->token, selPtr->type));
+            vy += valH;
+        }
+        if (fields.showBw) {
+            valueRow("BW", bwFor(selPtr->token, selPtr->type));
+            vy += valH;
+        }
+        if (fields.showMode) {
+            valueRow("Type", modeFor(selPtr->token, selPtr->type));
+        }
+    }
+
+    ButtonRect rects[4];
+    int nBtn = 0;
+    if (selPtr != nullptr) {
+        std::vector<PropButton> buttons = buttonsFor(selPtr->type, selPtr->branch, selPtr->recording);
+        nBtn = layoutButtons(buttons, selPtr->type, 8.0f * fs, w - 16.0f * fs, fontPx, rects, 4);
+    }
+    float btnBaseY = pTop + propsH - 58.0f * fs;
+    for (int i = 0; i < nBtn; i++) {
+        float by = btnBaseY + (float)rects[i].row * (btnH + 6.0f * fs);
+        ImGui::SetCursorPos(ImVec2(rects[i].x0, by));
+        if (rects[i].id == PropButton::GroupChoice && selPtr != nullptr) {
+            ImGui::SetNextItemWidth(rects[i].x1 - rects[i].x0);
+            std::string preview = buttonLabel(PropButton::GroupChoice, selPtr->type);
+            if (ImGui::BeginCombo("##bmgroup", preview.c_str())) {
+                comboOpen = true;
+                ImGui::Selectable(preview.c_str(), false, ImGuiSelectableFlags_Disabled);
+                BookmarkNames groupNames;
+                GetCubicSDR().getBookmarkMgr().getGroups(groupNames);
+                for (size_t g = 0; g < groupNames.size(); g++) {
+                    if (ImGui::Selectable(groupNames[g].c_str())) {
+                        bookmarkInto(selPtr->token, groupNames[g]);
+                    }
+                }
+                if (ImGui::Selectable("(New Group..)")) {
+                    BookmarkNames names;
+                    GetCubicSDR().getBookmarkMgr().getGroups(names);
+                    std::string name = "Group " + std::to_string(names.size() + 1);
+                    GetCubicSDR().getBookmarkMgr().addGroup(name);
+                    bookmarkInto(selPtr->token, name);
+                }
+                ImGui::EndCombo();
+            }
+            if (ImGui::IsItemHovered()) {
+                anyHand = true;
+            }
+        } else if (selPtr != nullptr) {
+            std::string label = buttonLabel(rects[i].id, selPtr->type);
+            if (ImGui::Button(label.c_str(), ImVec2(rects[i].x1 - rects[i].x0, btnH))) {
+                pressButton(rects[i].id);
+            }
+            if (ImGui::IsItemHovered()) {
+                anyHand = true;
+            }
+        }
+    }
+
+    if (!searchActive && !labelEditing && !comboOpen && !ctxOpen) {
+        for (int i = 0; i < edges.numKeys; i++) {
+            if (edges.keys[i] == EditKey::Delete) {
+                removeRow(sel);
+            } else if (edges.keys[i] == EditKey::Enter) {
+                activateRow(sel);
+            }
+        }
+    }
+
+    if (anyHand) {
+        requestCursor(SHELL_CURSOR_HAND);
+    } else if (anyText) {
+        requestCursor(SHELL_CURSOR_IBEAM);
+    } else {
+        requestCursor(SHELL_CURSOR_ARROW);
+    }
+    ImGui::PopStyleColor(themeColors);
+    ImGui::PopFont();
+    endPanelView();
+}

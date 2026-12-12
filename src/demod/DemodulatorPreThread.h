@@ -43,7 +43,8 @@ public:
 
     Modem *getModem();
     ModemKit *getModemKit();
-    
+    void releaseModem();
+
     std::string readModemSetting(const std::string& setting);
     void writeModemSetting(const std::string& setting, std::string value);
     ModemSettings readModemSettings();
@@ -78,8 +79,8 @@ protected:
     std::string demodType;
     std::string newDemodType;
 
-    DemodulatorWorkerThread *workerThread;
-    std::thread *t_Worker;
+    std::unique_ptr<DemodulatorWorkerThread> workerThread;
+    std::unique_ptr<std::thread> t_Worker;
 
     DemodulatorThreadWorkerCommandQueuePtr workerQueue;
     DemodulatorThreadWorkerResultQueuePtr  workerResults;
