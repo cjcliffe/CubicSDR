@@ -650,26 +650,17 @@ IF (USE_HAMLIB)
     SET (cubicsdr_headers
         ${cubicsdr_headers}
         src/rig/RigThread.h
-        external/rs232/rs232.h
+        src/util/SerialPorts.h
     )
     SET (cubicsdr_sources
         ${cubicsdr_sources}
         src/rig/RigThread.cpp
+        src/util/SerialPorts.cpp
     )
-    
+
     IF(WIN32)
-        SET (cubicsdr_sources
-            ${cubicsdr_sources}
-            external/rs232/rs232-win.cpp
-        )
-    ELSE()
-        SET (cubicsdr_sources
-            ${cubicsdr_sources}
-            external/rs232/rs232-linux.cpp
-        )
-    ENDIF()    
-    
-    list(APPEND CUBICSDR_INCLUDE_DIRS external/rs232/)
+        SET(OTHER_LIBRARIES ${OTHER_LIBRARIES} setupapi)
+    ENDIF()
 ENDIF()
 
 
@@ -680,8 +671,7 @@ set(REG_EXT "[^/]*([.]cpp|[.]c|[.]h|[.]hpp)$")
 SOURCE_GROUP("Base" REGULAR_EXPRESSION "src/${REG_EXT}")
 SOURCE_GROUP("SDR" REGULAR_EXPRESSION "src/sdr/${REG_EXT}")
 IF(USE_HAMLIB)
-    SOURCE_GROUP("Rig" REGULAR_EXPRESSION "src/rig/${REG_EXT}")    
-    SOURCE_GROUP("_ext-RS-232" REGULAR_EXPRESSION "external/rs232/${REG_EXT}")    
+    SOURCE_GROUP("Rig" REGULAR_EXPRESSION "src/rig/${REG_EXT}")
 ENDIF()
 SOURCE_GROUP("Demodulator" REGULAR_EXPRESSION "src/demod/${REG_EXT}")
 SOURCE_GROUP("Modem" REGULAR_EXPRESSION "src/modules/modem/${REG_EXT}")
@@ -770,23 +760,7 @@ IF (MSVC)
   )
   set_target_properties (CubicSDR PROPERTIES OUTPUT_NAME "${CUBICSDR_INSTALL_NAME}")
 
-  IF(USE_HAMLIB)
-    set_source_files_properties(
-      external/rs232/rs232-win.cpp
-      PROPERTIES COMPILE_OPTIONS /wd4996)
-  ENDIF()
 ENDIF(MSVC)
-
-# Per-file warning relief for vendored sources on GCC/Clang, mirroring
-# the MSVC /wd4996 treatment above. Only flags for warnings these files
-# actually emit, so new warnings elsewhere still surface.
-IF (CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
-  IF(USE_HAMLIB)
-    set_source_files_properties(
-      external/rs232/rs232-linux.cpp
-      PROPERTIES COMPILE_OPTIONS "-Wno-sign-compare")
-  ENDIF()
-ENDIF()
 
 IF ((WIN32 OR (UNIX AND NOT APPLE)) AND BUNDLE_SOAPY_MODS)
     target_compile_definitions(CubicSDR PRIVATE BUNDLE_SOAPY_MODS=1)

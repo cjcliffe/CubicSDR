@@ -44,7 +44,6 @@
 
 #ifdef USE_HAMLIB
 #include "RigThread.h"
-#include "rs232.h"
 #include "ui/imgui/PortDialogState.h"
 #endif
 
