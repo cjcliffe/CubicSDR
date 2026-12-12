@@ -12,7 +12,7 @@ The `external/` directory contains full copies of several third-party libraries 
 | TinyXML | 2.6.2 | N/A (abandoned) | Replace with TinyXML-2 |
 | RtAudio | 6.0.1 | 6.0.1 | Current |
 | RS-232 | 0.21 | 0.21 | Unmaintained since 2015 |
-| hamlib | 4.x (early) | 4.6+ | Outdated |
+| hamlib | — | — | Fetch-on-demand; Windows archive pinned in build.py, system packages elsewhere |
 
 ## Implementation Plan
 
@@ -30,9 +30,9 @@ This is a large, risky change. Recommend doing it incrementally:
    - Callback signature, `DeviceInfo` fields used, `StreamOptions`/`StreamParameters`, and backend compile guards are unchanged; no CMake changes needed
    - `enumerateDevices()` iterates `getDeviceIds()`; the modem-props dropdown and startup device maps key by `DeviceInfo::ID`; session files match devices by name so old sessions load correctly
 
-4. **hamlib** (`external/hamlib/`): Update pre-built DLLs to latest 4.6+ release.
+4. **hamlib**: done — removed the vendored Windows binaries; `build.py` fetches the pinned release archive on demand and CMake takes the runtime DLL from the fetched tree. Linux and macOS use system packages.
    - Used by `RigThread` (`src/rig/RigThread.h`) for CAT control
-   - Pre-built DLLs in `external/hamlib/` — replace with new builds
+   - Upstream has no MSVC build, so Windows stays on the release archive rather than building from source
 
 ### Phase 2: Replace abandoned dependencies
 

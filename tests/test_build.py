@@ -1354,5 +1354,41 @@ class DmgPackageRetryTests(unittest.TestCase):
         self.assertEqual(len(cmds), 5)
 
 
+class FetchHamlibWindowsTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.prefix = self.tmp.name
+        dest = os.path.join(
+            self.prefix, "src", "hamlib-w64-" + build.HAMLIB_VERSION)
+        os.makedirs(os.path.join(dest, "lib", "msvc"))
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def run_fetch(self):
+        from unittest import mock
+        with mock.patch.object(build, "download") as dl, \
+                mock.patch.object(build, "run") as run, \
+                mock.patch.object(build, "msvc_lib_exe",
+                                  return_value="lib"):
+            build.fetch_hamlib_windows(self.prefix, "x64")
+        return dl, run
+
+    def test_current_stamp_skips(self):
+        build.mark_done(self.prefix, "hamlib", key=build.HAMLIB_VERSION)
+        _dl, run = self.run_fetch()
+        run.assert_not_called()
+
+    def test_old_version_stamp_refetches(self):
+        build.mark_done(self.prefix, "hamlib", key="4.4")
+        _dl, run = self.run_fetch()
+        run.assert_called_once()
+
+    def test_unkeyed_stamp_refetches(self):
+        build.mark_done(self.prefix, "hamlib")
+        _dl, run = self.run_fetch()
+        run.assert_called_once()
+
+
 if __name__ == "__main__":
     unittest.main()
