@@ -10,7 +10,7 @@ The `external/` directory contains full copies of several third-party libraries 
 |-----------|-----------------|-----------------|--------|
 | lodepng | — | — | Removed; PNG decode moved to bimg |
 | TinyXML | 2.6.2 | N/A (abandoned) | Replace with TinyXML-2 |
-| RtAudio | 6.0.1 | 6.0.1 | Current |
+| RtAudio | — | — | FetchContent pinned 6.0.1; backend options mirror the previous defines |
 | RS-232 | 0.21 | 0.21 | Unmaintained since 2015 |
 | hamlib | — | — | Fetch-on-demand; Windows archive pinned in build.py, system packages elsewhere |
 
@@ -24,10 +24,10 @@ This is a large, risky change. Recommend doing it incrementally:
 
 2. **liquid-dsp**: done — un-vendored; builds from source at tag v1.8.3 on all platforms, via the VS-bundled clang-cl on Windows.
 
-3. **RtAudio** (`external/rtaudio/`): done — updated 5.2.0 to 6.0.1 (no newer 5.x exists, so 6.x was the only target).
+3. **RtAudio**: done — un-vendored; `FetchContent` pins upstream 6.0.1 and the `RTAUDIO_API_*` options mirror the previous backend defines exactly (upstream defaults differ on every platform and its defines are target-private, so the mirror is load-bearing).
    - Used by `AudioThread` (`src/audio/AudioThread.cpp`) — `RtAudio` class, `openStream()`, `startStream()`, `stopStream()`, `closeStream()`, callback-based API
    - Breaking changes handled: stream calls return `RtAudioErrorType` instead of throwing `RtAudioError` (call sites check codes; warnings still print to stderr), and device IDs are opaque (start at 129, must come from `getDeviceIds()` — the old index-as-ID scheme would address no device)
-   - Callback signature, `DeviceInfo` fields used, `StreamOptions`/`StreamParameters`, and backend compile guards are unchanged; no CMake changes needed
+   - Callback signature, `DeviceInfo` fields used, `StreamOptions`/`StreamParameters`, and backend compile guards are unchanged
    - `enumerateDevices()` iterates `getDeviceIds()`; the modem-props dropdown and startup device maps key by `DeviceInfo::ID`; session files match devices by name so old sessions load correctly
 
 4. **hamlib**: done — removed the vendored Windows binaries; `build.py` fetches the pinned release archive on demand and CMake takes the runtime DLL from the fetched tree. Linux and macOS use system packages.
