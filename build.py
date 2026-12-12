@@ -27,8 +27,14 @@ SOAPY_TAG = "soapy-sdr-0.8.1"
 SOAPY_URL = "https://github.com/pothosware/SoapySDR.git"
 LIQUID_URL = "https://github.com/jgaeddert/liquid-dsp.git"
 LIQUID_TAG = "v1.8.3"
-HAMLIB_VERSION = "4.4"
-HAMLIB_URL = "https://github.com/Hamlib/Hamlib/releases/download/4.4/hamlib-%s-4.4.zip"
+HAMLIB_VERSION = "4.7.2"
+HAMLIB_URL = (
+    "https://github.com/Hamlib/Hamlib/releases/download/"
+    + HAMLIB_VERSION
+    + "/hamlib-%s-"
+    + HAMLIB_VERSION
+    + ".zip"
+)
 LINUXDEPLOY_RELEASE = "https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous"
 
 
@@ -903,12 +909,8 @@ def find_soapysdr_cmake(prefix, dry_run=False):
 
 
 def fetch_hamlib_windows(prefix, arch, dry_run=False):
-    """Unpack the Hamlib Windows archive and build its MSVC import library.
-
-    Also comments out the POSIX-only sys/time.h include in rig.h, which
-    MSVC cannot provide.
-    """
-    if os.path.exists(stamp_path(prefix, "hamlib")):
+    """Unpack the Hamlib Windows archive and build its MSVC import library."""
+    if stamp_valid(prefix, "hamlib", key=HAMLIB_VERSION, adopt=False):
         log("hamlib already fetched; skipping")
     else:
         tag = "w64" if arch == "x64" else "w32"
@@ -922,13 +924,7 @@ def fetch_hamlib_windows(prefix, arch, dry_run=False):
         run([msvc_lib_exe() if not dry_run else "lib",
              "/def:libhamlib-4.def", "/MACHINE:%s" % machine],
             cwd=os.path.join(dest, "lib", "msvc"), dry_run=dry_run)
-        if not dry_run:
-            rig = os.path.join(dest, "include", "hamlib", "rig.h")
-            with open(rig) as handle:
-                text = handle.read()
-            with open(rig, "w") as handle:
-                handle.write(text.replace("#include <sys/time.h>", "// # include <sys/time.h>"))
-        mark_done(prefix, "hamlib", dry_run)
+        mark_done(prefix, "hamlib", dry_run, key=HAMLIB_VERSION)
     base = os.path.join(prefix, "src", "hamlib-%s-%s" % ("w64" if arch == "x64" else "w32", HAMLIB_VERSION))
     return os.path.join(base, "lib", "msvc", "libhamlib-4.lib"), os.path.join(base, "include")
 
@@ -2087,10 +2083,14 @@ def build_windows(args, dry_run=False):
     if not args.skip_deps:
         build_soapy(prefix, args.config, args.jobs, arch=args.arch, dry_run=dry_run)
         hamlib_lib, hamlib_include = fetch_hamlib_windows(prefix, args.arch, dry_run)
+        build_pthreads_windows(prefix, args.config, args.arch, dry_run)
         build_liquid_windows(prefix, args.config, args.arch, args.jobs, dry_run)
     else:
         hamlib_lib = ""
         hamlib_include = ""
+    extra += ["-DPTHREADS_WIN32_INCLUDE_DIR=%s"
+              % os.path.join(prefix, "src",
+                             "pthread-win32-%s" % PTHREADS_VERSION)]
     if args.package == "nsis":
         ensure_nsis(dry_run)
         redist = fetch_vc_redist(prefix, args.arch, dry_run)
