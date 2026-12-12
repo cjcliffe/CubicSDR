@@ -4,6 +4,10 @@ project (CubicSDR)
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake/Modules/")
 
+if(POLICY CMP0169)
+    cmake_policy(SET CMP0169 OLD)
+endif()
+
 include(FetchContent)
 
 FetchContent_Declare(
@@ -262,33 +266,25 @@ IF (WIN32)
 ENDIF (WIN32)
 
 MACRO(use_included_rtaudio)
-    set(RTAUDIO_BUILD_TESTING OFF CACHE BOOL "" FORCE)
-    set(RTAUDIO_TARGETNAME_UNINSTALL rtaudio-uninstall CACHE STRING "" FORCE)
-    if (WIN32)
-        set(RTAUDIO_API_DS ${USE_AUDIO_DS} CACHE BOOL "" FORCE)
-        set(RTAUDIO_API_WASAPI ${USE_AUDIO_WASAPI} CACHE BOOL "" FORCE)
-    elseif (APPLE)
-        set(RTAUDIO_API_CORE ON CACHE BOOL "" FORCE)
-    else ()
-        set(RTAUDIO_API_PULSE ${USE_AUDIO_PULSE} CACHE BOOL "" FORCE)
-        set(RTAUDIO_API_JACK ${USE_AUDIO_JACK} CACHE BOOL "" FORCE)
-        set(RTAUDIO_API_ALSA ${USE_AUDIO_ALSA} CACHE BOOL "" FORCE)
-        set(RTAUDIO_API_OSS ${USE_AUDIO_OSS} CACHE BOOL "" FORCE)
-    endif ()
-    if (DEFINED BUILD_SHARED_LIBS)
-        set(RTAUDIO_SAVED_SHARED_LIBS "${BUILD_SHARED_LIBS}")
-        set(RTAUDIO_SAVED_SHARED_DEFINED TRUE)
-    else ()
-        set(RTAUDIO_SAVED_SHARED_DEFINED FALSE)
-    endif ()
-    set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
-    FetchContent_MakeAvailable(rtaudio)
-    if (RTAUDIO_SAVED_SHARED_DEFINED)
-        set(BUILD_SHARED_LIBS "${RTAUDIO_SAVED_SHARED_LIBS}" CACHE BOOL "" FORCE)
-    else ()
-        unset(BUILD_SHARED_LIBS CACHE)
-    endif ()
-    list(APPEND OTHER_LIBRARIES rtaudio)
+    FetchContent_GetProperties(rtaudio)
+    if(NOT rtaudio_POPULATED)
+        FetchContent_Populate(rtaudio)
+    endif()
+    SET (cubicsdr_sources
+        ${cubicsdr_sources}
+        ${rtaudio_SOURCE_DIR}/RtAudio.cpp
+    )
+    SET (cubicsdr_headers
+        ${cubicsdr_headers}
+        ${rtaudio_SOURCE_DIR}/RtAudio.h
+    )
+    SOURCE_GROUP("_ext-RTAudio" FILES ${rtaudio_SOURCE_DIR}/RtAudio.cpp ${rtaudio_SOURCE_DIR}/RtAudio.h)
+    list(APPEND CUBICSDR_INCLUDE_DIRS ${rtaudio_SOURCE_DIR})
+    IF(MSVC)
+        set_source_files_properties(
+            ${rtaudio_SOURCE_DIR}/RtAudio.cpp
+            PROPERTIES COMPILE_OPTIONS /wd4996)
+    ENDIF()
 ENDMACRO(use_included_rtaudio)
 
 IF (UNIX AND NOT APPLE)

@@ -24,7 +24,7 @@ This is a large, risky change. Recommend doing it incrementally:
 
 2. **liquid-dsp**: done — un-vendored; builds from source at tag v1.8.3 on all platforms, via the VS-bundled clang-cl on Windows.
 
-3. **RtAudio**: done — un-vendored; `FetchContent` pins upstream 6.0.1 and the `RTAUDIO_API_*` options mirror the previous backend defines exactly (upstream defaults differ on every platform and its defines are target-private, so the mirror is load-bearing).
+3. **RtAudio**: done — un-vendored; `FetchContent` pins upstream 6.0.1 and compiles its sources directly (upstream's own CMake breaks packaging, so the previous backend defines flow through unchanged).
    - Used by `AudioThread` (`src/audio/AudioThread.cpp`) — `RtAudio` class, `openStream()`, `startStream()`, `stopStream()`, `closeStream()`, callback-based API
    - Breaking changes handled: stream calls return `RtAudioErrorType` instead of throwing `RtAudioError` (call sites check codes; warnings still print to stderr), and device IDs are opaque (start at 129, must come from `getDeviceIds()` — the old index-as-ID scheme would address no device)
    - Callback signature, `DeviceInfo` fields used, `StreamOptions`/`StreamParameters`, and backend compile guards are unchanged
