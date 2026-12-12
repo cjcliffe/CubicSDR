@@ -108,7 +108,6 @@ struct MenuAction {
 };
 
 enum ShellPanels {
-    SP_LOGO,
     SP_GAIN,
     SP_MODE,
     SP_MODE_ADV,

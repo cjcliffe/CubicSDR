@@ -8,7 +8,7 @@ The `external/` directory contains full copies of several third-party libraries 
 
 | Dependency | Vendored Version | Latest Upstream | Status |
 |-----------|-----------------|-----------------|--------|
-| lodepng | 20180819 | 20240326+ | Outdated ~6 years |
+| lodepng | — | — | Removed; PNG decode moved to bimg |
 | TinyXML | 2.6.2 | N/A (abandoned) | Replace with TinyXML-2 |
 | RtAudio | 6.0.1 | 6.0.1 | Current |
 | RS-232 | 0.21 | 0.21 | Unmaintained since 2015 |
@@ -20,9 +20,7 @@ This is a large, risky change. Recommend doing it incrementally:
 
 ### Phase 1: Update actively-maintained dependencies
 
-1. **lodepng** (`external/lodepng/`): Update to latest (20240326+). Drop-in update — same API.
-   - Files: `lodepng.h`, `lodepng.cpp`
-   - No application code changes needed
+1. **lodepng**: done — removed; icon PNG decoding moved to `bimg::imageParse` via a shared helper, and the vendored tree is deleted.
 
 2. **liquid-dsp**: done — un-vendored; builds from source at tag v1.8.3 on all platforms, via the VS-bundled clang-cl on Windows.
 

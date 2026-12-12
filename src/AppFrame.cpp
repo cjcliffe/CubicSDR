@@ -3,7 +3,7 @@
 
 #include "AppFrame.h"
 #include "SplitUtil.h"
-#include "lodepng.h"
+#include "ui/imgui/imgui_draw_util.h"
 #include "ui/imgui/ShellCanvas.h"
 #include "ui/imgui/BgfxBackend.h"
 #include "ui/imgui/cubicsdr_icon_png.h"
@@ -137,8 +137,7 @@ AppFrame::AppFrame() : lastHandledDemod(nullptr) {
 
     std::vector<unsigned char> iconRgba;
     unsigned iconW = 0, iconH = 0;
-    if (lodepng::decode(iconRgba, iconW, iconH, s_cubicsdrIconPng, sizeof(s_cubicsdrIconPng)) == 0
-        && iconW > 0 && iconH > 0) {
+    if (decodePngRgba(s_cubicsdrIconPng, sizeof(s_cubicsdrIconPng), iconRgba, iconW, iconH)) {
         SDL_Surface *icon = SDL_CreateSurfaceFrom(
             (int)iconW, (int)iconH, SDL_PIXELFORMAT_RGBA32, iconRgba.data(), (int)(iconW * 4));
         if (icon != nullptr) {
@@ -320,12 +319,6 @@ void AppFrame::buildShellLayout() {
     shell->attachPanel(SP_WATERFALL, waterfallCanvas);
     shell->attachPanel(SP_SPEED, waterfallSpeedMeter);
     shell->attachPanel(SP_BOOKMARKS, bookmarkView);
-#ifdef CUBICSDR_HEADER_IMAGE
-    std::string headerPath = GetCubicSDR().getExecutableDir();
-    headerPath += filePathSeparator + std::string("" CUBICSDR_HEADER_IMAGE);
-    auto *logo = new LogoPanel(headerPath, std::string("" CUBICSDR_HEADER_BG));
-    shell->attachPanel(SP_LOGO, logo);
-#endif
 
     int pGainMeter = tree.addPanel(SP_GAIN_METER);
     int pSolo = tree.addPanel(SP_SOLO);
@@ -405,14 +398,7 @@ void AppFrame::buildShellLayout() {
     int pGainLeaf = tree.addPanel(SP_GAIN);
     splitGain = tree.addSplit(true, pGainLeaf, trayR2, 0.0f);
     tree.setSplitMins(splitGain, 40.0f, 40.0f);
-#ifdef CUBICSDR_HEADER_IMAGE
-    int pLogo = tree.addPanel(SP_LOGO);
-    int trayR0 = tree.addSplit(true, pLogo, splitGain, 0.5f);
-    tree.setFixed(trayR0, 200.0f);
-    int trayRoot = trayR0;
-#else
     int trayRoot = splitGain;
-#endif
 
     splitMain = tree.addSplit(false, trayRoot, splitBookmark, MAIN_SPLIT_DEFAULT);
     tree.setSplitMins(splitMain, 1.0f, 1.0f);

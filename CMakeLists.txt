@@ -27,24 +27,12 @@ IF(CUSTOM_BUILD)
     # bundle flags
     SET (CUBICSDR_INSTALL_NAME CACHE "CubicSDR" "Installation Name")
     SET (CUBICSDR_INSTALL_TITLE CACHE "CubicSDR" "Installation Title")
-    SET (CUBICSDR_HEADER_IMAGE CACHE "" "Image file to display in header")
-    SET (CUBICSDR_HEADER_BG CACHE "000000" "Background Color (HEX) for header")
     # feature flags
     SET (CUBICSDR_ENABLE_VIEW_DEMOD ON CACHE BOOL "Enable Second Demodulator Spectrum/Waterfall view.")
     SET (CUBICSDR_ENABLE_VIEW_SCOPE ON CACHE BOOL "Enable Demodulator Scope/Spectrum view.")
     SET (CUBICSDR_ENABLE_ABOUT_DIALOG ON CACHE BOOL "Enable About Dialog.")
     SET (CUBICSDR_DEFAULT_HIDE_BOOKMARKS OFF CACHE BOOL "Hide Bookmarks by Default.")
     SET (CUBICSDR_MODEM_EXCLUDE CACHE "" "Comma-separated list of modems to exclude.")    
-
-    IF (NOT CUBICSDR_HEADER_IMAGE STREQUAL "")
-        SET(CUBICSDR_HAS_HEADER_IMAGE TRUE)
-        GET_FILENAME_COMPONENT(CUBICSDR_HEADER_IMAGE_FILE "${CUBICSDR_HEADER_IMAGE}" NAME)
-        GET_FILENAME_COMPONENT(CUBICSDR_HEADER_IMAGE_DIR "${CUBICSDR_HEADER_IMAGE}" PATH)
-        list(APPEND CUBICSDR_COMPILE_DEFINITIONS
-            "CUBICSDR_HEADER_IMAGE=\"${CUBICSDR_HEADER_IMAGE_FILE}\""
-            "CUBICSDR_HEADER_BG=\"${CUBICSDR_HEADER_BG}\""
-        )
-    ENDIF()
 
     IF (NOT CUBICSDR_MODEM_EXCLUDE STREQUAL "")
         list(APPEND CUBICSDR_COMPILE_DEFINITIONS
@@ -56,8 +44,6 @@ ELSE()
     # bundle flags
     SET (CUBICSDR_INSTALL_NAME "CubicSDR")
     SET (CUBICSDR_INSTALL_TITLE "CubicSDR ${CUBICSDR_VERSION} Installer")
-    SET (CUBICSDR_HEADER_IMAGE "")
-    SET (CUBICSDR_HEADER_BG "")
     # feature flags
     SET (CUBICSDR_ENABLE_VIEW_DEMOD ON)
     SET (CUBICSDR_ENABLE_VIEW_SCOPE ON)
@@ -421,7 +407,7 @@ list(APPEND CUBICSDR_INCLUDE_DIRS
     ${PROJECT_SOURCE_DIR}/src/ui/imgui
     ${PROJECT_SOURCE_DIR}/src/ui/imgui/shaders/generated
 )
-SET(OTHER_LIBRARIES ${OTHER_LIBRARIES} bgfx glm::glm ${SDL_LINK_TARGET})
+SET(OTHER_LIBRARIES ${OTHER_LIBRARIES} bgfx bimg_decode glm::glm ${SDL_LINK_TARGET} pngdecode)
 
 
 SET (cubicsdr_sources
@@ -504,7 +490,6 @@ SET (cubicsdr_sources
     ${imgui_SOURCE_DIR}/imgui_widgets.cpp
     src/visual/BookmarkCanvas.cpp
 
-    external/lodepng/lodepng.cpp
     external/tinyxml/tinyxml.cpp
     external/tinyxml/tinystr.cpp
     external/tinyxml/tinyxmlparser.cpp
@@ -599,7 +584,6 @@ SET (cubicsdr_headers
     src/process/SpectrumVisualDataThread.h
     src/visual/BookmarkCanvas.h
 
-    external/lodepng/lodepng.h
     external/tinyxml/tinyxml.h
     external/tinyxml/tinystr.h
 )
@@ -672,7 +656,6 @@ SOURCE_GROUP("Utility" REGULAR_EXPRESSION "src/util/${REG_EXT}")
 SOURCE_GROUP("Visual" REGULAR_EXPRESSION "src/visual/${REG_EXT}")
 SOURCE_GROUP("Process" REGULAR_EXPRESSION "src/process/${REG_EXT}")
 SOURCE_GROUP("UI" REGULAR_EXPRESSION "src/ui/${REG_EXT}")
-SOURCE_GROUP("_ext-LodePNG" REGULAR_EXPRESSION "external/lodepng/.*${REG_EXT}")
 SOURCE_GROUP("_ext-TinyXML" REGULAR_EXPRESSION "external/tinyxml/.*${REG_EXT}")
 
 list(APPEND CUBICSDR_INCLUDE_DIRS
@@ -690,9 +673,13 @@ list(APPEND CUBICSDR_INCLUDE_DIRS
     ${PROJECT_SOURCE_DIR}/src/ui
     ${PROJECT_SOURCE_DIR}/src/rig
     ${PROJECT_SOURCE_DIR}/src
-    ${PROJECT_SOURCE_DIR}/external/lodepng
     ${PROJECT_SOURCE_DIR}/external/tinyxml
 )
+
+add_library(pngdecode OBJECT src/ui/imgui/png_decode.cpp)
+target_include_directories(pngdecode PRIVATE ${CUBICSDR_INCLUDE_DIRS} ${imgui_SOURCE_DIR})
+target_compile_features(pngdecode PRIVATE cxx_std_20)
+target_link_libraries(pngdecode PRIVATE bimg_decode bgfx glm::glm)
 
 set(RES_FILES "")
 if(MINGW OR MSVC)
@@ -730,9 +717,6 @@ IF (NOT BUNDLE_APP)
 		    configure_files(${PROJECT_SOURCE_DIR}/external/hamlib/${EX_PLATFORM}/ ${CMAKE_BINARY_DIR}/${EX_PLATFORM_NAME} "*.dll")	
 		ENDIF(USE_HAMLIB)
     ENDIF()
-    IF (CUBICSDR_HAS_HEADER_IMAGE)
-        configure_files(${CUBICSDR_HEADER_IMAGE_DIR} ${CMAKE_BINARY_DIR}/${EX_PLATFORM_NAME} ${CUBICSDR_HEADER_IMAGE_FILE})
-    ENDIF()
     add_executable(CubicSDR ${cubicsdr_sources} ${cubicsdr_headers} ${RES_FILES})
     target_link_libraries(CubicSDR PRIVATE ${OPENGL_LIBRARIES} ${OTHER_LIBRARIES})
     cubicsdr_apply_target_settings(CubicSDR)
@@ -749,7 +733,6 @@ IF (MSVC)
   set_target_properties (CubicSDR PROPERTIES OUTPUT_NAME "${CUBICSDR_INSTALL_NAME}")
 
   set_source_files_properties(
-    external/lodepng/lodepng.cpp
     external/tinyxml/tinyxml.cpp
     external/tinyxml/tinystr.cpp
     external/tinyxml/tinyxmlparser.cpp
@@ -989,12 +972,6 @@ IF (WIN32 AND NOT BUILD_INSTALLER)
         ${PROJECT_SOURCE_DIR}/src/CubicSDR.png
      DESTINATION share/cubicsdr)
 
-    IF (CUBICSDR_HAS_HEADER_IMAGE)
-        INSTALL(FILES 
-        ${CUBICSDR_HEADER_IMAGE}
-     DESTINATION share/cubicsdr/)
-    ENDIF()
-
 ENDIF()
 
 IF (WIN32 AND BUILD_INSTALLER)
@@ -1036,12 +1013,6 @@ IF (WIN32 AND BUILD_INSTALLER)
         ${PROJECT_SOURCE_DIR}/icon/CubicSDR.ico
         DESTINATION .)
 
-    IF (CUBICSDR_HAS_HEADER_IMAGE)
-        INSTALL(FILES 
-        ${CUBICSDR_HEADER_IMAGE}
-        DESTINATION .)
-    ENDIF()
-        
     IF(USE_HAMLIB)
         FOREACH(HAMLIB_DLL ${HAMLIB_DLLS})
             message(STATUS "Copying Hamlib DLL: ${HAMLIB_DLL}")
@@ -1151,12 +1122,6 @@ IF(UNIX AND NOT APPLE AND NOT BUILD_DEB)
             ${PROJECT_SOURCE_DIR}/src/CubicSDR.png
             DESTINATION share/cubicsdr)
 
-
-    IF (CUBICSDR_HAS_HEADER_IMAGE)
-        INSTALL(FILES 
-            ${CUBICSDR_HEADER_IMAGE}
-            DESTINATION share/cubicsdr)
-    ENDIF()
 
     INSTALL(FILES "${CMAKE_CURRENT_BINARY_DIR}/CubicSDR.desktop"
             DESTINATION share/applications)

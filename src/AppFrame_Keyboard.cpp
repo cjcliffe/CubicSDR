@@ -3,7 +3,6 @@
 
 #include "AppFrame.h"
 #include "SplitUtil.h"
-#include "lodepng.h"
 #include "ui/imgui/ShellCanvas.h"
 #include "ui/imgui/cubicsdr_icon_png.h"
 

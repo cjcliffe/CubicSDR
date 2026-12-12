@@ -34,7 +34,6 @@ Panels and their draw code:
 | Mode selector | `ModeSelectorCanvas` | Demodulator mode list plus the mute/solo/record/delta/peak buttons, which are all selector instances |
 | Modem properties | `ModemPropsCanvas` | Label/value property grid for the active demodulator with inline editing |
 | Bookmarks | `BookmarkCanvas` | Bookmark tree, groups, ranges, and the properties pane |
-| Logo header | `LogoPanel` | Optional header image; compiled out of the default build |
 
 ## Shell frame (`src/ui/imgui/ShellCanvas.cpp`)
 
