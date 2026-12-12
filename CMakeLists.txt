@@ -4,6 +4,15 @@ project (CubicSDR)
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake/Modules/")
 
+include(FetchContent)
+
+FetchContent_Declare(
+    rtaudio
+    GIT_REPOSITORY https://github.com/thestk/rtaudio.git
+    GIT_TAG 6.0.1
+    GIT_SHALLOW TRUE
+)
+
 SET(CUBICSDR_VERSION_MAJOR "0")
 SET(CUBICSDR_VERSION_MINOR "3")
 SET(CUBICSDR_VERSION_PATCH "1")
@@ -242,16 +251,32 @@ IF (WIN32)
 ENDIF (WIN32)
 
 MACRO(use_included_rtaudio)
-    SET (cubicsdr_sources
-        ${cubicsdr_sources}
-        external/rtaudio/RtAudio.cpp
-    )
-    SET (cubicsdr_headers
-        ${cubicsdr_headers}
-        external/rtaudio/RtAudio.h
-    )
-    SOURCE_GROUP("_ext-RTAudio" REGULAR_EXPRESSION "external/rtaudio/.*${REG_EXT}")
-    list(APPEND CUBICSDR_INCLUDE_DIRS ${PROJECT_SOURCE_DIR}/external/rtaudio)
+    set(RTAUDIO_BUILD_TESTING OFF CACHE BOOL "" FORCE)
+    if (WIN32)
+        set(RTAUDIO_API_DS ${USE_AUDIO_DS} CACHE BOOL "" FORCE)
+        set(RTAUDIO_API_WASAPI ${USE_AUDIO_WASAPI} CACHE BOOL "" FORCE)
+    elseif (APPLE)
+        set(RTAUDIO_API_CORE ON CACHE BOOL "" FORCE)
+    else ()
+        set(RTAUDIO_API_PULSE ${USE_AUDIO_PULSE} CACHE BOOL "" FORCE)
+        set(RTAUDIO_API_JACK ${USE_AUDIO_JACK} CACHE BOOL "" FORCE)
+        set(RTAUDIO_API_ALSA ${USE_AUDIO_ALSA} CACHE BOOL "" FORCE)
+        set(RTAUDIO_API_OSS ${USE_AUDIO_OSS} CACHE BOOL "" FORCE)
+    endif ()
+    if (DEFINED BUILD_SHARED_LIBS)
+        set(RTAUDIO_SAVED_SHARED_LIBS "${BUILD_SHARED_LIBS}")
+        set(RTAUDIO_SAVED_SHARED_DEFINED TRUE)
+    else ()
+        set(RTAUDIO_SAVED_SHARED_DEFINED FALSE)
+    endif ()
+    set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+    FetchContent_MakeAvailable(rtaudio)
+    if (RTAUDIO_SAVED_SHARED_DEFINED)
+        set(BUILD_SHARED_LIBS "${RTAUDIO_SAVED_SHARED_LIBS}" CACHE BOOL "" FORCE)
+    else ()
+        unset(BUILD_SHARED_LIBS CACHE)
+    endif ()
+    list(APPEND OTHER_LIBRARIES rtaudio)
 ENDMACRO(use_included_rtaudio)
 
 IF (UNIX AND NOT APPLE)
@@ -268,13 +293,13 @@ IF (UNIX AND NOT APPLE)
         list(APPEND CUBICSDR_COMPILE_OPTIONS ${RTAUDIO_DEFINITIONS})
         list(APPEND CUBICSDR_INCLUDE_DIRS ${RTAUDIO_INCLUDE_DIR})
     ELSE(USE_SYSTEM_RTAUDIO)
-        use_included_rtaudio()
-
         SET(USE_AUDIO_PULSE ON CACHE BOOL "Use Pulse Audio")
         SET(USE_AUDIO_JACK OFF CACHE BOOL "Use Jack Audio")
         SET(USE_AUDIO_ALSA OFF CACHE BOOL "Use ALSA Audio")
         SET(USE_AUDIO_OSS OFF CACHE BOOL "Use OSS Audio")
-  
+
+        use_included_rtaudio()
+
         IF(USE_AUDIO_PULSE)
            SET (OTHER_LIBRARIES ${OTHER_LIBRARIES} pulse-simple pulse)
            list(APPEND CUBICSDR_COMPILE_DEFINITIONS __LINUX_PULSE__)
@@ -319,7 +344,6 @@ IF (APPLE)
 
 ENDIF (APPLE)
 
-include(FetchContent)
 set(BGFX_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(BGFX_AMALGAMATED ON CACHE BOOL "" FORCE)
 set(BGFX_BUILD_TOOLS OFF CACHE BOOL "" FORCE)
@@ -744,7 +768,6 @@ IF (MSVC)
     external/tinyxml/tinystr.cpp
     external/tinyxml/tinyxmlparser.cpp
     external/tinyxml/tinyxmlerror.cpp
-    external/rtaudio/RtAudio.cpp
     PROPERTIES COMPILE_OPTIONS /wd4996)
   IF(USE_HAMLIB)
     set_source_files_properties(
