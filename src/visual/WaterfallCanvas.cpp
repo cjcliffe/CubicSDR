@@ -331,7 +331,7 @@ namespace {
 HoverTip hoveredDemodTip(const char *title, const char *body) {
     return {title,
         body,
-        {{"SPACE / 0-9", "Direct input"},
+        {{"SPACE", "Direct input"},
             {"[ / ]", "Nudge"},
             {"M", "Mute"},
             {"V", "Delta-lock (pin)"},
