@@ -916,7 +916,7 @@ TEST_SUITE("DataTree") {
         std::remove(path.c_str());
     }
 
-    TEST_CASE("padded strings condense on load") {
+    TEST_CASE("padded strings round-trip exactly") {
         const std::string path = "datatree_test_tmp.xml";
         std::remove(path.c_str());
 
@@ -934,7 +934,7 @@ TEST_SUITE("DataTree") {
             REQUIRE(found.size() == 1);
             std::string out;
             found[0]->element()->get(out);
-            CHECK(out == "padded");
+            CHECK(out == in);
         }
 
         std::remove(path.c_str());

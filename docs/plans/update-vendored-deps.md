@@ -9,7 +9,7 @@ The `external/` directory contains full copies of several third-party libraries 
 | Dependency | Vendored Version | Latest Upstream | Status |
 |-----------|-----------------|-----------------|--------|
 | lodepng | — | — | Removed; PNG decode moved to bimg |
-| TinyXML | 2.6.2 | N/A (abandoned) | Replace with TinyXML-2 |
+| TinyXML | — | — | Removed; TinyXML-2 via FetchContent pinned 11.0.0 |
 | RtAudio | — | — | FetchContent pinned 6.0.1; backend options mirror the previous defines |
 | RS-232 | 0.21 | 0.21 | Unmaintained since 2015 |
 | hamlib | — | — | Fetch-on-demand; Windows archive pinned in build.py, system packages elsewhere |
@@ -36,9 +36,9 @@ This is a large, risky change. Recommend doing it incrementally:
 
 ### Phase 2: Replace abandoned dependencies
 
-5. **TinyXML → TinyXML-2**: Different API. Requires updating `DataTree.cpp` XML serialization.
+5. **TinyXML → TinyXML-2**: done — un-vendored; `FetchContent` pins upstream 11.0.0, sources compile directly (upstream's own CMake breaks multi-config generators and would leak install rules into packages), and `DataTree.cpp` is migrated to the new API behind characterization tests.
 
-   **Current TinyXML usage** (all in `src/util/DataTree.cpp`):
+   **TinyXML usage migrated** (all in `src/util/DataTree.cpp`):
    - `TiXmlDocument` — load/save XML files
    - `TiXmlNode` — traverse child nodes, switch on node types
    - `TiXmlElement` — create elements, read/write attributes

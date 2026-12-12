@@ -65,18 +65,15 @@ add_executable(cubicsdr_tests
     ${PROJECT_SOURCE_DIR}/src/sdr/SDRPacer.cpp
     ${PROJECT_SOURCE_DIR}/src/audio/AudioMixer.cpp
     ${PROJECT_SOURCE_DIR}/src/IOThread.cpp
-    ${PROJECT_SOURCE_DIR}/external/tinyxml/tinyxml.cpp
-    ${PROJECT_SOURCE_DIR}/external/tinyxml/tinystr.cpp
-    ${PROJECT_SOURCE_DIR}/external/tinyxml/tinyxmlparser.cpp
-    ${PROJECT_SOURCE_DIR}/external/tinyxml/tinyxmlerror.cpp
+    ${tinyxml2_SOURCE_DIR}/tinyxml2.cpp
 )
 
 target_include_directories(cubicsdr_tests PRIVATE
     ${PROJECT_SOURCE_DIR}/src
     ${PROJECT_SOURCE_DIR}/external/doctest
-    ${PROJECT_SOURCE_DIR}/external/tinyxml
     ${PROJECT_SOURCE_DIR}/src/util
     ${PROJECT_SOURCE_DIR}/src/viewmodel
+    ${tinyxml2_SOURCE_DIR}
 )
 
 target_compile_features(cubicsdr_tests PRIVATE cxx_std_14)

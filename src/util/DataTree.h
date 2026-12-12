@@ -34,7 +34,7 @@
 #include <cstring>
 #include <cstdlib>
 #include <type_traits>
-#include "tinyxml.h"
+#include <tinyxml2.h>
 
 using namespace std;
 
@@ -394,7 +394,7 @@ public:
         str_out.clear();
 
         if (data_type == DataElement::Type::DATA_NULL) {
-            //it means TinyXML has parsed an empty tag,
+            //it means the XML parser has parsed an empty tag,
             //so return an empty string.
             return;
         }
@@ -416,7 +416,7 @@ public:
         wstr_out.clear();
 
         if (data_type == DataElement::Type::DATA_NULL) {
-            //it means TinyXML has parsed an empty tag,
+            //it means the XML parser has parsed an empty tag,
             //so return an empty string.
             return;
         }
@@ -614,8 +614,8 @@ public:
     
     DataNode *rootNode();
     
-    void nodeToXML(DataNode *elem, TiXmlElement *elxml);
-    void setFromXML(DataNode *elem, TiXmlNode *elxml, bool root_node=true, DT_FloatingPointPolicy fpp=USE_FLOAT);
+    void nodeToXML(DataNode *elem, tinyxml2::XMLElement *elxml);
+    void setFromXML(DataNode *elem, tinyxml2::XMLNode *elxml, bool root_node=true, DT_FloatingPointPolicy fpp=USE_FLOAT);
     void decodeXMLText(DataNode *elem, const char *in_text, DT_FloatingPointPolicy fpp);
     
     void printXML();	/* print datatree as XML */
