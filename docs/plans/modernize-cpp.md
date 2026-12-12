@@ -38,7 +38,7 @@ DSP and UI clamping blocks (meter ranges, tuner steps, gain limits) collapse to 
 
 ### `std::from_chars` / `std::to_chars`
 
-Numeric parsing in frequency/label dialogs and config deserialization moves off `atoi`/`strtod` family calls: locale-independent, allocation-free, with explicit error reporting. Medium benefit; each conversion needs invalid-input tests.
+Numeric parsing in frequency/label dialogs and device arguments moves off throwing `stoi`/`stod`/`strtoll` calls (`DialogState`, `DeviceDialogState`): locale-independent, allocation-free, with explicit error reporting instead of exceptions. Medium benefit; each conversion needs invalid-input tests.
 
 ### `if constexpr` and fold expressions
 
@@ -46,7 +46,15 @@ Numeric parsing in frequency/label dialogs and config deserialization moves off 
 
 ### Inline variables
 
-Header-defined constants and singletons (`ThemeMgr::mgr` style) drop their out-of-line definitions. Cosmetic; zero risk.
+Header-defined constants and singletons (`ThemeMgr::mgr`, declared static in the header and defined out-of-line) drop their separate definitions. Cosmetic; zero risk.
+
+### `std::variant`
+
+The eventual `DataElement` redesign candidate: a variant over the scalar and vector types it currently stores as byte buffers plus an enum. Listed here rather than phased — treat as separate design work, not an adoption item.
+
+### Deduction guides and `[[fallthrough]]`
+
+Class template argument deduction drops redundant template arguments (`std::lock_guard` at mutex sites, `std::pair` constructions). Audit switch statements in mode/dispatch handling and annotate intentional fallthrough. Cosmetic; zero risk.
 
 ## C++20 Feature Inventory
 
@@ -76,7 +84,7 @@ Replaces `snprintf` status/log blocks (`AppFrame_Handlers` confirmations, thread
 
 ### `<bit>` and `<numbers>`
 
-Bit utilities (`bit_width`, `rotl`) suit the digital-lab DSP code; `std::numbers::pi` replaces pi literals in DSP math. Minor; apply opportunistically.
+Bit utilities (`bit_width`, `rotl`) suit the digital-lab DSP code; `std::numbers::pi` replaces `M_PI` uses in DSP math, including the manual fallback define in the demodulator thread. Minor; apply opportunistically.
 
 ### `[[nodiscard]]`, `[[likely]]`, `constinit`
 
@@ -85,6 +93,10 @@ Bit utilities (`bit_width`, `rotl`) suit the digital-lab DSP code; `std::numbers
 ### `std::osyncstream`
 
 Thread logging interleaves on `std::cout` today. Wrapping per-line log output synchronizes it with no other restructuring. Minor readability win for debugging; near-zero risk.
+
+### `std::source_location`
+
+Error and log sites in device, thread, and backend code capture file/line/caller by default instead of hand-written prefixes. Minor; mechanical.
 
 ## C++23 Feature Inventory (future stage)
 
@@ -112,7 +124,7 @@ Crash diagnostics: capture traces at fatal error paths (device loss, backend fai
 
 ### `std::byteswap`
 
-Endianness handling in sample conversion (I/Q swap paths, RTL-SDR byte expansion) replaces hand-rolled shifts. Minor; mechanical.
+Endianness handling in WAV header I/O (the hand-rolled little/big-endian namespaces in `AudioFileWAV`) replaces manual shifts. Minor; mechanical.
 
 ### `std::to_underlying`
 
