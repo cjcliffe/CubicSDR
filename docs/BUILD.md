@@ -22,7 +22,8 @@ Install these before the first run; everything else is built from source.
 - All platforms: Python 3, CMake, git.
 - Windows: Visual Studio 2026 with the C++ workload plus the "C++ Clang
   Compiler for Windows" component (liquid-dsp builds from source with
-  clang-cl). NSIS is needed only for `--package nsis` and is picked up
+  clang-cl); `--vs-version 17` selects VS2022 instead (what CI uses).
+  NSIS is needed only for `--package nsis` and is picked up
   from its default install location.
 - Linux: `cmake`, `git`, `make`, plus the development packages (the
   CI config lists the exact set: build tools, pulseaudio/X11/Wayland/OpenGL

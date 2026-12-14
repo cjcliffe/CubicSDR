@@ -6,16 +6,13 @@ This is a C++ Software-Defined Radio application (CubicSDR) built with SDL3, bgf
 
 - `docs/RECOMMENDATIONS.md` — Project evaluation, strengths, weaknesses, and priority-ranked improvement recommendations
 - `docs/PLAN.md` — Index of implementation plans with risk/effort estimates and execution order
-- `docs/design/` — Architecture documentation (signal flow, threading model, modem system)
+- `docs/design/` — Architecture documentation (signal flow, threading, rendering, devices, and other subsystems)
 - `docs/plans/` — Individual implementation plans for each recommendation:
-  - `gpu-port.md` — Port history for the bgfx/ImGui/SDL shell (complete)
-  - `smart-pointers.md` — Replace raw new/delete with std::unique_ptr
-  - `split-appframe.md` — Split monolithic AppFrame.cpp into multiple files
-  - `update-vendored-deps.md` — Update or replace third-party libraries
+  - `modernize-cpp.md` — Adopt newer C++ language and library features
 
 ## Build
 
-Built via `python build.py`, which drives the CMake presets, vendored dependencies, and packaging. See `CMakeLists.txt` for build configuration details. The project targets C++14 on Windows (MSVC), macOS, and Linux.
+Built via `python build.py`, which drives the CMake presets, dependency builds, and packaging. See `CMakeLists.txt` for build configuration details. The project targets C++14 on Windows (MSVC), macOS, and Linux.
 
 - Always build through `python build.py`; never invoke `cmake`, `make`, or `msbuild` directly.
 - `python build.py --help` lists the platform, dependency (`--skip-deps`, `--build-deps`), module (`--modules`), and packaging (`--package`) options.
@@ -24,9 +21,9 @@ Built via `python build.py`, which drives the CMake presets, vendored dependenci
 ## Key Directories
 
 - `src/` — Application source (sdr/, demod/, audio/, visual/, modules/modem/, util/)
-- `external/` — Vendored third-party libraries (lodepng, tinyxml, rtaudio, hamlib)
+- `external/` — Vendored doctest headers only (other third-party code arrives via FetchContent or `build.py`)
 - `.circleci/` — CI configuration (the Linux build job runs the C++ unit tests; packaging jobs are tag-gated)
-- `font/` — Bitmap fonts
+- `font/` — DejaVu font license file (glyphs are embedded under `src/ui/imgui/`)
 - `cmake/` — CMake helper modules
 
 ## Conventions
