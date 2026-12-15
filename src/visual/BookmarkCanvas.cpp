@@ -757,6 +757,7 @@ void BookmarkCanvas::drawTreeRow(int i, bool &ctxOpen) {
         if (r.recording) {
             dotCx = ImGui::GetCursorScreenPos().x + 7.0f * fs;
         }
+        float labelX = ImGui::GetCursorScreenPos().x;
         ImGui::TreeNodeEx(utf8.c_str(), leafFlags);
         if (ImGui::IsItemClicked(ImGuiMouseButton_Left)) {
             selectRow(i);
@@ -858,7 +859,7 @@ void BookmarkCanvas::drawTreeRow(int i, bool &ctxOpen) {
             ImVec2 labelSize = ImGui::CalcTextSize(utf8.c_str());
             ImVec2 suffixSize = ImGui::CalcTextSize(suffix.c_str());
             float gap = 12.0f * fs;
-            if (rmin.x + labelSize.x + gap + suffixSize.x <= rmax.x) {
+            if (labelX + labelSize.x + gap + suffixSize.x <= rmax.x) {
                 const RGBA4f &text = ThemeMgr::mgr.currentTheme->text;
                 ImU32 dimSuffix = packColor(text.r * 0.65f, text.g * 0.65f, text.b * 0.65f);
                 float ty = (rmin.y + rmax.y - suffixSize.y) * 0.5f;
