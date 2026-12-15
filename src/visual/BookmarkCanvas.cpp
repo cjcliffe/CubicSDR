@@ -3,6 +3,8 @@
 
 #include "BookmarkCanvas.h"
 
+#include "ModeSelector.h"
+
 #include <imgui.h>
 
 #include "ui/imgui/UiTheme.h"
@@ -841,8 +843,13 @@ void BookmarkCanvas::drawTreeRow(int i, bool &ctxOpen) {
             ImDrawList *rdl = ImGui::GetWindowDrawList();
             ImVec2 rmin = ImGui::GetItemRectMin();
             ImVec2 rmax = ImGui::GetItemRectMax();
-            rdl->AddCircleFilled(
-                ImVec2(dotCx, (rmin.y + rmax.y) * 0.5f), 4.0f * fs, IM_COL32(255, 60, 60, 255));
+            long long timeMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+                std::chrono::high_resolution_clock::now().time_since_epoch())
+                                   .count();
+            float blend = ModeSelector::pulseBlend(ModeSelector::pulsePhaseAt(timeMs));
+            int alpha = (int)(90.0f + 165.0f * blend);
+            rdl->AddCircleFilled(ImVec2(dotCx, (rmin.y + rmax.y) * 0.5f), 4.0f * fs,
+                IM_COL32(255, 60, 60, alpha));
         }
         std::string suffix = freqFor(r.token, r.type);
         if (!suffix.empty()) {
