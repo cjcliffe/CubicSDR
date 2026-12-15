@@ -640,6 +640,14 @@ void BookmarkCanvas::commitBw() {
         bwEpoch++;
         return;
     }
+    if (r.type != ItemType::Range) {
+        if (bw < MIN_BANDWIDTH) {
+            bw = MIN_BANDWIDTH;
+        }
+        if (bw > CHANNELIZER_RATE_MAX) {
+            bw = CHANNELIZER_RATE_MAX;
+        }
+    }
     if (r.type == ItemType::Active) {
         auto it = demods.find(r.token);
         if (it != demods.end()) {
