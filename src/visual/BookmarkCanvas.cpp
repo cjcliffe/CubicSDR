@@ -1092,12 +1092,38 @@ void BookmarkCanvas::drawView(const BgfxEdges &edges, float /*mx*/, float /*my*/
     }
 
     PropsFields fields;
+    float barH = 0.0f;
     if (selPtr != nullptr) {
         dl->AddLine(ImVec2(ox, oy + pTop), ImVec2(ox + w, oy + pTop), lineCol);
         fields = propsFieldsFor(selPtr->type, selPtr->branch);
+        std::string title;
+        if (selPtr->type == ItemType::Branch) {
+            title = branchName(selPtr->branch);
+        } else if (selPtr->type == ItemType::Active) {
+            title = "Active";
+        } else if (selPtr->type == ItemType::Bookmark) {
+            title = "Bookmark";
+        } else if (selPtr->type == ItemType::Recent) {
+            title = "Recent";
+        } else if (selPtr->type == ItemType::Group) {
+            title = "Group";
+        } else if (selPtr->type == ItemType::Range) {
+            title = "Range";
+        }
+        for (size_t i = 0; i < title.size(); i++) {
+            title[i] = (char)std::toupper((unsigned char)title[i]);
+        }
+        float titleH = ImGui::GetTextLineHeight();
+        barH = titleH + 8.0f * fs;
+        ImU32 barFill = packColor(text.r, text.g, text.b);
+        ImU32 barInk = packColor(bg.r, bg.g, bg.b);
+        dl->AddRectFilled(ImVec2(ox, oy + pTop), ImVec2(ox + w, oy + pTop + barH), barFill);
+        float titleX = ox + padX;
+        float titleY = oy + pTop + (barH - titleH) * 0.5f;
+        dl->AddText(ImVec2(titleX, titleY), barInk, title.c_str());
     }
     if (selPtr != nullptr && fields.showLabel) {
-        float labelY = pTop + 6.0f * fs;
+        float labelY = pTop + barH + 6.0f * fs;
         ImGui::SetCursorPos(ImVec2(padX, labelY + 2.0f * fs));
         ImGui::PushStyleColor(ImGuiCol_Text, dimCol);
         ImGui::TextUnformatted("Label");
@@ -1131,7 +1157,7 @@ void BookmarkCanvas::drawView(const BgfxEdges &edges, float /*mx*/, float /*my*/
         focusLabelOnce = false;
     }
     if (selPtr != nullptr) {
-        float vy = pTop + 34.0f * fs;
+        float vy = pTop + barH + 34.0f * fs;
         auto valueRow = [&](const char *cap, const std::string &val) {
             ImGui::SetCursorPos(ImVec2(padX, vy + 1.0f * fs));
             ImGui::PushStyleColor(ImGuiCol_Text, dimCol);
@@ -1160,30 +1186,6 @@ void BookmarkCanvas::drawView(const BgfxEdges &edges, float /*mx*/, float /*my*/
         nBtn = layoutButtons(buttons, selPtr->type, 8.0f * fs, w - 16.0f * fs, fontPx, rects, 4);
     }
     float btnBaseY = pTop + propsH - 58.0f * fs;
-    if (selPtr != nullptr && nBtn > 0) {
-        std::string title;
-        if (selPtr->type == ItemType::Branch) {
-            title = branchName(selPtr->branch);
-        } else if (selPtr->type == ItemType::Active) {
-            title = "Active";
-        } else if (selPtr->type == ItemType::Bookmark) {
-            title = "Bookmark";
-        } else if (selPtr->type == ItemType::Recent) {
-            title = "Recent";
-        } else if (selPtr->type == ItemType::Group) {
-            title = "Group";
-        } else if (selPtr->type == ItemType::Range) {
-            title = "Range";
-        }
-        for (size_t i = 0; i < title.size(); i++) {
-            title[i] = (char)std::toupper((unsigned char)title[i]);
-        }
-        float titleH = ImGui::GetTextLineHeight();
-        ImGui::SetCursorPos(ImVec2(padX, btnBaseY - titleH - 4.0f * fs));
-        ImGui::PushStyleColor(ImGuiCol_Text, dimCol);
-        ImGui::TextUnformatted(title.c_str());
-        ImGui::PopStyleColor();
-    }
     for (int i = 0; i < nBtn; i++) {
         float by = btnBaseY + (float)rects[i].row * (btnH + 6.0f * fs);
         ImGui::SetCursorPos(ImVec2(rects[i].x0, by));
