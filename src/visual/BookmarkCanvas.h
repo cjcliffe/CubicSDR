@@ -36,6 +36,7 @@ private:
     void acceptDrop(const BookmarkTree::TreeRow &dst);
     void rebuild();
     void selectRow(int row);
+    void seedEditors();
     void activateRow(int row);
     void activateBookmark(const BookmarkEntryPtr &bmEnt);
     void activateRange(const BookmarkRangeEntryPtr &rangeEnt);
@@ -82,6 +83,7 @@ private:
     std::string committedBw;
     bool bwEditing = false;
     int bwEpoch = 0;
+    std::string lastSeededToken;
 
     std::atomic<bool> doUpdate{false};
 };

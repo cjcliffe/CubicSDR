@@ -235,6 +235,12 @@ void BookmarkCanvas::rebuild() {
     DemodulatorInstancePtr current = GetCubicSDR().getDemodMgr().getCurrentModem();
     hints.autoToken = current ? ptrToken(current.get(), 'd') : "";
     rows = buildRows(input);
+    sel = resolveSelection(rows, hints);
+    if (sel >= 0 && sel < (int)rows.size() && rows[(size_t)sel].token != lastSeededToken) {
+        seedEditors();
+    } else if (sel < 0 || sel >= (int)rows.size()) {
+        lastSeededToken.clear();
+    }
     if (!input.keywords.empty()) {
         TreeInput unfiltered = input;
         unfiltered.keywords.clear();
@@ -250,7 +256,6 @@ void BookmarkCanvas::rebuild() {
     } else {
         totalLeaves = 0;
     }
-    sel = resolveSelection(rows, hints);
     hints.focusToken.clear();
     hints.prevToken.clear();
 }
@@ -339,15 +344,15 @@ std::string BookmarkCanvas::modeFor(const std::string &token, BookmarkTree::Item
     return "";
 }
 
-void BookmarkCanvas::selectRow(int row) {
+void BookmarkCanvas::seedEditors() {
     using namespace BookmarkTree;
-    sel = row;
-    if (row < 0 || row >= (int)rows.size()) {
+    if (sel < 0 || sel >= (int)rows.size()) {
+        lastSeededToken.clear();
         return;
     }
-    const TreeRow &r = rows[(size_t)row];
+    const TreeRow &r = rows[(size_t)sel];
     PropsFields f = propsFieldsFor(r.type, r.branch);
-    if (f.showLabel) {
+    if (f.showLabel && !focusLabelOnce) {
         std::wstring initial;
         if (r.type == ItemType::Group) {
             initial = std::wstring(r.group.begin(), r.group.end());
@@ -380,6 +385,12 @@ void BookmarkCanvas::selectRow(int row) {
     bwBuf[sizeof(bwBuf) - 1] = '\0';
     committedBw = bwBuf;
     bwEpoch++;
+    lastSeededToken = r.token;
+}
+
+void BookmarkCanvas::selectRow(int row) {
+    sel = row;
+    seedEditors();
 }
 
 void BookmarkCanvas::activateRow(int row) {
