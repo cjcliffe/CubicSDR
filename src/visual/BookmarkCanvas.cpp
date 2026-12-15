@@ -1118,6 +1118,27 @@ void BookmarkCanvas::drawView(const BgfxEdges &edges, float /*mx*/, float /*my*/
         float titleX = ox + padX;
         float titleY = oy + pTop + (barH - titleH) * 0.5f;
         dl->AddText(ImVec2(titleX, titleY), barInk, title.c_str());
+        std::string summary;
+        std::string sumFreq = freqFor(selPtr->token, selPtr->type);
+        std::string sumBw = bwFor(selPtr->token, selPtr->type);
+        std::string sumMode = modeFor(selPtr->token, selPtr->type);
+        if (!sumFreq.empty()) {
+            summary = sumFreq;
+        }
+        if (!sumBw.empty()) {
+            summary += summary.empty() ? sumBw : " / " + sumBw;
+        }
+        if (!sumMode.empty()) {
+            summary += summary.empty() ? sumMode : " / " + sumMode;
+        }
+        if (!summary.empty()) {
+            ImVec2 titleSize = ImGui::CalcTextSize(title.c_str());
+            ImVec2 summarySize = ImGui::CalcTextSize(summary.c_str());
+            float gap = 24.0f * fs;
+            if (padX + titleSize.x + gap + summarySize.x <= w - padX) {
+                dl->AddText(ImVec2(ox + w - padX - summarySize.x, titleY), barInk, summary.c_str());
+            }
+        }
     }
     if (selPtr != nullptr && fields.showLabel) {
         float labelY = pTop + barH + 6.0f * fs;
