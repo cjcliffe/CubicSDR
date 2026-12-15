@@ -594,6 +594,7 @@ void BookmarkCanvas::commitFreq() {
         auto it = demods.find(r.token);
         if (it != demods.end()) {
             it->second->setFrequency(freq);
+            it->second->updateLabel(freq);
             GetCubicSDR().getBookmarkMgr().updateActiveList();
         }
     } else if (r.type == ItemType::Bookmark || r.type == ItemType::Recent) {
