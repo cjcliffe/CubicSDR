@@ -17,7 +17,6 @@
 #include "ui/imgui/DialogState.h"
 
 
-#include <cctype>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -952,6 +951,7 @@ void BookmarkCanvas::drawView(const BgfxEdges &edges, float /*mx*/, float /*my*/
     const RGBA4f &bg = ThemeMgr::mgr.currentTheme->generalBackground;
     const RGBA4f &text = ThemeMgr::mgr.currentTheme->text;
     const RGBA4f &uiBrd = ThemeMgr::mgr.currentTheme->uiBorder;
+    const RGBA4f &uiBtn = ThemeMgr::mgr.currentTheme->uiButton;
     ImU32 bgCol = packColor(bg.r, bg.g, bg.b);
     ImU32 lineCol = packColor(uiBrd.r, uiBrd.g, uiBrd.b);
     ImU32 dimCol = packColor(text.r * 0.65f, text.g * 0.65f, text.b * 0.65f);
@@ -1110,13 +1110,10 @@ void BookmarkCanvas::drawView(const BgfxEdges &edges, float /*mx*/, float /*my*/
         } else if (selPtr->type == ItemType::Range) {
             title = "Range";
         }
-        for (size_t i = 0; i < title.size(); i++) {
-            title[i] = (char)std::toupper((unsigned char)title[i]);
-        }
         float titleH = ImGui::GetTextLineHeight();
-        barH = titleH + 8.0f * fs;
-        ImU32 barFill = packColor(text.r, text.g, text.b);
-        ImU32 barInk = packColor(bg.r, bg.g, bg.b);
+        barH = 24.0f * fs;
+        ImU32 barFill = packColor(uiBtn.r, uiBtn.g, uiBtn.b);
+        ImU32 barInk = packColor(text.r, text.g, text.b);
         dl->AddRectFilled(ImVec2(ox, oy + pTop), ImVec2(ox + w, oy + pTop + barH), barFill);
         float titleX = ox + padX;
         float titleY = oy + pTop + (barH - titleH) * 0.5f;
