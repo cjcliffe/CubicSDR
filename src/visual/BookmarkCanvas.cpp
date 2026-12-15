@@ -27,7 +27,6 @@
 namespace {
 
 const float kSearchH = 28.0f;
-const float kPropsH = 190.0f;
 const float kIndent = 18.0f;
 const float kValH = 20.0f;
 const float kBtnH = 26.0f;
@@ -1133,7 +1132,6 @@ void BookmarkCanvas::drawView(const BgfxEdges &edges, float /*mx*/, float /*my*/
     float fs = (float)FontScale::getScaleFactor();
     float fontPx = kFontPx * fs;
     float searchH = kSearchH * fs;
-    float propsH = kPropsH * fs;
     float btnH = kBtnH * fs;
     float padX = 8.0f * fs;
     float ox = origin.x;
@@ -1226,9 +1224,69 @@ void BookmarkCanvas::drawView(const BgfxEdges &edges, float /*mx*/, float /*my*/
         selPtr = &rows[(size_t)sel];
     }
 
+    PropsFields fields;
+    std::string titleText;
+    float barH = 0.0f;
+    float labelOff = 0.0f;
+    float freqOff = 0.0f;
+    float bwOff = 0.0f;
+    float modeOff = 0.0f;
+    float btnOff = 0.0f;
+    ButtonRect rects[4];
+    int nBtn = 0;
+    float frameH = ImGui::GetFrameHeight();
+    float editH = frameH + 6.0f * fs;
+    float propsH = 0.0f;
+    if (selPtr != nullptr) {
+        fields = propsFieldsFor(selPtr->type, selPtr->branch);
+        if (selPtr->type == ItemType::Branch) {
+            titleText = branchName(selPtr->branch);
+        } else if (selPtr->type == ItemType::Active) {
+            titleText = "Active";
+        } else if (selPtr->type == ItemType::Bookmark) {
+            titleText = "Bookmark";
+        } else if (selPtr->type == ItemType::Recent) {
+            titleText = "Recent";
+        } else if (selPtr->type == ItemType::Group) {
+            titleText = "Group";
+        } else if (selPtr->type == ItemType::Range) {
+            titleText = "Range";
+        } else if (selPtr->type == ItemType::Band) {
+            titleText = "Band";
+        }
+        barH = 24.0f * fs;
+        float y = barH + 6.0f * fs;
+        if (fields.showLabel) {
+            labelOff = y;
+            y += frameH + 6.0f * fs;
+        }
+        if (fields.showFreq) {
+            freqOff = y;
+            y += editH;
+        }
+        if (fields.showBw) {
+            bwOff = y;
+            y += editH;
+        }
+        if (fields.showMode) {
+            modeOff = y;
+            y += editH;
+        }
+        std::vector<PropButton> buttons = buttonsFor(selPtr->type, selPtr->branch, selPtr->recording);
+        nBtn = layoutButtons(buttons, selPtr->type, 8.0f * fs, w - 16.0f * fs, fontPx, rects, 4);
+        int btnRows = 0;
+        for (int i = 0; i < nBtn; i++) {
+            if (rects[i].row + 1 > btnRows) {
+                btnRows = rects[i].row + 1;
+            }
+        }
+        btnOff = y;
+        propsH = y + (float)btnRows * (btnH + 6.0f * fs) + 6.0f * fs;
+    }
+    float pTop = h - propsH;
+
     dl->AddLine(ImVec2(ox, oy + searchH), ImVec2(ox + w, oy + searchH), lineCol);
     float treeTop = searchH + 2.0f * fs;
-    float pTop = selPtr != nullptr ? h - propsH : h;
     float treeH = pTop - 2.0f * fs - treeTop;
     if (treeH > 0.0f) {
         ImGui::SetCursorPos(ImVec2(0.0f, treeTop));
@@ -1260,38 +1318,18 @@ void BookmarkCanvas::drawView(const BgfxEdges &edges, float /*mx*/, float /*my*/
         ImGui::EndChild();
     }
 
-    PropsFields fields;
-    float barH = 0.0f;
     if (selPtr != nullptr) {
         dl->AddLine(ImVec2(ox, oy + pTop), ImVec2(ox + w, oy + pTop), lineCol);
-        fields = propsFieldsFor(selPtr->type, selPtr->branch);
-        std::string title;
-        if (selPtr->type == ItemType::Branch) {
-            title = branchName(selPtr->branch);
-        } else if (selPtr->type == ItemType::Active) {
-            title = "Active";
-        } else if (selPtr->type == ItemType::Bookmark) {
-            title = "Bookmark";
-        } else if (selPtr->type == ItemType::Recent) {
-            title = "Recent";
-        } else if (selPtr->type == ItemType::Group) {
-            title = "Group";
-        } else if (selPtr->type == ItemType::Range) {
-            title = "Range";
-        } else if (selPtr->type == ItemType::Band) {
-            title = "Band";
-        }
         float titleH = ImGui::GetTextLineHeight();
-        barH = 24.0f * fs;
         ImU32 barFill = packColor(uiBtn.r, uiBtn.g, uiBtn.b);
         ImU32 barInk = packColor(text.r, text.g, text.b);
         dl->AddRectFilled(ImVec2(ox, oy + pTop), ImVec2(ox + w, oy + pTop + barH), barFill);
         float titleX = ox + padX;
         float titleY = oy + pTop + (barH - titleH) * 0.5f;
-        dl->AddText(ImVec2(titleX, titleY), barInk, title.c_str());
+        dl->AddText(ImVec2(titleX, titleY), barInk, titleText.c_str());
     }
     if (selPtr != nullptr && fields.showLabel) {
-        float labelY = pTop + barH + 6.0f * fs;
+        float labelY = pTop + labelOff;
         ImGui::SetCursorPos(ImVec2(padX, labelY + 2.0f * fs));
         ImGui::PushStyleColor(ImGuiCol_Text, dimCol);
         ImGui::TextUnformatted("Label");
@@ -1324,9 +1362,8 @@ void BookmarkCanvas::drawView(const BgfxEdges &edges, float /*mx*/, float /*my*/
         labelEditing = false;
         focusLabelOnce = false;
     }
-    float editH = ImGui::GetFrameHeight() + 6.0f * fs;
     if (selPtr != nullptr && fields.showFreq) {
-        float vy = pTop + barH + 34.0f * fs;
+        float vy = pTop + freqOff;
         ImGui::SetCursorPos(ImVec2(padX, vy + 1.0f * fs));
         ImGui::PushStyleColor(ImGuiCol_Text, dimCol);
         ImGui::TextUnformatted(selPtr->type == ItemType::Range ? "Start" : "Freq");
@@ -1353,7 +1390,7 @@ void BookmarkCanvas::drawView(const BgfxEdges &edges, float /*mx*/, float /*my*/
         freqEditing = false;
     }
     if (selPtr != nullptr && fields.showBw) {
-        float vy = pTop + barH + 34.0f * fs + (fields.showFreq ? editH : 0.0f);
+        float vy = pTop + bwOff;
         ImGui::SetCursorPos(ImVec2(padX, vy + 1.0f * fs));
         ImGui::PushStyleColor(ImGuiCol_Text, dimCol);
         ImGui::TextUnformatted(selPtr->type == ItemType::Range ? "End" : "BW");
@@ -1380,8 +1417,7 @@ void BookmarkCanvas::drawView(const BgfxEdges &edges, float /*mx*/, float /*my*/
         bwEditing = false;
     }
     if (selPtr != nullptr && fields.showMode) {
-        float vy = pTop + barH + 34.0f * fs + (fields.showFreq ? editH : 0.0f)
-            + (fields.showBw ? editH : 0.0f);
+        float vy = pTop + modeOff;
         ImGui::SetCursorPos(ImVec2(padX, vy + 1.0f * fs));
         ImGui::PushStyleColor(ImGuiCol_Text, dimCol);
         ImGui::TextUnformatted("Type");
@@ -1413,13 +1449,7 @@ void BookmarkCanvas::drawView(const BgfxEdges &edges, float /*mx*/, float /*my*/
         }
     }
 
-    ButtonRect rects[4];
-    int nBtn = 0;
-    if (selPtr != nullptr) {
-        std::vector<PropButton> buttons = buttonsFor(selPtr->type, selPtr->branch, selPtr->recording);
-        nBtn = layoutButtons(buttons, selPtr->type, 8.0f * fs, w - 16.0f * fs, fontPx, rects, 4);
-    }
-    float btnBaseY = pTop + propsH - 58.0f * fs;
+    float btnBaseY = pTop + btnOff;
     for (int i = 0; i < nBtn; i++) {
         float by = btnBaseY + (float)rects[i].row * (btnH + 6.0f * fs);
         ImGui::SetCursorPos(ImVec2(rects[i].x0, by));
