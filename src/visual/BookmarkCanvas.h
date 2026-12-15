@@ -64,6 +64,8 @@ private:
     bool searchActive = false;
     int searchEpoch = 0;
     std::string lastSearch;
+    int totalLeaves = 0;
+    bool jumpToSel = false;
     char labelBuf[256] = {0};
     std::string committedLabel;
     bool labelEditing = false;

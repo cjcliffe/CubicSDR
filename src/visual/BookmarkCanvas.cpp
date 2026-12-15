@@ -226,6 +226,21 @@ void BookmarkCanvas::rebuild() {
     DemodulatorInstancePtr current = GetCubicSDR().getDemodMgr().getCurrentModem();
     hints.autoToken = current ? ptrToken(current.get(), 'd') : "";
     rows = buildRows(input);
+    if (!input.keywords.empty()) {
+        TreeInput unfiltered = input;
+        unfiltered.keywords.clear();
+        totalLeaves = 0;
+        std::vector<TreeRow> allRows = buildRows(unfiltered);
+        for (size_t i = 0; i < allRows.size(); i++) {
+            ItemType t = allRows[i].type;
+            if (t == ItemType::Active || t == ItemType::Bookmark || t == ItemType::Recent
+                || t == ItemType::Range) {
+                totalLeaves++;
+            }
+        }
+    } else {
+        totalLeaves = 0;
+    }
     sel = resolveSelection(rows, hints);
     hints.focusToken.clear();
     hints.prevToken.clear();
@@ -853,6 +868,10 @@ void BookmarkCanvas::drawTreeRow(int i, bool &ctxOpen) {
             acceptDrop(r);
         }
     }
+    if (jumpToSel && i == sel) {
+        ImGui::SetScrollHereY(0.5f);
+        jumpToSel = false;
+    }
     if (rowIndent > 0.0f) {
         ImGui::Unindent(rowIndent);
     }
@@ -901,14 +920,40 @@ void BookmarkCanvas::drawView(const BgfxEdges &edges, float /*mx*/, float /*my*/
         }
     }
 
-    bool searchHasText = searchBuf[0] != '\0';
+    auto countLeaves = [&]() {
+        int count = 0;
+        for (size_t i = 0; i < rows.size(); i++) {
+            ItemType t = rows[i].type;
+            if (t == ItemType::Active || t == ItemType::Bookmark || t == ItemType::Recent
+                || t == ItemType::Range) {
+                count++;
+            }
+        }
+        return count;
+    };
+    int n = (int)rows.size();
+    int leafCount = countLeaves();
+    bool searching = searchBuf[0] != '\0';
+    bool searchHasText = searching;
     float clearW = searchH - 8.0f * fs;
+    float countW = ImGui::CalcTextSize("000 of 000").x;
     ImGui::SetCursorPos(ImVec2(padX, 4.0f * fs));
-    ImGui::SetNextItemWidth(w - 2.0f * padX - (searchHasText ? clearW + 4.0f * fs : 0.0f));
+    ImGui::SetNextItemWidth(w - 2.0f * padX - countW - 6.0f * fs - (searchHasText ? clearW + 4.0f * fs : 0.0f));
     ImGui::PushID(searchEpoch);
-    ImGui::InputTextWithHint(
-        "##bmsearch", "Search..", searchBuf, sizeof(searchBuf), ImGuiInputTextFlags_AutoSelectAll);
+    bool searchDone = ImGui::InputTextWithHint("##bmsearch", "Search..", searchBuf, sizeof(searchBuf),
+        ImGuiInputTextFlags_AutoSelectAll | ImGuiInputTextFlags_EnterReturnsTrue);
     searchActive = ImGui::IsItemActive() || ImGui::IsItemFocused();
+    if (searchDone) {
+        for (int i = 0; i < n; i++) {
+            ItemType t = rows[(size_t)i].type;
+            if (t == ItemType::Active || t == ItemType::Bookmark || t == ItemType::Recent
+                || t == ItemType::Range) {
+                selectRow(i);
+                jumpToSel = true;
+                break;
+            }
+        }
+    }
     if (ImGui::IsItemHovered()) {
         anyText = true;
     }
@@ -928,21 +973,22 @@ void BookmarkCanvas::drawView(const BgfxEdges &edges, float /*mx*/, float /*my*/
             anyHand = true;
         }
     }
+    if (searching) {
+        std::string countText = std::to_string(leafCount) + " of " + std::to_string(totalLeaves);
+        ImVec2 countSize = ImGui::CalcTextSize(countText.c_str());
+        float lineH = ImGui::GetTextLineHeight();
+        ImGui::SetCursorPos(ImVec2(w - padX - (searchHasText ? clearW + 4.0f * fs : 0.0f) - countSize.x,
+            4.0f * fs + (clearW - lineH) * 0.5f));
+        ImGui::PushStyleColor(ImGuiCol_Text, dimCol);
+        ImGui::TextUnformatted(countText.c_str());
+        ImGui::PopStyleColor();
+    }
     if (searchBuf != lastSearch) {
         lastSearch = searchBuf;
         rebuild();
+        n = (int)rows.size();
+        leafCount = countLeaves();
     }
-    int n = (int)rows.size();
-    int leafCount = 0;
-    for (int i = 0; i < n; i++) {
-        ItemType t = rows[(size_t)i].type;
-        if (t == ItemType::Active || t == ItemType::Bookmark || t == ItemType::Recent
-            || t == ItemType::Range) {
-            leafCount++;
-        }
-    }
-    bool searching = searchBuf[0] != '\0';
-
     dl->AddLine(ImVec2(ox, oy + searchH), ImVec2(ox + w, oy + searchH), lineCol);
     float treeTop = searchH + 2.0f * fs;
     float pTop = h - propsH;
