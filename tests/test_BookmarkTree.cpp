@@ -238,8 +238,8 @@ TEST_SUITE("BookmarkTree") {
         CHECK(buttonLabel(PropButton::GroupChoice, ItemType::Active) == "Bookmark..");
         CHECK(buttonLabel(PropButton::GroupChoice, ItemType::Bookmark) == "Move to..");
         CHECK(buttonLabel(PropButton::StartRecording, ItemType::Active) == "Start Recording");
-        CHECK(buttonLabel(PropButton::AddRange, ItemType::Branch) == "Add Active Range");
-        CHECK(buttonLabel(PropButton::ResetRanges, ItemType::Branch) == "Reset Ranges");
+        CHECK(buttonLabel(PropButton::AddRange, ItemType::Branch) == "Add Active");
+        CHECK(buttonLabel(PropButton::ResetRanges, ItemType::Branch) == "Reset");
     }
 
     TEST_CASE("button layout flows and wraps once") {

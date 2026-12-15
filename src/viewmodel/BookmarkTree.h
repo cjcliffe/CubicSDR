@@ -390,31 +390,31 @@ inline std::string buttonLabel(PropButton button, ItemType selType) {
     case PropButton::StopRecording:
         return "Stop Recording";
     case PropButton::RemoveActive:
-        return "Remove Active";
+        return "Remove";
     case PropButton::ActivateBookmark:
-        return "Activate Bookmark";
+        return "Activate";
     case PropButton::RemoveBookmark:
-        return "Remove Bookmark";
+        return "Remove";
     case PropButton::ActivateRecent:
-        return "Activate Recent";
+        return "Activate";
     case PropButton::RemoveRecent:
-        return "Remove Recent";
+        return "Remove";
     case PropButton::AddGroup:
         return "Add Group";
     case PropButton::RemoveGroup:
-        return "Remove Group";
+        return "Remove";
     case PropButton::GoToRange:
-        return "Go to Range";
+        return "Go to";
     case PropButton::UpdateRange:
-        return "Update Range";
+        return "Update";
     case PropButton::RemoveRange:
-        return "Remove Range";
+        return "Remove";
     case PropButton::AddRange:
-        return "Add Active Range";
+        return "Add Active";
     case PropButton::ResetRanges:
-        return "Reset Ranges";
+        return "Reset";
     case PropButton::ClearRecents:
-        return "Clear Recents";
+        return "Clear";
     }
     return "";
 }
