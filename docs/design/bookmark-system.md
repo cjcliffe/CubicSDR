@@ -284,9 +284,12 @@ During search, expand states are overridden: ranges are forced collapsed, while 
 
 ### Additional UI Features
 
-- **Search/Filter:** Keyword search filters bookmark tree in real-time
+- **Search/Filter:** Keyword search filters bookmark tree in real-time, with a match count beside the field; Enter jumps to the first match
 - **Range management:** Add, remove, and update frequency band ranges; ranges are renamed by editing the label field in the properties panel
-- **Recording controls:** Start/stop audio recording from active demodulators
-- **Status strip hint:** A static hint ("Drag & Drop to create / move bookmarks, Group and arrange bookmarks, quick Search by keywords.") is shown in the status strip when the mouse enters the bookmark panel
+- **Recording controls:** Start/stop audio recording from active demodulators; recording rows pulse in sync with the record button
+- **Row context menus:** Right-click any row for its actions (activate, rename, move-to-group, delete); right-click selects first
+- **Row frequency suffixes:** Bookmark, recent, active, and range rows show a dim frequency suffix when space allows
+- **Empty states:** A dim hint replaces the tree when a search matches nothing, and a getting-started line shows when the panel holds no rows
+- **Hover tip:** Entering the panel arms a cheat-sheet tooltip describing selection, activation, and drag-reorganize
 - **Frequency/bandwidth editing:** Double-click the frequency or bandwidth fields in the properties panel to open the frequency dialog overlay (active demodulators only)
 - **Show/hide panel:** the Display menu Hide Bookmarks item and Ctrl+B share one toggle path, keeping the check state, saved visibility, and shell layout in agreement
