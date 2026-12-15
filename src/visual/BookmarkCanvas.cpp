@@ -750,15 +750,16 @@ void BookmarkCanvas::pressButton(BookmarkTree::PropButton id) {
         auto it = ranges.find(r.token);
         if (it != ranges.end()) {
             BookmarkRangeEntryPtr entry = it->second;
-            deferAction([entry]() {
+            deferAction([this, entry]() {
                 std::string msg = "Are you sure you want to update the range\n '"
                     + rangeConfirmName(entry) + "' to the active range?";
-                openConfirm("Update Range?", msg, [entry]() {
+                openConfirm("Update Range?", msg, [this, entry]() {
                     BookmarkRangeEntryPtr ue = makeActiveRangeEntry();
                     entry->freq = ue->freq;
                     entry->startFreq = ue->startFreq;
                     entry->endFreq = ue->endFreq;
                     GetCubicSDR().getBookmarkMgr().updateActiveList();
+                    lastSeededToken.clear();
                 });
             });
         }
