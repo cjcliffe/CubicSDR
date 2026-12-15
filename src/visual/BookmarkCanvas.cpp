@@ -591,6 +591,17 @@ void BookmarkCanvas::pressButton(BookmarkTree::PropButton id) {
         GetCubicSDR().getBookmarkMgr().updateActiveList();
         break;
     }
+    case PropButton::ResetRanges: {
+        deferAction([]() {
+            openConfirm("Reset Ranges?",
+                "Are you sure you want to discard all ranges and restore the defaults?", []() {
+                    GetCubicSDR().getBookmarkMgr().clearRanges();
+                    GetCubicSDR().getBookmarkMgr().loadDefaultRanges();
+                    GetCubicSDR().getBookmarkMgr().updateActiveList();
+                });
+        });
+        break;
+    }
     }
 }
 
@@ -722,6 +733,9 @@ void BookmarkCanvas::drawTreeRow(int i, bool &ctxOpen) {
             selectRow(i);
         }
         if (r.type == ItemType::Branch && r.branch == Branch::Bookmarks) {
+            if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) {
+                selectRow(i);
+            }
             if (ImGui::BeginPopupContextItem("##bmctx")) {
                 ctxOpen = true;
                 if (ImGui::MenuItem("Add Group")) {
@@ -731,6 +745,34 @@ void BookmarkCanvas::drawTreeRow(int i, bool &ctxOpen) {
                 ImGui::EndPopup();
             }
             acceptDrop(r);
+        } else if (r.type == ItemType::Branch && r.branch == Branch::Ranges) {
+            if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) {
+                selectRow(i);
+            }
+            if (ImGui::BeginPopupContextItem("##bmrowctx")) {
+                ctxOpen = true;
+                if (ImGui::MenuItem(buttonLabel(PropButton::AddRange, r.type).c_str())) {
+                    selectRow(i);
+                    pressButton(PropButton::AddRange);
+                }
+                if (ImGui::MenuItem(buttonLabel(PropButton::ResetRanges, r.type).c_str())) {
+                    selectRow(i);
+                    pressButton(PropButton::ResetRanges);
+                }
+                ImGui::EndPopup();
+            }
+        } else if (r.type == ItemType::Branch && r.branch == Branch::Recent) {
+            if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) {
+                selectRow(i);
+            }
+            if (ImGui::BeginPopupContextItem("##bmrowctx")) {
+                ctxOpen = true;
+                if (ImGui::MenuItem(buttonLabel(PropButton::ClearRecents, r.type).c_str())) {
+                    selectRow(i);
+                    pressButton(PropButton::ClearRecents);
+                }
+                ImGui::EndPopup();
+            }
         } else if (r.type == ItemType::Group) {
             if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) {
                 selectRow(i);

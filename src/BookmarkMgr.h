@@ -106,6 +106,7 @@ public:
 	BookmarkRangeList getRanges();
     
 	void clearRanges();
+	void loadDefaultRanges();
 
     static std::wstring getBookmarkEntryDisplayName(const BookmarkEntryPtr& bmEnt);
     static std::wstring getActiveDisplayName(const DemodulatorInstancePtr& demod);
@@ -114,7 +115,6 @@ public:
 protected:
 
     void trimRecents();
-	void loadDefaultRanges();
 
     //utility method that attempts to decode the childNodeName as std::wstring, else as std::string, else 
     //return an empty string.

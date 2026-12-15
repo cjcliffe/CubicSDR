@@ -259,6 +259,7 @@ enum class PropButton {
     UpdateRange,
     RemoveRange,
     AddRange,
+    ResetRanges,
     ClearRecents
 };
 
@@ -295,6 +296,7 @@ inline std::vector<PropButton> buttonsFor(ItemType type, Branch branch, bool rec
             buttons.push_back(PropButton::ClearRecents);
         } else if (branch == Branch::Ranges) {
             buttons.push_back(PropButton::AddRange);
+            buttons.push_back(PropButton::ResetRanges);
         }
         break;
     }
@@ -409,6 +411,8 @@ inline std::string buttonLabel(PropButton button, ItemType selType) {
         return "Remove Range";
     case PropButton::AddRange:
         return "Add Active Range";
+    case PropButton::ResetRanges:
+        return "Reset Ranges";
     case PropButton::ClearRecents:
         return "Clear Recents";
     }

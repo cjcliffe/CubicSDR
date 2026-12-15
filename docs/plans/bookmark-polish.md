@@ -56,6 +56,18 @@ Drive the row recording dot's alpha with `ModeSelector::pulseBlend` off the wall
 
 Verify: the three indicators pulse together; non-recording rows are unaffected.
 
+### 8. Reset ranges
+
+Add a "Reset Ranges" button to the Ranges branch props plus a branch right-click menu entry. It clears custom ranges and reloads the defaults behind a confirm dialog. Strip the parenthetical frequency text from the default range labels so they no longer duplicate the row suffix column.
+
+Verify: reset restores exactly the default set; cancel keeps customs; default rows show short labels with suffixes.
+
+### 9. Branch context menus
+
+Right-click menus on the Ranges branch ("Add Active Range", "Reset Ranges") and the Recent branch ("Clear Recents"), mirroring their props buttons, with right-click select like leaf rows.
+
+Verify: each menu action matches its button equivalent.
+
 ## Files to Modify
 
 | File | Action |

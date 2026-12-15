@@ -200,6 +200,10 @@ TEST_SUITE("BookmarkTree") {
         CHECK(rb[0] == PropButton::ClearRecents);
         std::vector<PropButton> ab = buttonsFor(ItemType::Branch, Branch::Active, false);
         CHECK(ab.empty());
+        std::vector<PropButton> ranges = buttonsFor(ItemType::Branch, Branch::Ranges, false);
+        CHECK(ranges.size() == 2);
+        CHECK(ranges[0] == PropButton::AddRange);
+        CHECK(ranges[1] == PropButton::ResetRanges);
     }
 
     TEST_CASE("props fields match selection type") {
@@ -235,6 +239,7 @@ TEST_SUITE("BookmarkTree") {
         CHECK(buttonLabel(PropButton::GroupChoice, ItemType::Bookmark) == "Move to..");
         CHECK(buttonLabel(PropButton::StartRecording, ItemType::Active) == "Start Recording");
         CHECK(buttonLabel(PropButton::AddRange, ItemType::Branch) == "Add Active Range");
+        CHECK(buttonLabel(PropButton::ResetRanges, ItemType::Branch) == "Reset Ranges");
     }
 
     TEST_CASE("button layout flows and wraps once") {
