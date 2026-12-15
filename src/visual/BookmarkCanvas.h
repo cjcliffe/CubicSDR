@@ -41,6 +41,9 @@ private:
     void activateRange(const BookmarkRangeEntryPtr &rangeEnt);
     void removeRow(int row);
     void commitLabel();
+    void commitFreq();
+    void commitBw();
+    void commitMode(const std::string &mode);
     void pressButton(BookmarkTree::PropButton id);
     void bookmarkInto(const std::string &srcToken, const std::string &group);
     void groupMenuItems(const std::string &srcToken);
@@ -71,6 +74,14 @@ private:
     bool labelEditing = false;
     bool focusLabelOnce = false;
     int labelEpoch = 0;
+    char freqBuf[64] = {0};
+    std::string committedFreq;
+    bool freqEditing = false;
+    int freqEpoch = 0;
+    char bwBuf[64] = {0};
+    std::string committedBw;
+    bool bwEditing = false;
+    int bwEpoch = 0;
 
     std::atomic<bool> doUpdate{false};
 };
