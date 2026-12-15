@@ -1456,12 +1456,16 @@ void BookmarkCanvas::drawView(const BgfxEdges &edges, float /*mx*/, float /*my*/
         if (rects[i].id == PropButton::GroupChoice && selPtr != nullptr) {
             ImGui::SetNextItemWidth(rects[i].x1 - rects[i].x0);
             std::string preview = buttonLabel(PropButton::GroupChoice, selPtr->type);
+            float comboPadY = (btnH - ImGui::GetTextLineHeight()) * 0.5f;
+            ImGui::PushStyleVar(ImGuiStyleVar_FramePadding,
+                ImVec2(ImGui::GetStyle().FramePadding.x, comboPadY > 0.0f ? comboPadY : 0.0f));
             if (ImGui::BeginCombo("##bmgroup", preview.c_str())) {
                 comboOpen = true;
                 ImGui::Selectable(preview.c_str(), false, ImGuiSelectableFlags_Disabled);
                 groupMenuItems(selPtr->token);
                 ImGui::EndCombo();
             }
+            ImGui::PopStyleVar();
             if (ImGui::IsItemHovered()) {
                 anyHand = true;
             }
