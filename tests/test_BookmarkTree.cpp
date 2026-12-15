@@ -37,6 +37,7 @@ TreeInput makeInput() {
     range.type = ItemType::Range;
     range.token = "rg1";
     range.label = L"2m Band";
+    range.matchText = L"2m Band";
     in.ranges.push_back(range);
     return in;
 }
@@ -122,19 +123,26 @@ TEST_SUITE("BookmarkTree") {
         CHECK(sawBand);
     }
 
-    TEST_CASE("search collapses bands branch") {
+    TEST_CASE("search filters bands branch") {
         TreeInput in = makeInput();
         EntryIn band = makeEntry(ItemType::Band, "bd1", L"2 Meters");
         in.bands.push_back(band);
-        in.branchExpanded[4] = true;
-        in.keywords.push_back(L"band");
+        in.branchExpanded[4] = false;
+        in.keywords.push_back(L"meters");
         std::vector<TreeRow> rows = buildRows(in);
+        bool sawBranch = false;
+        bool sawBand = false;
         for (size_t i = 0; i < rows.size(); i++) {
             if (rows[i].token == "branch:bands") {
-                CHECK(!rows[i].expanded);
+                sawBranch = true;
+                CHECK(rows[i].expanded);
             }
-            CHECK(rows[i].token != "bd1");
+            if (rows[i].token == "bd1") {
+                sawBand = true;
+            }
         }
+        CHECK(sawBranch);
+        CHECK(sawBand);
     }
 
     TEST_CASE("leaf rows cover selectable types") {
@@ -147,17 +155,24 @@ TEST_SUITE("BookmarkTree") {
         CHECK(!isLeafRow(ItemType::Group));
     }
 
-    TEST_CASE("search collapses range branch") {
+    TEST_CASE("search filters range branch") {
         TreeInput in = makeInput();
-        in.branchExpanded[3] = true;
-        in.keywords.push_back(L"band");
+        in.branchExpanded[3] = false;
+        in.keywords.push_back(L"2m");
         std::vector<TreeRow> rows = buildRows(in);
+        bool sawBranch = false;
+        bool sawRange = false;
         for (size_t i = 0; i < rows.size(); i++) {
             if (rows[i].token == "branch:ranges") {
-                CHECK(!rows[i].expanded);
+                sawBranch = true;
+                CHECK(rows[i].expanded);
             }
-            CHECK(rows[i].token != "rg1");
+            if (rows[i].token == "rg1") {
+                sawRange = true;
+            }
         }
+        CHECK(sawBranch);
+        CHECK(sawRange);
     }
 
     TEST_CASE("search expands bookmark branches") {

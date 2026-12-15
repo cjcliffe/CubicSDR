@@ -142,8 +142,6 @@ inline std::vector<TreeRow> buildRows(const TreeInput &in) {
         bool stored = in.branchExpanded[b];
         if (order[b] == Branch::Active) {
             branch.expanded = stored;
-        } else if (order[b] == Branch::Ranges || order[b] == Branch::Bands) {
-            branch.expanded = !searching && stored;
         } else {
             branch.expanded = searching || stored;
         }
@@ -213,6 +211,9 @@ inline std::vector<TreeRow> buildRows(const TreeInput &in) {
         } else if (order[b] == Branch::Ranges) {
             for (size_t i = 0; i < in.ranges.size(); i++) {
                 const EntryIn &e = in.ranges[i];
+                if (searching && !isKeywordMatch(e.matchText, in.keywords)) {
+                    continue;
+                }
                 TreeRow row;
                 row.type = ItemType::Range;
                 row.branch = order[b];
@@ -224,6 +225,9 @@ inline std::vector<TreeRow> buildRows(const TreeInput &in) {
         } else if (order[b] == Branch::Bands) {
             for (size_t i = 0; i < in.bands.size(); i++) {
                 const EntryIn &e = in.bands[i];
+                if (searching && !isKeywordMatch(e.matchText, in.keywords)) {
+                    continue;
+                }
                 TreeRow row;
                 row.type = ItemType::Band;
                 row.branch = order[b];

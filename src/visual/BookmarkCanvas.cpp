@@ -222,6 +222,9 @@ void BookmarkCanvas::rebuild() {
         if (e.label.empty()) {
             e.label = utf8ToWstring(frequencyToStr(re->startFreq) + " - " + frequencyToStr(re->endFreq));
         }
+        e.matchText = e.label + L" " + std::to_wstring(re->startFreq) + L" "
+            + utf8ToWstring(frequencyToStr(re->startFreq)) + L" " + std::to_wstring(re->endFreq) + L" "
+            + utf8ToWstring(frequencyToStr(re->endFreq));
         input.ranges.push_back(e);
         ranges[e.token] = re;
     }
@@ -229,11 +232,15 @@ void BookmarkCanvas::rebuild() {
     BookmarkRangeList bandList = mgr.getBands();
     for (const auto &re : bandList) {
         EntryIn e;
+        e.type = ItemType::Band;
         e.token = ptrToken(re.get(), 'B');
         e.label = re->label;
         if (e.label.empty()) {
             e.label = utf8ToWstring(frequencyToStr(re->startFreq) + " - " + frequencyToStr(re->endFreq));
         }
+        e.matchText = e.label + L" " + std::to_wstring(re->startFreq) + L" "
+            + utf8ToWstring(frequencyToStr(re->startFreq)) + L" " + std::to_wstring(re->endFreq) + L" "
+            + utf8ToWstring(frequencyToStr(re->endFreq));
         input.bands.push_back(e);
         ranges[e.token] = re;
     }
