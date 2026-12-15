@@ -17,6 +17,7 @@
 #include "ui/imgui/DialogState.h"
 
 
+#include <cctype>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -26,7 +27,7 @@
 namespace {
 
 const float kSearchH = 28.0f;
-const float kPropsH = 166.0f;
+const float kPropsH = 190.0f;
 const float kIndent = 18.0f;
 const float kValH = 20.0f;
 const float kBtnH = 26.0f;
@@ -1051,9 +1052,14 @@ void BookmarkCanvas::drawView(const BgfxEdges &edges, float /*mx*/, float /*my*/
         n = (int)rows.size();
         leafCount = countLeaves();
     }
+    const TreeRow *selPtr = nullptr;
+    if (sel >= 0 && sel < n) {
+        selPtr = &rows[(size_t)sel];
+    }
+
     dl->AddLine(ImVec2(ox, oy + searchH), ImVec2(ox + w, oy + searchH), lineCol);
     float treeTop = searchH + 2.0f * fs;
-    float pTop = h - propsH;
+    float pTop = selPtr != nullptr ? h - propsH : h;
     float treeH = pTop - 2.0f * fs - treeTop;
     if (treeH > 0.0f) {
         ImGui::SetCursorPos(ImVec2(0.0f, treeTop));
@@ -1076,16 +1082,18 @@ void BookmarkCanvas::drawView(const BgfxEdges &edges, float /*mx*/, float /*my*/
                     }
                 }
                 ImGui::EndChild();
+                if (ImGui::IsMouseClicked(ImGuiMouseButton_Left) && ImGui::IsWindowHovered()
+                    && !ImGui::IsAnyItemHovered()) {
+                    selectRow(-1);
+                }
             }
         }
         ImGui::EndChild();
     }
 
-    dl->AddLine(ImVec2(ox, oy + pTop), ImVec2(ox + w, oy + pTop), lineCol);
-    const TreeRow *selPtr = nullptr;
     PropsFields fields;
-    if (sel >= 0 && sel < n) {
-        selPtr = &rows[(size_t)sel];
+    if (selPtr != nullptr) {
+        dl->AddLine(ImVec2(ox, oy + pTop), ImVec2(ox + w, oy + pTop), lineCol);
         fields = propsFieldsFor(selPtr->type, selPtr->branch);
     }
     if (selPtr != nullptr && fields.showLabel) {
@@ -1152,6 +1160,30 @@ void BookmarkCanvas::drawView(const BgfxEdges &edges, float /*mx*/, float /*my*/
         nBtn = layoutButtons(buttons, selPtr->type, 8.0f * fs, w - 16.0f * fs, fontPx, rects, 4);
     }
     float btnBaseY = pTop + propsH - 58.0f * fs;
+    if (selPtr != nullptr && nBtn > 0) {
+        std::string title;
+        if (selPtr->type == ItemType::Branch) {
+            title = branchName(selPtr->branch);
+        } else if (selPtr->type == ItemType::Active) {
+            title = "Active";
+        } else if (selPtr->type == ItemType::Bookmark) {
+            title = "Bookmark";
+        } else if (selPtr->type == ItemType::Recent) {
+            title = "Recent";
+        } else if (selPtr->type == ItemType::Group) {
+            title = "Group";
+        } else if (selPtr->type == ItemType::Range) {
+            title = "Range";
+        }
+        for (size_t i = 0; i < title.size(); i++) {
+            title[i] = (char)std::toupper((unsigned char)title[i]);
+        }
+        float titleH = ImGui::GetTextLineHeight();
+        ImGui::SetCursorPos(ImVec2(padX, btnBaseY - titleH - 4.0f * fs));
+        ImGui::PushStyleColor(ImGuiCol_Text, dimCol);
+        ImGui::TextUnformatted(title.c_str());
+        ImGui::PopStyleColor();
+    }
     for (int i = 0; i < nBtn; i++) {
         float by = btnBaseY + (float)rects[i].row * (btnH + 6.0f * fs);
         ImGui::SetCursorPos(ImVec2(rects[i].x0, by));
