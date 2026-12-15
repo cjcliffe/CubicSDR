@@ -360,12 +360,22 @@ void BookmarkCanvas::selectRow(int row) {
         committedLabel = labelBuf;
         labelEpoch++;
     }
-    std::string seededFreq = f.showFreq ? freqFor(r.token, r.type) : "";
+    std::string seededFreq;
+    std::string seededBw;
+    if (r.type == ItemType::Range) {
+        auto it = ranges.find(r.token);
+        if (it != ranges.end()) {
+            seededFreq = frequencyToStr(it->second->startFreq);
+            seededBw = frequencyToStr(it->second->endFreq);
+        }
+    } else {
+        seededFreq = f.showFreq ? freqFor(r.token, r.type) : "";
+        seededBw = f.showBw ? bwFor(r.token, r.type) : "";
+    }
     std::strncpy(freqBuf, seededFreq.c_str(), sizeof(freqBuf) - 1);
     freqBuf[sizeof(freqBuf) - 1] = '\0';
     committedFreq = freqBuf;
     freqEpoch++;
-    std::string seededBw = f.showBw ? bwFor(r.token, r.type) : "";
     std::strncpy(bwBuf, seededBw.c_str(), sizeof(bwBuf) - 1);
     bwBuf[sizeof(bwBuf) - 1] = '\0';
     committedBw = bwBuf;
@@ -571,7 +581,8 @@ void BookmarkCanvas::commitFreq() {
     } else if (r.type == ItemType::Range) {
         auto it = ranges.find(r.token);
         if (it != ranges.end()) {
-            it->second->freq = freq;
+            it->second->startFreq = freq;
+            it->second->freq = freq + (it->second->endFreq - freq) / 2;
             GetCubicSDR().getBookmarkMgr().updateActiveList();
         }
     }
@@ -587,14 +598,15 @@ void BookmarkCanvas::commitBw() {
     if (sel < 0 || sel >= (int)rows.size()) {
         return;
     }
-    long long bw = strToFrequency(bwBuf, FrequencyUnit::kHz);
+    const TreeRow &r = rows[(size_t)sel];
+    FrequencyUnit bwUnit = r.type == ItemType::Range ? FrequencyUnit::Auto : FrequencyUnit::kHz;
+    long long bw = strToFrequency(bwBuf, bwUnit);
     if (bw <= 0) {
         std::strncpy(bwBuf, committedBw.c_str(), sizeof(bwBuf) - 1);
         bwBuf[sizeof(bwBuf) - 1] = '\0';
         bwEpoch++;
         return;
     }
-    const TreeRow &r = rows[(size_t)sel];
     if (r.type == ItemType::Active) {
         auto it = demods.find(r.token);
         if (it != demods.end()) {
@@ -615,6 +627,13 @@ void BookmarkCanvas::commitBw() {
             } else {
                 GetCubicSDR().getBookmarkMgr().updateActiveList();
             }
+        }
+    } else if (r.type == ItemType::Range) {
+        auto it = ranges.find(r.token);
+        if (it != ranges.end()) {
+            it->second->endFreq = bw;
+            it->second->freq = it->second->startFreq + (bw - it->second->startFreq) / 2;
+            GetCubicSDR().getBookmarkMgr().updateActiveList();
         }
     }
     std::string canon = frequencyToStr(bw);
@@ -1288,7 +1307,7 @@ void BookmarkCanvas::drawView(const BgfxEdges &edges, float /*mx*/, float /*my*/
         float vy = pTop + barH + 34.0f * fs;
         ImGui::SetCursorPos(ImVec2(padX, vy + 1.0f * fs));
         ImGui::PushStyleColor(ImGuiCol_Text, dimCol);
-        ImGui::TextUnformatted("Freq");
+        ImGui::TextUnformatted(selPtr->type == ItemType::Range ? "Start" : "Freq");
         ImGui::PopStyleColor();
         ImGui::SetCursorPos(ImVec2(68.0f * fs, vy));
         ImGui::SetNextItemWidth(w - 68.0f * fs - padX);
@@ -1315,7 +1334,7 @@ void BookmarkCanvas::drawView(const BgfxEdges &edges, float /*mx*/, float /*my*/
         float vy = pTop + barH + 34.0f * fs + (fields.showFreq ? editH : 0.0f);
         ImGui::SetCursorPos(ImVec2(padX, vy + 1.0f * fs));
         ImGui::PushStyleColor(ImGuiCol_Text, dimCol);
-        ImGui::TextUnformatted("BW");
+        ImGui::TextUnformatted(selPtr->type == ItemType::Range ? "End" : "BW");
         ImGui::PopStyleColor();
         ImGui::SetCursorPos(ImVec2(68.0f * fs, vy));
         ImGui::SetNextItemWidth(w - 68.0f * fs - padX);

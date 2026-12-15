@@ -225,7 +225,7 @@ TEST_SUITE("BookmarkTree") {
         PropsFields range = propsFieldsFor(ItemType::Range, Branch::Ranges);
         CHECK(range.showLabel);
         CHECK(range.showFreq);
-        CHECK(!range.showBw);
+        CHECK(range.showBw);
         PropsFields branch = propsFieldsFor(ItemType::Branch, Branch::Active);
         CHECK(!branch.showLabel);
         PropsFields rangeBranch = propsFieldsFor(ItemType::Branch, Branch::Ranges);

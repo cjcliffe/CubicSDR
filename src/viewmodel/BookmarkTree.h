@@ -346,6 +346,7 @@ inline PropsFields propsFieldsFor(ItemType type, Branch branch) {
         fields.showLabel = true;
         fields.labelEditable = true;
         fields.showFreq = true;
+        fields.showBw = true;
         break;
     case ItemType::Branch:
         break;
