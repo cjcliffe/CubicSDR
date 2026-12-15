@@ -1021,14 +1021,20 @@ void BookmarkCanvas::drawView(const BgfxEdges &edges, float /*mx*/, float /*my*/
                     for (int i = 0; i < n; i++) {
                         drawTreeRow(i, ctxOpen);
                     }
-                    if (!searching && leafCount == 0) {
-                        ImGui::PushStyleColor(ImGuiCol_Text, dimCol);
-                        ImGui::TextWrapped(
-                            "Nothing here yet. Select an active demod, then choose Bookmark.. to save it.");
-                        ImGui::PopStyleColor();
-                    }
                 }
                 ImGui::EndChild();
+                if (!searching && leafCount == 0) {
+                    const char *freshMsg =
+                        "Nothing here yet. Select an active demod, then choose Bookmark.. to save it.";
+                    ImVec2 freshSize = ImGui::CalcTextSize(freshMsg);
+                    float rowsEndY = ImGui::GetCursorPosY();
+                    float remainH = treeH - rowsEndY;
+                    float textX = (w - freshSize.x) * 0.5f > padX ? (w - freshSize.x) * 0.5f : padX;
+                    ImGui::SetCursorPos(ImVec2(textX, rowsEndY + remainH * 0.35f));
+                    ImGui::PushStyleColor(ImGuiCol_Text, dimCol);
+                    ImGui::TextUnformatted(freshMsg);
+                    ImGui::PopStyleColor();
+                }
             }
         }
         ImGui::EndChild();
