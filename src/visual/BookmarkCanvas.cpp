@@ -829,6 +829,21 @@ void BookmarkCanvas::drawTreeRow(int i, bool &ctxOpen) {
             rdl->AddCircleFilled(
                 ImVec2(dotCx, (rmin.y + rmax.y) * 0.5f), 4.0f * fs, IM_COL32(255, 60, 60, 255));
         }
+        std::string suffix = freqFor(r.token, r.type);
+        if (!suffix.empty()) {
+            ImVec2 rmin = ImGui::GetItemRectMin();
+            ImVec2 rmax = ImGui::GetItemRectMax();
+            ImVec2 labelSize = ImGui::CalcTextSize(utf8.c_str());
+            ImVec2 suffixSize = ImGui::CalcTextSize(suffix.c_str());
+            float gap = 12.0f * fs;
+            if (rmin.x + labelSize.x + gap + suffixSize.x <= rmax.x) {
+                const RGBA4f &text = ThemeMgr::mgr.currentTheme->text;
+                ImU32 dimSuffix = packColor(text.r * 0.65f, text.g * 0.65f, text.b * 0.65f);
+                float ty = (rmin.y + rmax.y - suffixSize.y) * 0.5f;
+                ImGui::GetWindowDrawList()->AddText(
+                    ImVec2(rmax.x - suffixSize.x - 4.0f * fs, ty), dimSuffix, suffix.c_str());
+            }
+        }
         if (dragSourceAllowed(r.type) && ImGui::BeginDragDropSource()) {
             ImGui::SetDragDropPayload("BM_ROW", r.token.c_str(), r.token.size() + 1);
             ImGui::TextUnformatted(utf8.c_str());
