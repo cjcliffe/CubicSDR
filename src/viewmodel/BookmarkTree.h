@@ -462,6 +462,9 @@ inline int layoutButtons(const std::vector<PropButton> &buttons, ItemType selTyp
     int row = 0;
     for (size_t i = 0; i < buttons.size() && count < cap; i++) {
         float w = (float)buttonLabel(buttons[i], selType).size() * fontPx * 0.5f + 20.0f;
+        if (buttons[i] == PropButton::GroupChoice) {
+            w += 16.0f;
+        }
         if (x + w > x0 + maxW && x > x0 && row == 0) {
             x = x0;
             row = 1;
