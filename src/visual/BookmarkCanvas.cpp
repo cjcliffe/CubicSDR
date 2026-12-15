@@ -918,6 +918,15 @@ void BookmarkCanvas::drawView(const BgfxEdges &edges, float /*mx*/, float /*my*/
         rebuild();
     }
     int n = (int)rows.size();
+    int leafCount = 0;
+    for (int i = 0; i < n; i++) {
+        ItemType t = rows[(size_t)i].type;
+        if (t == ItemType::Active || t == ItemType::Bookmark || t == ItemType::Recent
+            || t == ItemType::Range) {
+            leafCount++;
+        }
+    }
+    bool searching = searchBuf[0] != '\0';
 
     dl->AddLine(ImVec2(ox, oy + searchH), ImVec2(ox + w, oy + searchH), lineCol);
     float treeTop = searchH + 2.0f * fs;
@@ -926,14 +935,31 @@ void BookmarkCanvas::drawView(const BgfxEdges &edges, float /*mx*/, float /*my*/
     if (treeH > 0.0f) {
         ImGui::SetCursorPos(ImVec2(0.0f, treeTop));
         if (ImGui::BeginChild("##bmtree", ImVec2(w, treeH), ImGuiChildFlags_None)) {
-            ImGui::SetCursorPosX(padX);
-            if (ImGui::BeginChild(
-                    "##bmrows", ImVec2(w - 2.0f * padX, 0.0f), ImGuiChildFlags_AutoResizeY)) {
-                for (int i = 0; i < n; i++) {
-                    drawTreeRow(i, ctxOpen);
+            if (searching && leafCount == 0) {
+                std::string emptyMsg = "No matches for '" + std::string(searchBuf) + "'.";
+                ImVec2 emptySize = ImGui::CalcTextSize(emptyMsg.c_str());
+                ImGui::SetCursorPos(ImVec2(
+                    (w - emptySize.x) * 0.5f > padX ? (w - emptySize.x) * 0.5f : padX,
+                    treeH * 0.4f));
+                ImGui::PushStyleColor(ImGuiCol_Text, dimCol);
+                ImGui::TextUnformatted(emptyMsg.c_str());
+                ImGui::PopStyleColor();
+            } else {
+                ImGui::SetCursorPosX(padX);
+                if (ImGui::BeginChild(
+                        "##bmrows", ImVec2(w - 2.0f * padX, 0.0f), ImGuiChildFlags_AutoResizeY)) {
+                    for (int i = 0; i < n; i++) {
+                        drawTreeRow(i, ctxOpen);
+                    }
+                    if (!searching && leafCount == 0) {
+                        ImGui::PushStyleColor(ImGuiCol_Text, dimCol);
+                        ImGui::TextWrapped(
+                            "Nothing here yet. Select an active demod, then choose Bookmark.. to save it.");
+                        ImGui::PopStyleColor();
+                    }
                 }
+                ImGui::EndChild();
             }
-            ImGui::EndChild();
         }
         ImGui::EndChild();
     }
