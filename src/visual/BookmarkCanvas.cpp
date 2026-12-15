@@ -701,6 +701,8 @@ void BookmarkCanvas::drawTreeRow(int i, bool &ctxOpen) {
         ImGui::Indent(rowIndent);
     }
     if (r.type == ItemType::Branch || r.type == ItemType::Group) {
+        bool branchEmpty = r.expanded && searchBuf[0] == '\0'
+            && ((size_t)i + 1 >= rows.size() || rows[(size_t)i + 1].depth <= r.depth);
         ImGui::SetNextItemOpen(r.expanded, ImGuiCond_Always);
         ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_OpenOnArrow
             | ImGuiTreeNodeFlags_OpenOnDoubleClick | ImGuiTreeNodeFlags_NoTreePushOnOpen
@@ -746,6 +748,15 @@ void BookmarkCanvas::drawTreeRow(int i, bool &ctxOpen) {
                 ImGui::EndPopup();
             }
             acceptDrop(r);
+        }
+        if (branchEmpty) {
+            const RGBA4f &emptyText = ThemeMgr::mgr.currentTheme->text;
+            ImU32 dimEmpty = packColor(emptyText.r * 0.65f, emptyText.g * 0.65f, emptyText.b * 0.65f);
+            ImGui::Indent(stepIndent);
+            ImGui::PushStyleColor(ImGuiCol_Text, dimEmpty);
+            ImGui::TextUnformatted("(empty)");
+            ImGui::PopStyleColor();
+            ImGui::Unindent(stepIndent);
         }
     } else {
         ImGuiTreeNodeFlags leafFlags = ImGuiTreeNodeFlags_Leaf | ImGuiTreeNodeFlags_NoTreePushOnOpen
@@ -1023,18 +1034,6 @@ void BookmarkCanvas::drawView(const BgfxEdges &edges, float /*mx*/, float /*my*/
                     }
                 }
                 ImGui::EndChild();
-                if (!searching && leafCount == 0) {
-                    const char *freshMsg =
-                        "Nothing here yet. Select an active demod, then choose Bookmark.. to save it.";
-                    ImVec2 freshSize = ImGui::CalcTextSize(freshMsg);
-                    float rowsEndY = ImGui::GetCursorPosY();
-                    float remainH = treeH - rowsEndY;
-                    float textX = (w - freshSize.x) * 0.5f > padX ? (w - freshSize.x) * 0.5f : padX;
-                    ImGui::SetCursorPos(ImVec2(textX, rowsEndY + remainH * 0.35f));
-                    ImGui::PushStyleColor(ImGuiCol_Text, dimCol);
-                    ImGui::TextUnformatted(freshMsg);
-                    ImGui::PopStyleColor();
-                }
             }
         }
         ImGui::EndChild();
