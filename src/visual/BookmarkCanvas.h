@@ -43,6 +43,7 @@ private:
     void commitLabel();
     void pressButton(BookmarkTree::PropButton id);
     void bookmarkInto(const std::string &srcToken, const std::string &group);
+    void groupMenuItems(const std::string &srcToken);
     void addGroupHere(const std::string &name);
     std::wstring labelFor(const std::string &token, BookmarkTree::ItemType type) const;
     std::string freqFor(const std::string &token, BookmarkTree::ItemType type) const;

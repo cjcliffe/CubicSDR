@@ -577,6 +577,23 @@ void BookmarkCanvas::pressButton(BookmarkTree::PropButton id) {
     }
 }
 
+void BookmarkCanvas::groupMenuItems(const std::string &srcToken) {
+    BookmarkNames groupNames;
+    GetCubicSDR().getBookmarkMgr().getGroups(groupNames);
+    for (size_t g = 0; g < groupNames.size(); g++) {
+        if (ImGui::Selectable(groupNames[g].c_str())) {
+            bookmarkInto(srcToken, groupNames[g]);
+        }
+    }
+    if (ImGui::Selectable("(New Group..)")) {
+        BookmarkNames names;
+        GetCubicSDR().getBookmarkMgr().getGroups(names);
+        std::string name = "Group " + std::to_string(names.size() + 1);
+        GetCubicSDR().getBookmarkMgr().addGroup(name);
+        bookmarkInto(srcToken, name);
+    }
+}
+
 void BookmarkCanvas::bookmarkInto(const std::string &srcToken, const std::string &group) {
     using namespace BookmarkTree;
     for (const auto &row : rows) {
@@ -696,6 +713,21 @@ void BookmarkCanvas::drawTreeRow(int i, bool &ctxOpen) {
             }
             acceptDrop(r);
         } else if (r.type == ItemType::Group) {
+            if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) {
+                selectRow(i);
+            }
+            if (ImGui::BeginPopupContextItem("##bmrowctx")) {
+                ctxOpen = true;
+                if (ImGui::MenuItem("Rename")) {
+                    selectRow(i);
+                    focusLabelOnce = true;
+                }
+                if (ImGui::MenuItem(buttonLabel(PropButton::RemoveGroup, r.type).c_str())) {
+                    selectRow(i);
+                    removeRow(i);
+                }
+                ImGui::EndPopup();
+            }
             acceptDrop(r);
         }
     } else {
@@ -714,6 +746,81 @@ void BookmarkCanvas::drawTreeRow(int i, bool &ctxOpen) {
         }
         if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
             activateRow(i);
+        }
+        if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) {
+            selectRow(i);
+        }
+        if (ImGui::BeginPopupContextItem("##bmrowctx")) {
+            ctxOpen = true;
+            if (r.type == ItemType::Active) {
+                if (ImGui::BeginMenu(buttonLabel(PropButton::GroupChoice, r.type).c_str())) {
+                    groupMenuItems(r.token);
+                    ImGui::EndMenu();
+                }
+                PropButton recButton =
+                    r.recording ? PropButton::StopRecording : PropButton::StartRecording;
+                if (ImGui::MenuItem(buttonLabel(recButton, r.type).c_str())) {
+                    selectRow(i);
+                    pressButton(recButton);
+                }
+                if (ImGui::MenuItem("Rename")) {
+                    selectRow(i);
+                    focusLabelOnce = true;
+                }
+                if (ImGui::MenuItem(buttonLabel(PropButton::RemoveActive, r.type).c_str())) {
+                    selectRow(i);
+                    removeRow(i);
+                }
+            } else if (r.type == ItemType::Bookmark) {
+                if (ImGui::MenuItem(buttonLabel(PropButton::ActivateBookmark, r.type).c_str())) {
+                    activateRow(i);
+                }
+                if (ImGui::BeginMenu(buttonLabel(PropButton::GroupChoice, r.type).c_str())) {
+                    groupMenuItems(r.token);
+                    ImGui::EndMenu();
+                }
+                if (ImGui::MenuItem("Rename")) {
+                    selectRow(i);
+                    focusLabelOnce = true;
+                }
+                if (ImGui::MenuItem(buttonLabel(PropButton::RemoveBookmark, r.type).c_str())) {
+                    selectRow(i);
+                    removeRow(i);
+                }
+            } else if (r.type == ItemType::Recent) {
+                if (ImGui::MenuItem(buttonLabel(PropButton::ActivateRecent, r.type).c_str())) {
+                    activateRow(i);
+                }
+                if (ImGui::BeginMenu(buttonLabel(PropButton::GroupChoice, r.type).c_str())) {
+                    groupMenuItems(r.token);
+                    ImGui::EndMenu();
+                }
+                if (ImGui::MenuItem("Rename")) {
+                    selectRow(i);
+                    focusLabelOnce = true;
+                }
+                if (ImGui::MenuItem(buttonLabel(PropButton::RemoveRecent, r.type).c_str())) {
+                    selectRow(i);
+                    removeRow(i);
+                }
+            } else if (r.type == ItemType::Range) {
+                if (ImGui::MenuItem(buttonLabel(PropButton::GoToRange, r.type).c_str())) {
+                    activateRow(i);
+                }
+                if (ImGui::MenuItem(buttonLabel(PropButton::UpdateRange, r.type).c_str())) {
+                    selectRow(i);
+                    pressButton(PropButton::UpdateRange);
+                }
+                if (ImGui::MenuItem("Rename")) {
+                    selectRow(i);
+                    focusLabelOnce = true;
+                }
+                if (ImGui::MenuItem(buttonLabel(PropButton::RemoveRange, r.type).c_str())) {
+                    selectRow(i);
+                    removeRow(i);
+                }
+            }
+            ImGui::EndPopup();
         }
         if (r.recording) {
             ImDrawList *rdl = ImGui::GetWindowDrawList();
@@ -911,20 +1018,7 @@ void BookmarkCanvas::drawView(const BgfxEdges &edges, float /*mx*/, float /*my*/
             if (ImGui::BeginCombo("##bmgroup", preview.c_str())) {
                 comboOpen = true;
                 ImGui::Selectable(preview.c_str(), false, ImGuiSelectableFlags_Disabled);
-                BookmarkNames groupNames;
-                GetCubicSDR().getBookmarkMgr().getGroups(groupNames);
-                for (size_t g = 0; g < groupNames.size(); g++) {
-                    if (ImGui::Selectable(groupNames[g].c_str())) {
-                        bookmarkInto(selPtr->token, groupNames[g]);
-                    }
-                }
-                if (ImGui::Selectable("(New Group..)")) {
-                    BookmarkNames names;
-                    GetCubicSDR().getBookmarkMgr().getGroups(names);
-                    std::string name = "Group " + std::to_string(names.size() + 1);
-                    GetCubicSDR().getBookmarkMgr().addGroup(name);
-                    bookmarkInto(selPtr->token, name);
-                }
+                groupMenuItems(selPtr->token);
                 ImGui::EndCombo();
             }
             if (ImGui::IsItemHovered()) {
