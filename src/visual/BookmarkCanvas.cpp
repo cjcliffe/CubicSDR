@@ -1091,7 +1091,6 @@ void BookmarkCanvas::drawView(const BgfxEdges &edges, float /*mx*/, float /*my*/
     float fontPx = kFontPx * fs;
     float searchH = kSearchH * fs;
     float propsH = kPropsH * fs;
-    float valH = kValH * fs;
     float btnH = kBtnH * fs;
     float padX = 8.0f * fs;
     float ox = origin.x;
@@ -1284,6 +1283,7 @@ void BookmarkCanvas::drawView(const BgfxEdges &edges, float /*mx*/, float /*my*/
         labelEditing = false;
         focusLabelOnce = false;
     }
+    float editH = ImGui::GetFrameHeight() + 6.0f * fs;
     if (selPtr != nullptr && fields.showFreq) {
         float vy = pTop + barH + 34.0f * fs;
         ImGui::SetCursorPos(ImVec2(padX, vy + 1.0f * fs));
@@ -1312,7 +1312,7 @@ void BookmarkCanvas::drawView(const BgfxEdges &edges, float /*mx*/, float /*my*/
         freqEditing = false;
     }
     if (selPtr != nullptr && fields.showBw) {
-        float vy = pTop + barH + 34.0f * fs + (fields.showFreq ? valH : 0.0f);
+        float vy = pTop + barH + 34.0f * fs + (fields.showFreq ? editH : 0.0f);
         ImGui::SetCursorPos(ImVec2(padX, vy + 1.0f * fs));
         ImGui::PushStyleColor(ImGuiCol_Text, dimCol);
         ImGui::TextUnformatted("BW");
@@ -1339,8 +1339,8 @@ void BookmarkCanvas::drawView(const BgfxEdges &edges, float /*mx*/, float /*my*/
         bwEditing = false;
     }
     if (selPtr != nullptr && fields.showMode) {
-        float vy = pTop + barH + 34.0f * fs + (fields.showFreq ? valH : 0.0f)
-            + (fields.showBw ? valH : 0.0f);
+        float vy = pTop + barH + 34.0f * fs + (fields.showFreq ? editH : 0.0f)
+            + (fields.showBw ? editH : 0.0f);
         ImGui::SetCursorPos(ImVec2(padX, vy + 1.0f * fs));
         ImGui::PushStyleColor(ImGuiCol_Text, dimCol);
         ImGui::TextUnformatted("Type");
