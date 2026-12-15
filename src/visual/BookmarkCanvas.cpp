@@ -100,6 +100,9 @@ bool BookmarkCanvas::getExpandState(const std::string &branch) {
     if (branch == "range") {
         return branchExpanded[(int)BookmarkTree::Branch::Ranges];
     }
+    if (branch == "bands") {
+        return branchExpanded[(int)BookmarkTree::Branch::Bands];
+    }
     return true;
 }
 
@@ -112,6 +115,8 @@ void BookmarkCanvas::setExpandState(const std::string &branch, bool expanded) {
         branchExpanded[(int)BookmarkTree::Branch::Recent] = expanded;
     } else if (branch == "range") {
         branchExpanded[(int)BookmarkTree::Branch::Ranges] = expanded;
+    } else if (branch == "bands") {
+        branchExpanded[(int)BookmarkTree::Branch::Bands] = expanded;
     } else {
         return;
     }
@@ -222,7 +227,19 @@ void BookmarkCanvas::rebuild() {
         ranges[e.token] = re;
     }
 
-    for (int i = 0; i < 4; i++) {
+    BookmarkRangeList bandList = mgr.getBands();
+    for (const auto &re : bandList) {
+        EntryIn e;
+        e.token = ptrToken(re.get(), 'B');
+        e.label = re->label;
+        if (e.label.empty()) {
+            e.label = utf8ToWstring(frequencyToStr(re->startFreq) + " - " + frequencyToStr(re->endFreq));
+        }
+        input.bands.push_back(e);
+        ranges[e.token] = re;
+    }
+
+    for (int i = 0; i < 5; i++) {
         input.branchExpanded[i] = branchExpanded[i];
     }
     std::string searchUtf8 = searchBuf;
@@ -247,9 +264,7 @@ void BookmarkCanvas::rebuild() {
         totalLeaves = 0;
         std::vector<TreeRow> allRows = buildRows(unfiltered);
         for (size_t i = 0; i < allRows.size(); i++) {
-            ItemType t = allRows[i].type;
-            if (t == ItemType::Active || t == ItemType::Bookmark || t == ItemType::Recent
-                || t == ItemType::Range) {
+            if (isLeafRow(allRows[i].type)) {
                 totalLeaves++;
             }
         }
@@ -279,7 +294,7 @@ std::wstring BookmarkCanvas::labelFor(const std::string &token, BookmarkTree::It
         it->second->node->child("user_label")->element()->get(label);
         return label;
     }
-    if (type == ItemType::Range) {
+    if (type == ItemType::Range || type == ItemType::Band) {
         auto it = ranges.find(token);
         return it != ranges.end() ? it->second->label : L"";
     }
@@ -300,7 +315,7 @@ std::string BookmarkCanvas::freqFor(const std::string &token, BookmarkTree::Item
         auto it = recents.find(token);
         return it != recents.end() ? frequencyToStr(it->second->frequency) : "";
     }
-    if (type == ItemType::Range) {
+    if (type == ItemType::Range || type == ItemType::Band) {
         auto it = ranges.find(token);
         if (it == ranges.end()) {
             return "";
@@ -414,7 +429,7 @@ void BookmarkCanvas::activateRow(int row) {
             }
             activateBookmark(it->second);
         }
-    } else if (r.type == ItemType::Range) {
+    } else if (r.type == ItemType::Range || r.type == ItemType::Band) {
         auto it = ranges.find(r.token);
         if (it != ranges.end()) {
             activateRange(it->second);
@@ -752,14 +767,12 @@ void BookmarkCanvas::pressButton(BookmarkTree::PropButton id) {
         GetCubicSDR().getBookmarkMgr().updateActiveList();
         break;
     }
-    case PropButton::ResetRanges: {
+    case PropButton::ClearRanges: {
         deferAction([]() {
-            openConfirm("Reset Ranges?",
-                "Are you sure you want to discard all ranges and restore the defaults?", []() {
-                    GetCubicSDR().getBookmarkMgr().clearRanges();
-                    GetCubicSDR().getBookmarkMgr().loadDefaultRanges();
-                    GetCubicSDR().getBookmarkMgr().updateActiveList();
-                });
+            openConfirm("Clear Ranges?", "Are you sure you want to discard all custom ranges?", []() {
+                GetCubicSDR().getBookmarkMgr().clearRanges();
+                GetCubicSDR().getBookmarkMgr().updateActiveList();
+            });
         });
         break;
     }
@@ -916,9 +929,9 @@ void BookmarkCanvas::drawTreeRow(int i, bool &ctxOpen) {
                     selectRow(i);
                     pressButton(PropButton::AddRange);
                 }
-                if (ImGui::MenuItem(buttonLabel(PropButton::ResetRanges, r.type).c_str())) {
+                if (ImGui::MenuItem(buttonLabel(PropButton::ClearRanges, r.type).c_str())) {
                     selectRow(i);
-                    pressButton(PropButton::ResetRanges);
+                    pressButton(PropButton::ClearRanges);
                 }
                 ImGui::EndPopup();
             }
@@ -1146,9 +1159,7 @@ void BookmarkCanvas::drawView(const BgfxEdges &edges, float /*mx*/, float /*my*/
     auto countLeaves = [&]() {
         int count = 0;
         for (size_t i = 0; i < rows.size(); i++) {
-            ItemType t = rows[i].type;
-            if (t == ItemType::Active || t == ItemType::Bookmark || t == ItemType::Recent
-                || t == ItemType::Range) {
+            if (isLeafRow(rows[i].type)) {
                 count++;
             }
         }
@@ -1168,9 +1179,7 @@ void BookmarkCanvas::drawView(const BgfxEdges &edges, float /*mx*/, float /*my*/
     searchActive = ImGui::IsItemActive() || ImGui::IsItemFocused();
     if (searchDone) {
         for (int i = 0; i < n; i++) {
-            ItemType t = rows[(size_t)i].type;
-            if (t == ItemType::Active || t == ItemType::Bookmark || t == ItemType::Recent
-                || t == ItemType::Range) {
+            if (isLeafRow(rows[(size_t)i].type)) {
                 selectRow(i);
                 jumpToSel = true;
                 break;
@@ -1269,6 +1278,8 @@ void BookmarkCanvas::drawView(const BgfxEdges &edges, float /*mx*/, float /*my*/
             title = "Group";
         } else if (selPtr->type == ItemType::Range) {
             title = "Range";
+        } else if (selPtr->type == ItemType::Band) {
+            title = "Band";
         }
         float titleH = ImGui::GetTextLineHeight();
         barH = 24.0f * fs;

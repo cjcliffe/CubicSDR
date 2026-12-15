@@ -104,9 +104,9 @@ public:
 
 	//return an independent copy on purpose 
 	BookmarkRangeList getRanges();
-    
+	BookmarkRangeList getBands();
+
 	void clearRanges();
-	void loadDefaultRanges();
 
     static std::wstring getBookmarkEntryDisplayName(const BookmarkEntryPtr& bmEnt);
     static std::wstring getActiveDisplayName(const DemodulatorInstancePtr& demod);

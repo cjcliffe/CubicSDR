@@ -64,9 +64,15 @@ Verify: reset restores exactly the default set; cancel keeps customs; default ro
 
 ### 9. Branch context menus
 
-Right-click menus on the Ranges branch ("Add Active Range", "Reset Ranges") and the Recent branch ("Clear Recents"), mirroring their props buttons, with right-click select like leaf rows.
+Right-click menus on the Ranges branch ("Add Active Range", "Clear") and the Recent branch ("Clear"), mirroring their props buttons, with right-click select like leaf rows.
 
 Verify: each menu action matches its button equivalent.
+
+### 10. Bands section split
+
+Move the built-in defaults out of Ranges into a read-only Bands branch at the bottom, backed by a static table in the manager. User ranges start empty; "Reset Ranges" becomes "Clear Ranges" (keeps its confirm). Bands render with labels and span suffixes, activate on double-click, and take no edits.
+
+Verify: defaults appear under Bands with suffixes, fresh installs show empty Ranges, clear wipes customs only, and band expand state persists.
 
 ## Files to Modify
 

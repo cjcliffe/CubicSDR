@@ -50,18 +50,20 @@ TEST_SUITE("BookmarkTree") {
         in.branchExpanded[1] = false;
         in.branchExpanded[2] = false;
         in.branchExpanded[3] = false;
+        in.branchExpanded[4] = false;
         std::vector<TreeRow> rows = buildRows(in);
-        CHECK(rows.size() == 4);
+        CHECK(rows.size() == 5);
         CHECK(rows[0].token == "branch:active");
         CHECK(rows[1].token == "branch:bookmarks");
         CHECK(rows[2].token == "branch:recent");
         CHECK(rows[3].token == "branch:ranges");
+        CHECK(rows[4].token == "branch:bands");
         CHECK(rows[0].depth == 0);
     }
 
     TEST_CASE("rows nest groups and entries by depth") {
         std::vector<TreeRow> rows = buildRows(makeInput());
-        CHECK(rows.size() == 11);
+        CHECK(rows.size() == 12);
         CHECK(rows[0].type == ItemType::Branch);
         CHECK(rows[1].type == ItemType::Active);
         CHECK(rows[1].depth == 1);
@@ -102,6 +104,47 @@ TEST_SUITE("BookmarkTree") {
         }
         CHECK(saw446);
         CHECK(!saw146);
+    }
+
+    TEST_CASE("bands branch lists entries") {
+        TreeInput in = makeInput();
+        EntryIn band = makeEntry(ItemType::Band, "bd1", L"2 Meters");
+        in.bands.push_back(band);
+        std::vector<TreeRow> rows = buildRows(in);
+        bool sawBand = false;
+        for (size_t i = 0; i < rows.size(); i++) {
+            if (rows[i].token == "bd1") {
+                sawBand = true;
+                CHECK(rows[i].type == ItemType::Band);
+                CHECK(rows[i].depth == 1);
+            }
+        }
+        CHECK(sawBand);
+    }
+
+    TEST_CASE("search collapses bands branch") {
+        TreeInput in = makeInput();
+        EntryIn band = makeEntry(ItemType::Band, "bd1", L"2 Meters");
+        in.bands.push_back(band);
+        in.branchExpanded[4] = true;
+        in.keywords.push_back(L"band");
+        std::vector<TreeRow> rows = buildRows(in);
+        for (size_t i = 0; i < rows.size(); i++) {
+            if (rows[i].token == "branch:bands") {
+                CHECK(!rows[i].expanded);
+            }
+            CHECK(rows[i].token != "bd1");
+        }
+    }
+
+    TEST_CASE("leaf rows cover selectable types") {
+        CHECK(isLeafRow(ItemType::Active));
+        CHECK(isLeafRow(ItemType::Bookmark));
+        CHECK(isLeafRow(ItemType::Recent));
+        CHECK(isLeafRow(ItemType::Range));
+        CHECK(isLeafRow(ItemType::Band));
+        CHECK(!isLeafRow(ItemType::Branch));
+        CHECK(!isLeafRow(ItemType::Group));
     }
 
     TEST_CASE("search collapses range branch") {
@@ -203,7 +246,12 @@ TEST_SUITE("BookmarkTree") {
         std::vector<PropButton> ranges = buttonsFor(ItemType::Branch, Branch::Ranges, false);
         CHECK(ranges.size() == 2);
         CHECK(ranges[0] == PropButton::AddRange);
-        CHECK(ranges[1] == PropButton::ResetRanges);
+        CHECK(ranges[1] == PropButton::ClearRanges);
+        std::vector<PropButton> bands = buttonsFor(ItemType::Branch, Branch::Bands, false);
+        CHECK(bands.empty());
+        std::vector<PropButton> band = buttonsFor(ItemType::Band, Branch::Bands, false);
+        CHECK(band.size() == 1);
+        CHECK(band[0] == PropButton::GoToRange);
     }
 
     TEST_CASE("props fields match selection type") {
@@ -232,6 +280,11 @@ TEST_SUITE("BookmarkTree") {
         CHECK(rangeBranch.showLabel);
         CHECK(rangeBranch.labelEditable);
         CHECK(!rangeBranch.showFreq);
+        PropsFields band = propsFieldsFor(ItemType::Band, Branch::Bands);
+        CHECK(!band.showLabel);
+        CHECK(!band.showFreq);
+        CHECK(!band.showBw);
+        CHECK(!band.showMode);
     }
 
     TEST_CASE("button labels match selection") {
@@ -239,7 +292,7 @@ TEST_SUITE("BookmarkTree") {
         CHECK(buttonLabel(PropButton::GroupChoice, ItemType::Bookmark) == "Move to..");
         CHECK(buttonLabel(PropButton::StartRecording, ItemType::Active) == "Start Recording");
         CHECK(buttonLabel(PropButton::AddRange, ItemType::Branch) == "Add Active");
-        CHECK(buttonLabel(PropButton::ResetRanges, ItemType::Branch) == "Reset");
+        CHECK(buttonLabel(PropButton::ClearRanges, ItemType::Branch) == "Clear");
     }
 
     TEST_CASE("button layout flows and wraps once") {

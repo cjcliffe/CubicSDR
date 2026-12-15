@@ -61,7 +61,7 @@ private:
     std::map<std::string, BookmarkEntryPtr> bookmarks;
     std::map<std::string, BookmarkEntryPtr> recents;
     std::map<std::string, BookmarkRangeEntryPtr> ranges;
-    bool branchExpanded[4] = {true, true, true, true};
+    bool branchExpanded[5] = {true, true, true, true, true};
 
     int sel = -1;
     char searchBuf[256] = {0};
