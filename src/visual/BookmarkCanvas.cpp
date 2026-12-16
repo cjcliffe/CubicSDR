@@ -27,7 +27,7 @@
 namespace {
 
 const float kSearchH = 28.0f;
-const float kIndent = 18.0f;
+const float kIndent = 12.0f;
 const float kValH = 20.0f;
 const float kBtnH = 26.0f;
 const float kFontPx = 15.0f;
@@ -1152,7 +1152,9 @@ void BookmarkCanvas::drawView(const BgfxEdges &edges, float /*mx*/, float /*my*/
 
     float fs = (float)FontScale::getScaleFactor();
     float fontPx = kFontPx * fs;
-    float searchH = kSearchH * fs;
+    float treeBarH = 24.0f * fs;
+    float searchRowH = kSearchH * fs;
+    float searchH = searchRowH + treeBarH;
     float btnH = kBtnH * fs;
     float padX = 8.0f * fs;
     float ox = origin.x;
@@ -1188,10 +1190,9 @@ void BookmarkCanvas::drawView(const BgfxEdges &edges, float /*mx*/, float /*my*/
     int leafCount = countLeaves();
     bool searching = searchBuf[0] != '\0';
     bool searchHasText = searching;
-    float clearW = searchH - 8.0f * fs;
-    float countW = ImGui::CalcTextSize("000 of 000").x;
-    ImGui::SetCursorPos(ImVec2(padX, 4.0f * fs));
-    ImGui::SetNextItemWidth(w - 2.0f * padX - countW - 6.0f * fs - (searchHasText ? clearW + 4.0f * fs : 0.0f));
+    float clearW = searchRowH - 8.0f * fs;
+    ImGui::SetCursorPos(ImVec2(padX, treeBarH + 4.0f * fs));
+    ImGui::SetNextItemWidth(w - 2.0f * padX - clearW - 4.0f * fs);
     ImGui::PushID(searchEpoch);
     bool searchDone = ImGui::InputTextWithHint("##bmsearch", "Search..", searchBuf, sizeof(searchBuf),
         ImGuiInputTextFlags_AutoSelectAll | ImGuiInputTextFlags_EnterReturnsTrue);
@@ -1214,25 +1215,15 @@ void BookmarkCanvas::drawView(const BgfxEdges &edges, float /*mx*/, float /*my*/
         searchEpoch++;
     }
     ImGui::PopID();
-    if (searchHasText) {
-        ImGui::SetCursorPos(ImVec2(w - padX - clearW, 4.0f * fs));
-        if (ImGui::Button("\xc3\x97", ImVec2(clearW, 0.0f))) {
-            searchBuf[0] = '\0';
-            searchEpoch++;
-        }
-        if (ImGui::IsItemHovered()) {
-            anyHand = true;
-        }
+    ImGui::SetCursorPos(ImVec2(w - padX - clearW, treeBarH + 4.0f * fs));
+    ImGui::BeginDisabled(!searchHasText);
+    if (ImGui::Button("\xc3\x97", ImVec2(clearW, 0.0f))) {
+        searchBuf[0] = '\0';
+        searchEpoch++;
     }
-    if (searching) {
-        std::string countText = std::to_string(leafCount) + " of " + std::to_string(totalLeaves);
-        ImVec2 countSize = ImGui::CalcTextSize(countText.c_str());
-        float lineH = ImGui::GetTextLineHeight();
-        ImGui::SetCursorPos(ImVec2(w - padX - (searchHasText ? clearW + 4.0f * fs : 0.0f) - countSize.x,
-            4.0f * fs + (clearW - lineH) * 0.5f));
-        ImGui::PushStyleColor(ImGuiCol_Text, dimCol);
-        ImGui::TextUnformatted(countText.c_str());
-        ImGui::PopStyleColor();
+    ImGui::EndDisabled();
+    if (searchHasText && ImGui::IsItemHovered()) {
+        anyHand = true;
     }
     if (searchBuf != lastSearch) {
         lastSearch = searchBuf;
@@ -1306,6 +1297,11 @@ void BookmarkCanvas::drawView(const BgfxEdges &edges, float /*mx*/, float /*my*/
     }
     float pTop = h - propsH;
 
+    ImU32 treeBarFill = packColor(uiBtn.r, uiBtn.g, uiBtn.b);
+    ImU32 treeBarInk = packColor(text.r, text.g, text.b);
+    dl->AddRectFilled(ImVec2(ox, oy), ImVec2(ox + w, oy + treeBarH), treeBarFill);
+    float treeTitleH = ImGui::GetTextLineHeight();
+    dl->AddText(ImVec2(ox + padX, oy + (treeBarH - treeTitleH) * 0.5f), treeBarInk, "Bookmarks");
     dl->AddLine(ImVec2(ox, oy + searchH), ImVec2(ox + w, oy + searchH), lineCol);
     float treeTop = searchH + 2.0f * fs;
     float treeH = pTop - 2.0f * fs - treeTop;
