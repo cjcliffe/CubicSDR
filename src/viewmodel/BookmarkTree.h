@@ -12,9 +12,9 @@
 
 namespace BookmarkTree {
 
-enum class ItemType { Branch, Group, Active, Bookmark, Recent, Range };
+enum class ItemType { Branch, Group, Active, Bookmark, Recent, Range, Band };
 
-enum class Branch { Active, Bookmarks, Recent, Ranges };
+enum class Branch { Active, Bookmarks, Recent, Ranges, Bands };
 
 inline std::string branchToken(Branch branch) {
     switch (branch) {
@@ -24,9 +24,12 @@ inline std::string branchToken(Branch branch) {
         return "branch:bookmarks";
     case Branch::Recent:
         return "branch:recent";
-    default:
+    case Branch::Ranges:
         return "branch:ranges";
+    case Branch::Bands:
+        return "branch:bands";
     }
+    return "branch:ranges";
 }
 
 inline std::string branchName(Branch branch) {
@@ -37,9 +40,17 @@ inline std::string branchName(Branch branch) {
         return "Bookmarks";
     case Branch::Recent:
         return "Recent";
-    default:
+    case Branch::Ranges:
         return "Ranges";
+    case Branch::Bands:
+        return "Bands";
     }
+    return "Ranges";
+}
+
+inline bool isLeafRow(ItemType type) {
+    return type == ItemType::Active || type == ItemType::Bookmark || type == ItemType::Recent
+        || type == ItemType::Range || type == ItemType::Band;
 }
 
 struct EntryIn {
@@ -61,7 +72,8 @@ struct TreeInput {
     std::vector<GroupIn> groups;
     std::vector<EntryIn> recent;
     std::vector<EntryIn> ranges;
-    bool branchExpanded[4] = {true, true, true, true};
+    std::vector<EntryIn> bands;
+    bool branchExpanded[5] = {true, true, true, true, true};
     std::vector<std::wstring> keywords;
 };
 
@@ -117,8 +129,9 @@ inline std::vector<std::wstring> parseKeywords(const std::wstring &text) {
 inline std::vector<TreeRow> buildRows(const TreeInput &in) {
     std::vector<TreeRow> rows;
     bool searching = !in.keywords.empty();
-    const Branch order[4] = {Branch::Active, Branch::Bookmarks, Branch::Recent, Branch::Ranges};
-    for (int b = 0; b < 4; b++) {
+    const Branch order[5] = {
+        Branch::Active, Branch::Bookmarks, Branch::Recent, Branch::Ranges, Branch::Bands};
+    for (int b = 0; b < 5; b++) {
         TreeRow branch;
         branch.type = ItemType::Branch;
         branch.branch = order[b];
@@ -129,8 +142,6 @@ inline std::vector<TreeRow> buildRows(const TreeInput &in) {
         bool stored = in.branchExpanded[b];
         if (order[b] == Branch::Active) {
             branch.expanded = stored;
-        } else if (order[b] == Branch::Ranges) {
-            branch.expanded = !searching && stored;
         } else {
             branch.expanded = searching || stored;
         }
@@ -197,11 +208,28 @@ inline std::vector<TreeRow> buildRows(const TreeInput &in) {
                 row.depth = 1;
                 rows.push_back(row);
             }
-        } else {
+        } else if (order[b] == Branch::Ranges) {
             for (size_t i = 0; i < in.ranges.size(); i++) {
                 const EntryIn &e = in.ranges[i];
+                if (searching && !isKeywordMatch(e.matchText, in.keywords)) {
+                    continue;
+                }
                 TreeRow row;
                 row.type = ItemType::Range;
+                row.branch = order[b];
+                row.token = e.token;
+                row.label = e.label;
+                row.depth = 1;
+                rows.push_back(row);
+            }
+        } else if (order[b] == Branch::Bands) {
+            for (size_t i = 0; i < in.bands.size(); i++) {
+                const EntryIn &e = in.bands[i];
+                if (searching && !isKeywordMatch(e.matchText, in.keywords)) {
+                    continue;
+                }
+                TreeRow row;
+                row.type = ItemType::Band;
                 row.branch = order[b];
                 row.token = e.token;
                 row.label = e.label;
@@ -259,6 +287,7 @@ enum class PropButton {
     UpdateRange,
     RemoveRange,
     AddRange,
+    ClearRanges,
     ClearRecents
 };
 
@@ -288,6 +317,9 @@ inline std::vector<PropButton> buttonsFor(ItemType type, Branch branch, bool rec
         buttons.push_back(PropButton::UpdateRange);
         buttons.push_back(PropButton::RemoveRange);
         break;
+    case ItemType::Band:
+        buttons.push_back(PropButton::GoToRange);
+        break;
     case ItemType::Branch:
         if (branch == Branch::Bookmarks) {
             buttons.push_back(PropButton::AddGroup);
@@ -295,6 +327,7 @@ inline std::vector<PropButton> buttonsFor(ItemType type, Branch branch, bool rec
             buttons.push_back(PropButton::ClearRecents);
         } else if (branch == Branch::Ranges) {
             buttons.push_back(PropButton::AddRange);
+            buttons.push_back(PropButton::ClearRanges);
         }
         break;
     }
@@ -344,7 +377,9 @@ inline PropsFields propsFieldsFor(ItemType type, Branch branch) {
         fields.showLabel = true;
         fields.labelEditable = true;
         fields.showFreq = true;
+        fields.showBw = true;
         break;
+    case ItemType::Band:
     case ItemType::Branch:
         break;
     }
@@ -388,29 +423,31 @@ inline std::string buttonLabel(PropButton button, ItemType selType) {
     case PropButton::StopRecording:
         return "Stop Recording";
     case PropButton::RemoveActive:
-        return "Remove Active";
+        return "Remove";
     case PropButton::ActivateBookmark:
-        return "Activate Bookmark";
+        return "Activate";
     case PropButton::RemoveBookmark:
-        return "Remove Bookmark";
+        return "Remove";
     case PropButton::ActivateRecent:
-        return "Activate Recent";
+        return "Activate";
     case PropButton::RemoveRecent:
-        return "Remove Recent";
+        return "Remove";
     case PropButton::AddGroup:
         return "Add Group";
     case PropButton::RemoveGroup:
-        return "Remove Group";
+        return "Remove";
     case PropButton::GoToRange:
-        return "Go to Range";
+        return "Go to";
     case PropButton::UpdateRange:
-        return "Update Range";
+        return "Update";
     case PropButton::RemoveRange:
-        return "Remove Range";
+        return "Remove";
     case PropButton::AddRange:
-        return "Add Active Range";
+        return "Add Active";
+    case PropButton::ClearRanges:
+        return "Clear";
     case PropButton::ClearRecents:
-        return "Clear Recents";
+        return "Clear";
     }
     return "";
 }
@@ -429,6 +466,9 @@ inline int layoutButtons(const std::vector<PropButton> &buttons, ItemType selTyp
     int row = 0;
     for (size_t i = 0; i < buttons.size() && count < cap; i++) {
         float w = (float)buttonLabel(buttons[i], selType).size() * fontPx * 0.5f + 20.0f;
+        if (buttons[i] == PropButton::GroupChoice) {
+            w += 16.0f;
+        }
         if (x + w > x0 + maxW && x > x0 && row == 0) {
             x = x0;
             row = 1;

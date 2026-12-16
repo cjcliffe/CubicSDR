@@ -77,6 +77,15 @@ TEST_SUITE("Frequency") {
         CHECK(s == "1.5MH");
     }
 
+    TEST_CASE("spans condense matching suffixes") {
+        CHECK(frequencySpanToStr(88000000, 108000000) == "88 - 108MHz");
+        CHECK(frequencySpanToStr(146000000, 148000000) == "146 - 148MHz");
+        CHECK(frequencySpanToStr(200000, 400000) == "200 - 400kHz");
+        CHECK(frequencySpanToStr(500, 900) == "500 - 900");
+        CHECK(frequencySpanToStr(999000, 1001000) == "999kHz - 1.001MHz");
+        CHECK(frequencySpanToStr(-100, 900) == "-100 - 900");
+    }
+
     TEST_CASE("bare input defaults to megahertz unless a unit is given") {
         CHECK(strToFrequency("5000") == 5000000000);
         CHECK(strToFrequency("5", FrequencyUnit::Hz) == 5);
