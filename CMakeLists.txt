@@ -927,7 +927,17 @@ IF (APPLE AND BUNDLE_APP)
 
    INSTALL(TARGETS CubicSDR
        BUNDLE DESTINATION . COMPONENT Runtime
-   )       
+   )
+
+   IF (NOT CUBICSDR_CODE_SIGN)
+       INSTALL(CODE "
+           file(GLOB ADHOC_LIBS \"${APPS}/Contents/Frameworks/*.dylib\" \"${APPS}/Contents/MacOS/modules/*.so\")
+           foreach(ADHOC_LIB \${ADHOC_LIBS})
+               execute_process(COMMAND /usr/bin/codesign --force --sign - \"\${ADHOC_LIB}\")
+           endforeach()
+           execute_process(COMMAND /usr/bin/codesign --force --deep --sign - \"${APPS}\")
+       " COMPONENT Runtime)
+   ENDIF()
 
    include(CPack)
 ENDIF()
