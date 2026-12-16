@@ -38,7 +38,7 @@ std::string rangeConfirmName(const BookmarkRangeEntryPtr &rangeEnt) {
     std::wstring name = rangeEnt->label;
 
     if (name.length() == 0) {
-        return frequencyToStr(rangeEnt->startFreq) + " - " + frequencyToStr(rangeEnt->endFreq);
+        return frequencySpanToStr(rangeEnt->startFreq, rangeEnt->endFreq);
     }
 
     return wstringToUtf8(name);
@@ -220,7 +220,7 @@ void BookmarkCanvas::rebuild() {
         e.token = ptrToken(re.get(), 'g');
         e.label = re->label;
         if (e.label.empty()) {
-            e.label = utf8ToWstring(frequencyToStr(re->startFreq) + " - " + frequencyToStr(re->endFreq));
+            e.label = utf8ToWstring(frequencySpanToStr(re->startFreq, re->endFreq));
         }
         e.matchText = e.label + L" " + std::to_wstring(re->startFreq) + L" "
             + utf8ToWstring(frequencyToStr(re->startFreq)) + L" " + std::to_wstring(re->endFreq) + L" "
@@ -236,7 +236,7 @@ void BookmarkCanvas::rebuild() {
         e.token = ptrToken(re.get(), 'B');
         e.label = re->label;
         if (e.label.empty()) {
-            e.label = utf8ToWstring(frequencyToStr(re->startFreq) + " - " + frequencyToStr(re->endFreq));
+            e.label = utf8ToWstring(frequencySpanToStr(re->startFreq, re->endFreq));
         }
         e.matchText = e.label + L" " + std::to_wstring(re->startFreq) + L" "
             + utf8ToWstring(frequencyToStr(re->startFreq)) + L" " + std::to_wstring(re->endFreq) + L" "
@@ -326,7 +326,7 @@ std::string BookmarkCanvas::freqFor(const std::string &token, BookmarkTree::Item
         if (it == ranges.end()) {
             return "";
         }
-        return frequencyToStr(it->second->startFreq) + " - " + frequencyToStr(it->second->endFreq);
+        return frequencySpanToStr(it->second->startFreq, it->second->endFreq);
     }
     return "";
 }
