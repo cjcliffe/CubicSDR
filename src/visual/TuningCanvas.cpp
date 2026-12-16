@@ -235,7 +235,6 @@ void TuningCanvas::StepTuner(
     auto activeDemod = GetCubicSDR().getDemodMgr().getCurrentModem();
     if (state == TUNING_HOVER_FREQ && activeDemod) {
         long long demod_freq = activeDemod->getFrequency();
-        long long diff = abs(GetCubicSDR().getFrequency() - demod_freq);
         TunerStep::StepInput step;
         step.value = demod_freq;
         step.digit = digit;
@@ -244,13 +243,23 @@ void TuningCanvas::StepTuner(
         step.zeroOut = zeroOut;
         step.bottom = view.bottom;
         demod_freq = TunerStep::stepDigit(step);
-        long long viewCenter = 0;
-        long long viewBandwidth = 0;
-        if (GetCubicSDR().getMainViewWindow(viewCenter, viewBandwidth)) {
-            demod_freq = pinDemodCenter(demod_freq, viewCenter, viewBandwidth);
-        }
+        long long diff = abs(GetCubicSDR().getFrequency() - demod_freq);
         if (GetCubicSDR().getSampleRate() / 2 < diff) {
             GetCubicSDR().setFrequency(demod_freq);
+        }
+        long long viewCenter = 0;
+        long long viewBandwidth = 0;
+        if (GetCubicSDR().getMainViewWindow(viewCenter, viewBandwidth) && viewBandwidth > 0) {
+            long long half = viewBandwidth / 2;
+            long long newCenter = viewCenter;
+            if (demod_freq > viewCenter + half) {
+                newCenter = demod_freq - half;
+            } else if (demod_freq < viewCenter - half) {
+                newCenter = demod_freq + half;
+            }
+            if (newCenter != viewCenter) {
+                GetCubicSDR().getAppFrame()->setViewState(newCenter, (int)viewBandwidth);
+            }
         }
         activeDemod->setTracking(true);
         activeDemod->setFollow(true);
