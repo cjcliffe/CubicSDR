@@ -4,7 +4,7 @@ This document describes CubicSDR's bookmark management system, data model, persi
 
 ## Overview
 
-The bookmark system provides persistent storage for frequently visited frequencies and demodulator configurations. It includes four categories: active demodulators, bookmarked entries, recent entries, and frequency band ranges.
+The bookmark system provides persistent storage for frequently visited frequencies and demodulator configurations. It includes five categories: active demodulators, bookmarked entries, recent entries, user ranges, and built-in bands.
 
 ```
 BookmarkMgr
@@ -72,7 +72,7 @@ Singleton managed by `CubicSDR`. Most public methods are thread-safe via `recurs
 | `moveBookmark(entry, group)` | Move entry between groups |
 | `getBookmarks(group)` | Get independent copy of group's bookmarks (sorted by frequency; sorts internal list as a side effect) |
 | `removeActive(demod)` | Deactivate and destroy a live demodulator instance (deselects, removes from demod list, deletes thread) |
-| `resetBookmarks()` | Clear all data and reload default ranges |
+| `resetBookmarks()` | Clear all data |
 | `hasLastLoad(bookmarkFn)` | Check if `.lastloaded` backup exists (always checks in config dir) |
 | `hasBackup(bookmarkFn)` | Check if `.backup` file exists (always checks in config dir) |
 | `saveToFile(bookmarkFn, backup, useFullpath)` | Save bookmarks to XML file |
@@ -112,10 +112,11 @@ Recents are capped at `BOOKMARK_RECENTS_MAX` (25 entries). The oldest entry is r
 | `removeRange(entry)` | Remove range |
 | `getRanges()` | Get independent copy of ranges list (sorted by center frequency) |
 | `clearRanges()` | Empty ranges list |
+| `getBands()` | Get the built-in band table (static, read-only) |
 
-### Default Ranges
+### Built-in Bands
 
-On first run (no bookmark file exists), `loadDefaultRanges()` populates standard amateur radio bands:
+`getBands()` returns the standard band table backing the read-only Bands branch:
 
 | Band | Frequency Range |
 |------|----------------|
@@ -159,7 +160,7 @@ File: `bookmarks.xml` in the config directory.
 ```xml
 <cubicsdr_bookmarks>
   <header>
-    <version>0.2.8</version>
+    <version>0.3.1-alpha</version>
   </header>
   <branches>
     <active>1</active>
@@ -210,7 +211,7 @@ File: `bookmarks.xml` in the config directory.
 ### Load Flow (`BookmarkMgr::loadFromFile()`)
 
 0. Returns `false` early if the bookmark file exists but is not readable
-1. If `backup` is true and no bookmark file, `.lastloaded`, or `.backup` files exist, load default ranges and return
+1. If `backup` is true and no bookmark file, `.lastloaded`, or `.backup` files exist, return with empty data
 2. Load `DataTree` from file, validate root node name
 3. Parse branch expand states
 4. Parse ranges into `ranges` list
@@ -285,11 +286,12 @@ During search, expand states are overridden: ranges are forced collapsed, while 
 ### Additional UI Features
 
 - **Search/Filter:** Keyword search filters bookmark tree in real-time, with a match count beside the field; Enter jumps to the first match
-- **Range management:** Add, remove, and update frequency band ranges; ranges are renamed by editing the label field in the properties panel
+- **Range management:** Add, remove, update, and clear frequency band ranges; ranges are renamed by editing the label field in the properties panel, with bounds edited as Start/End fields
+- **Bands branch:** Read-only built-in band table below user ranges; double-click or Go to tunes, without edit or delete actions
 - **Recording controls:** Start/stop audio recording from active demodulators; recording rows pulse in sync with the record button
 - **Row context menus:** Right-click any row for its actions (activate, rename, move-to-group, delete); right-click selects first
 - **Row frequency suffixes:** Bookmark, recent, active, and range rows show a dim frequency suffix when space allows
-- **Empty states:** A dim hint replaces the tree when a search matches nothing, and a getting-started line shows when the panel holds no rows
+- **Empty states:** A dim message replaces the tree when a search matches nothing; expanded branches with no children show a dim "(empty)" row
 - **Hover tip:** Entering the panel arms a cheat-sheet tooltip describing selection, activation, and drag-reorganize
-- **Frequency/bandwidth editing:** Double-click the frequency or bandwidth fields in the properties panel to open the frequency dialog overlay (active demodulators only)
+- **Inline editing:** Label, frequency, bandwidth, and type edit directly in the properties panel; frequency inputs accept suffixed shorthand, and invalid input reverts
 - **Show/hide panel:** the Display menu Hide Bookmarks item and Ctrl+B share one toggle path, keeping the check state, saved visibility, and shell layout in agreement
