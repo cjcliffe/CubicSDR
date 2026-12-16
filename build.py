@@ -2514,6 +2514,33 @@ def verify_macos_bundle_inputs(prefix, dry_run=False):
     log("macOS bundle inputs resolve under %s" % os.path.join(prefix, "lib"))
 
 
+def sign_macos_binaries(prefix, dry_run=False):
+    """Ad-hoc sign the built app and prefix libraries for local runs.
+
+    Apple Silicon refuses to launch unsigned Mach-O images, so sign the
+    freshly built app executable plus every prefix dylib and module. The
+    packaging pass re-signs the staged bundle after fixup_bundle.
+    """
+    if dry_run:
+        log("+ ad-hoc sign macOS app and prefix libraries")
+        return
+    if platform.system() != "Darwin":
+        return
+    apps = sorted(glob.glob(os.path.join(ROOT, "build", "macos", "**",
+                                         "CubicSDR.app"),
+                             recursive=True))
+    members = [os.path.join(app, "Contents", "MacOS", "CubicSDR")
+               for app in apps]
+    members += macos_prefix_binaries(prefix)
+    signed = 0
+    for member in members:
+        if not os.path.isfile(member):
+            continue
+        run(["/usr/bin/codesign", "--force", "--sign", "-", member])
+        signed += 1
+    log("ad-hoc signed %d macOS binaries" % signed)
+
+
 def otool_deployment_floors(text):
     """Minimum-OS floors from otool -l output.
 
@@ -2709,6 +2736,7 @@ def build_macos(args, dry_run=False):
         dry_run=dry_run, env=app_env)
     run(["cmake", "--build", "--preset", "macos", "-j", str(args.jobs)],
         dry_run=dry_run, env=arch_env)
+    sign_macos_binaries(prefix, dry_run)
     if args.package == "dmg":
         verify_macos_bundle_inputs(prefix, dry_run)
         run_dmg_package(os.path.join(ROOT, "build", "macos"), dry_run)

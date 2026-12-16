@@ -1390,5 +1390,37 @@ class FetchHamlibWindowsTests(unittest.TestCase):
         run.assert_called_once()
 
 
+class SignMacosBinariesTests(unittest.TestCase):
+    def test_dry_run_signs_nothing(self):
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as prefix:
+            with mock.patch.object(build, "run") as run:
+                build.sign_macos_binaries(prefix, dry_run=True)
+            run.assert_not_called()
+
+    def test_off_macos_signs_nothing(self):
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as prefix:
+            with mock.patch.object(build.platform, "system",
+                                   return_value="Linux"), \
+                    mock.patch.object(build, "run") as run:
+                build.sign_macos_binaries(prefix)
+            run.assert_not_called()
+
+    def test_darwin_signs_prefix_libraries(self):
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as prefix:
+            lib = os.path.join(prefix, "lib", "libdemo.dylib")
+            os.makedirs(os.path.dirname(lib))
+            with open(lib, "w") as handle:
+                handle.write("stub")
+            with mock.patch.object(build.platform, "system",
+                                   return_value="Darwin"), \
+                    mock.patch.object(build, "run") as run:
+                build.sign_macos_binaries(prefix)
+            run.assert_any_call(
+                ["/usr/bin/codesign", "--force", "--sign", "-", lib])
+
+
 if __name__ == "__main__":
     unittest.main()
