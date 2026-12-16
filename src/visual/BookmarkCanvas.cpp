@@ -425,6 +425,8 @@ void BookmarkCanvas::activateRow(int row) {
         if (it != demods.end() && !it->second->isActive()) {
             GetCubicSDR().setFrequency(it->second->getFrequency());
             GetCubicSDR().getDemodMgr().setActiveDemodulator(it->second);
+            AppFrame *frame = GetCubicSDR().getAppFrame();
+            frame->setViewState(it->second->getFrequency(), frame->getViewBandwidth());
         }
     } else if (r.type == ItemType::Bookmark || r.type == ItemType::Recent) {
         auto it = r.type == ItemType::Bookmark ? bookmarks.find(r.token) : recents.find(r.token);
@@ -458,6 +460,8 @@ void BookmarkCanvas::activateBookmark(const BookmarkEntryPtr &bmEnt) {
     if ((abs(freq - currentFreq) > currentRate / 2) || (abs(currentFreq - freq) > currentRate / 2)) {
         GetCubicSDR().setFrequency(freq);
     }
+    AppFrame *frame = GetCubicSDR().getAppFrame();
+    frame->setViewState(freq, frame->getViewBandwidth());
     hints.focusToken = ptrToken(matchingDemod.get(), 'd');
     GetCubicSDR().getDemodMgr().setActiveDemodulator(matchingDemod);
     updateActiveList();
