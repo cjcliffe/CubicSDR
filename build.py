@@ -351,16 +351,20 @@ def digital_lab_flag(args):
     return ["-DENABLE_DIGITAL_LAB=ON"] if args.digital_lab else []
 
 
-def find_prefix_file(prefix, pattern):
+def find_prefix_file(prefix, pattern, missing=None):
     """Find a built file under the prefix, preferring installed copies.
 
     Glob results sort build-tree paths last so an installed library wins
-    over an intermediate object of the same name.
+    over an intermediate object of the same name.  When nothing matches,
+    return the missing fallback when one is given (dry-run placeholders)
+    and exit otherwise.
     """
     matches = sorted(glob.glob(os.path.join(prefix, "**", pattern),
                                 recursive=True),
                      key=lambda path: ("build" in path.split(os.sep), path))
     if not matches:
+        if missing is not None:
+            return missing
         sys.exit("error: %s not found under %s" % (pattern, prefix))
     return matches[0]
 
@@ -368,7 +372,10 @@ def find_prefix_file(prefix, pattern):
 def header_dir(prefix, header, dry_run=False):
     """Directory containing a built header under the prefix."""
     if dry_run:
-        return os.path.join(prefix, "include")
+        found = find_prefix_file(prefix, header,
+                                 missing=os.path.join(prefix, "include",
+                                                      header))
+        return os.path.dirname(found)
     return os.path.dirname(find_prefix_file(prefix, header))
 
 
@@ -500,6 +507,43 @@ def mark_done(prefix, name, dry_run=False, key=None):
     os.makedirs(os.path.dirname(stamp_path(prefix, name)), exist_ok=True)
     with open(stamp_path(prefix, name), "w") as handle:
         handle.write("%s\n" % (key or "ok"))
+
+
+def configure_stamp_path(build_dir):
+    return os.path.join(build_dir, "cmake-configure.done")
+
+
+def configure_up_to_date(build_dir, cmd, env=None):
+    """True when a cmake configure can be skipped: cache exists, flags match.
+
+    The native build still re-runs configure itself when CMakeLists
+    changes, so skipping here only avoids redundant FetchContent checks.
+    """
+    if not os.path.exists(os.path.join(build_dir, "CMakeCache.txt")):
+        return False
+    stamp = configure_stamp_path(build_dir)
+    if not os.path.exists(stamp):
+        return False
+    with open(stamp) as handle:
+        seen = handle.read().strip()
+    parts = list(cmd)
+    if env:
+        parts += sorted(env.items())
+    return seen == stamp_key(parts)
+
+
+def run_configure(build_dir, cmd, dry_run=False, env=None):
+    """Run a cmake configure unless an identical one already succeeded."""
+    parts = list(cmd)
+    if env:
+        parts += sorted(env.items())
+    if configure_up_to_date(build_dir, cmd, env):
+        log("cmake configure unchanged; skipping")
+        return
+    run(cmd, dry_run=dry_run, env=env)
+    if not dry_run:
+        with open(configure_stamp_path(build_dir), "w") as handle:
+            handle.write("%s\n" % stamp_key(parts))
 
 
 def macos_stamp_parts(env, host=None):
@@ -790,9 +834,13 @@ def build_liquid_windows(prefix, config, arch, jobs, dry_run=False):
         cflags = ["--target=i686-pc-windows-msvc"] + cflags
         cxxflags = ["--target=i686-pc-windows-msvc"]
         ldflags = ["-DCMAKE_EXE_LINKER_FLAGS=/machine:X86"]
-    llvm = vs_llvm_dir() if not dry_run else "Llvm"
-    clang = (os.path.join(llvm, "x64", "bin", "clang-cl.exe")
-             if not dry_run else "clang-cl")
+    try:
+        llvm = vs_llvm_dir()
+    except SystemExit:
+        if not dry_run:
+            raise
+        llvm = "Llvm"
+    clang = os.path.join(llvm, "x64", "bin", "clang-cl.exe")
     opts = ["-DBUILD_SHARED_LIBS=OFF", "-DBUILD_STATIC_LIBS=ON",
             "-DBUILD_AUTOTESTS=OFF", "-DBUILD_BENCHMARKS=OFF",
             "-DBUILD_EXAMPLES=OFF", "-DBUILD_SANDBOX=OFF",
@@ -871,7 +919,7 @@ def build_soapy(prefix, config, jobs, arch=None, dry_run=False, env=None,
     floor = (env or {}).get("MACOSX_DEPLOYMENT_TARGET")
     if stamp_valid(prefix, "soapy", key,
                    adopt=not dry_run and floor is None):
-        if dry_run or soapy_install_complete(prefix):
+        if dry_run or platform.system() != "Darwin" or soapy_install_complete(prefix):
             log("SoapySDR already built; skipping")
             return
         log("SoapySDR install incomplete; rebuilding")
@@ -1001,10 +1049,10 @@ def build_libusb_windows(prefix, config, arch, dry_run=False):
                     dry_run)
         mark_done(prefix, "libusb", dry_run)
     src = os.path.join(prefix, "src", "libusb")
-    if dry_run:
-        lib = os.path.join(src, "build", "libusb-1.0.lib")
-    else:
-        lib = find_prefix_file(os.path.join(src, "build"), "libusb-1.0.lib")
+    lib = find_prefix_file(os.path.join(src, "build"), "libusb-1.0.lib",
+                           missing=(os.path.join(src, "build",
+                                                 "libusb-1.0.lib")
+                                    if dry_run else None))
     return os.path.join(src, "libusb"), lib
 
 
@@ -1438,7 +1486,8 @@ def build_modules_windows(prefix, config, arch, jobs, selected, dry_run=False):
         if key in lib_flags:
             lib, header, lib_flag, inc_flag = lib_flags[key]
             if dry_run:
-                libs[key] = [lib_flag % lib,
+                libs[key] = [lib_flag % find_prefix_file(prefix, lib,
+                                                         missing=lib),
                              inc_flag % header_dir(prefix, header, dry_run)]
             else:
                 libs[key] = [lib_flag % find_prefix_file(prefix, lib),
@@ -1889,22 +1938,26 @@ def build_modules_linux(prefix, config, jobs, selected, from_source,
         "rtlsdr": (["-DRTLSDR_LIBRARY:PATH=%s" % find_prefix_file(prefix, "librtlsdr.so"),
                     "-DRTLSDR_INCLUDE_DIR:PATH=%s" % header_dir(prefix, "rtl-sdr.h", dry_run)]
                    if not dry_run else
-                   ["-DRTLSDR_LIBRARY:PATH=librtlsdr.so",
+                   ["-DRTLSDR_LIBRARY:PATH=%s" % find_prefix_file(
+                       prefix, "librtlsdr.so", missing="librtlsdr.so"),
                     "-DRTLSDR_INCLUDE_DIR:PATH=%s" % header_dir(prefix, "rtl-sdr.h", dry_run)]),
         "airspy": (["-DLIBAIRSPY_LIBRARIES:PATH=%s" % find_prefix_file(prefix, "libairspy.so"),
                     "-DLIBAIRSPY_INCLUDE_DIRS:PATH=%s" % header_dir(prefix, "airspy.h", dry_run)]
                    if not dry_run else
-                   ["-DLIBAIRSPY_LIBRARIES:PATH=libairspy.so",
+                   ["-DLIBAIRSPY_LIBRARIES:PATH=%s" % find_prefix_file(
+                       prefix, "libairspy.so", missing="libairspy.so"),
                     "-DLIBAIRSPY_INCLUDE_DIRS:PATH=%s" % header_dir(prefix, "airspy.h", dry_run)]),
         "airspyhf": (["-DLIBAIRSPYHF_LIBRARIES:PATH=%s" % find_prefix_file(prefix, "libairspyhf.so"),
                       "-DLIBAIRSPYHF_INCLUDE_DIRS:PATH=%s" % header_dir(prefix, "airspyhf.h", dry_run)]
                      if not dry_run else
-                     ["-DLIBAIRSPYHF_LIBRARIES:PATH=libairspyhf.so",
+                     ["-DLIBAIRSPYHF_LIBRARIES:PATH=%s" % find_prefix_file(
+                         prefix, "libairspyhf.so", missing="libairspyhf.so"),
                       "-DLIBAIRSPYHF_INCLUDE_DIRS:PATH=%s" % header_dir(prefix, "airspyhf.h", dry_run)]),
         "hackrf": (["-DLIBHACKRF_LIBRARY:PATH=%s" % find_prefix_file(prefix, "libhackrf.so"),
                     "-DLIBHACKRF_INCLUDE_DIR:PATH=%s" % header_dir(prefix, "hackrf.h", dry_run)]
                    if not dry_run else
-                   ["-DLIBHACKRF_LIBRARY:PATH=libhackrf.so",
+                   ["-DLIBHACKRF_LIBRARY:PATH=%s" % find_prefix_file(
+                       prefix, "libhackrf.so", missing="libhackrf.so"),
                     "-DLIBHACKRF_INCLUDE_DIR:PATH=%s" % header_dir(prefix, "hackrf.h", dry_run)]),
     }
     if "sdrplay" in selected:
@@ -2010,7 +2063,7 @@ def build_tests(args, target, dry_run=False):
         cmd += ["-DCMAKE_BUILD_TYPE=%s" % args.config]
     if target == "macos":
         cmd += ["-DSoapySDR_DIR=%s" % find_soapysdr_cmake(prefix, dry_run)]
-    run(cmd, dry_run=dry_run)
+    run_configure(testdir, cmd, dry_run)
     build_cmd = ["cmake", "--build", testdir, "--target", "cubicsdr_tests"]
     if target == "windows":
         build_cmd += ["--config", args.config]
@@ -2060,10 +2113,12 @@ def build_linux(args, dry_run=False, preset=None):
     normalize_liquid_linux(prefix, dry_run)
     if preset is None:
         preset = "linux-deb" if args.package == "deb" else "linux"
-    run(["cmake", "--preset", preset, "-DCMAKE_BUILD_TYPE=%s" % args.config]
-        + digital_lab_flag(args),
-        dry_run=dry_run,
-        env={"CMAKE_PREFIX_PATH": prefix})
+    run_configure(os.path.join(ROOT, "build", preset),
+                  ["cmake", "--preset", preset,
+                   "-DCMAKE_BUILD_TYPE=%s" % args.config]
+                  + digital_lab_flag(args),
+                  dry_run,
+                  env={"CMAKE_PREFIX_PATH": prefix})
     run(["cmake", "--build", "--preset", preset, "-j", str(args.jobs)], dry_run=dry_run)
     if args.package == "deb":
         run(["cpack", "-G", "DEB"], cwd=os.path.join(ROOT, "build", preset),
@@ -2113,8 +2168,9 @@ def build_windows(args, dry_run=False):
     else:
         preset = "windows-x86" if args.arch == "Win32" else "windows"
     if not args.skip_app:
-        run(["cmake", "--preset", preset] + extra + digital_lab_flag(args), dry_run=dry_run,
-            env={"CUBICSDR_SOAPY": prefix})
+        run_configure(os.path.join(ROOT, "build", preset),
+                      ["cmake", "--preset", preset] + extra + digital_lab_flag(args),
+                      dry_run, env={"CUBICSDR_SOAPY": prefix})
         run(["cmake", "--build", "--preset", preset, "--config", args.config,
              "-j", str(args.jobs)], dry_run=dry_run)
     out = os.path.join(ROOT, "build", preset,
@@ -2437,22 +2493,26 @@ def build_modules_macos(prefix, config, jobs, selected, dry_run=False,
         "rtlsdr": (["-DRTLSDR_LIBRARY:PATH=%s" % find_prefix_file(prefix, "librtlsdr.dylib"),
                     "-DRTLSDR_INCLUDE_DIR:PATH=%s" % header_dir(prefix, "rtl-sdr.h", dry_run)]
                    if not dry_run else
-                   ["-DRTLSDR_LIBRARY:PATH=librtlsdr.dylib",
+                   ["-DRTLSDR_LIBRARY:PATH=%s" % find_prefix_file(
+                       prefix, "librtlsdr.dylib", missing="librtlsdr.dylib"),
                     "-DRTLSDR_INCLUDE_DIR:PATH=%s" % header_dir(prefix, "rtl-sdr.h", dry_run)]),
         "airspy": (["-DLIBAIRSPY_LIBRARIES:PATH=%s" % find_prefix_file(prefix, "libairspy.dylib"),
                     "-DLIBAIRSPY_INCLUDE_DIRS:PATH=%s" % header_dir(prefix, "airspy.h", dry_run)]
                    if not dry_run else
-                   ["-DLIBAIRSPY_LIBRARIES:PATH=libairspy.dylib",
+                   ["-DLIBAIRSPY_LIBRARIES:PATH=%s" % find_prefix_file(
+                       prefix, "libairspy.dylib", missing="libairspy.dylib"),
                     "-DLIBAIRSPY_INCLUDE_DIRS:PATH=%s" % header_dir(prefix, "airspy.h", dry_run)]),
         "airspyhf": (["-DLIBAIRSPYHF_LIBRARIES:PATH=%s" % find_prefix_file(prefix, "libairspyhf.dylib"),
                       "-DLIBAIRSPYHF_INCLUDE_DIRS:PATH=%s" % header_dir(prefix, "airspyhf.h", dry_run)]
                      if not dry_run else
-                     ["-DLIBAIRSPYHF_LIBRARIES:PATH=libairspyhf.dylib",
+                     ["-DLIBAIRSPYHF_LIBRARIES:PATH=%s" % find_prefix_file(
+                         prefix, "libairspyhf.dylib", missing="libairspyhf.dylib"),
                       "-DLIBAIRSPYHF_INCLUDE_DIRS:PATH=%s" % header_dir(prefix, "airspyhf.h", dry_run)]),
         "hackrf": (["-DLIBHACKRF_LIBRARY:PATH=%s" % find_prefix_file(prefix, "libhackrf.dylib"),
                     "-DLIBHACKRF_INCLUDE_DIR:PATH=%s" % header_dir(prefix, "hackrf.h", dry_run)]
                    if not dry_run else
-                   ["-DLIBHACKRF_LIBRARY:PATH=libhackrf.dylib",
+                   ["-DLIBHACKRF_LIBRARY:PATH=%s" % find_prefix_file(
+                       prefix, "libhackrf.dylib", missing="libhackrf.dylib"),
                     "-DLIBHACKRF_INCLUDE_DIR:PATH=%s" % header_dir(prefix, "hackrf.h", dry_run)]),
     }
     if "sdrplay" in selected:
@@ -2731,9 +2791,11 @@ def build_macos(args, dry_run=False):
                "CUBICSDR_SOAPY_CMAKE": soapy_cmake,
                "CMAKE_PREFIX_PATH": prefix}
     app_env.update(arch_env)
-    run(["cmake", "--preset", "macos", "-DCMAKE_BUILD_TYPE=%s" % args.config]
-        + digital_lab_flag(args),
-        dry_run=dry_run, env=app_env)
+    run_configure(os.path.join(ROOT, "build", "macos"),
+                  ["cmake", "--preset", "macos",
+                   "-DCMAKE_BUILD_TYPE=%s" % args.config]
+                  + digital_lab_flag(args),
+                  dry_run, env=app_env)
     run(["cmake", "--build", "--preset", "macos", "-j", str(args.jobs)],
         dry_run=dry_run, env=arch_env)
     sign_macos_binaries(prefix, dry_run)

@@ -801,7 +801,9 @@ class BuildSoapyTests(unittest.TestCase):
             os.makedirs(os.path.join(prefix, "stamps"))
             with open(build.stamp_path(prefix, "soapy"), "w") as handle:
                 handle.write("ok\n")
-            with mock.patch.object(build, "run") as run, \
+            with mock.patch.object(build.platform, "system",
+                                   return_value="Darwin"), \
+                    mock.patch.object(build, "run") as run, \
                     mock.patch.object(build, "git_clone"):
                 build.build_soapy(prefix, "Release", 2)
             self.assertTrue(run.called)
@@ -1420,6 +1422,112 @@ class SignMacosBinariesTests(unittest.TestCase):
                 build.sign_macos_binaries(prefix)
             run.assert_any_call(
                 ["/usr/bin/codesign", "--force", "--sign", "-", lib])
+
+
+class ConfigureStampTests(unittest.TestCase):
+    def test_missing_cache_needs_configure(self):
+        with tempfile.TemporaryDirectory() as build_dir:
+            self.assertFalse(
+                build.configure_up_to_date(build_dir, ["cmake", "."]))
+
+    def test_missing_stamp_needs_configure(self):
+        with tempfile.TemporaryDirectory() as build_dir:
+            with open(os.path.join(build_dir, "CMakeCache.txt"), "w") as handle:
+                handle.write("cache")
+            self.assertFalse(
+                build.configure_up_to_date(build_dir, ["cmake", "."]))
+
+    def test_matching_stamp_skips_configure(self):
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as build_dir:
+            with open(os.path.join(build_dir, "CMakeCache.txt"), "w") as handle:
+                handle.write("cache")
+            cmd = ["cmake", "--preset", "windows", "-DFOO=1"]
+            with open(build.configure_stamp_path(build_dir), "w") as handle:
+                handle.write("%s\n" % build.stamp_key(cmd))
+            self.assertTrue(build.configure_up_to_date(build_dir, cmd))
+            with mock.patch.object(build, "run") as run:
+                build.run_configure(build_dir, cmd)
+            run.assert_not_called()
+
+    def test_changed_flags_reconfigure(self):
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as build_dir:
+            with open(os.path.join(build_dir, "CMakeCache.txt"), "w") as handle:
+                handle.write("cache")
+            with open(build.configure_stamp_path(build_dir), "w") as handle:
+                handle.write("%s\n" % build.stamp_key(["cmake", "."]))
+            self.assertFalse(build.configure_up_to_date(
+                build_dir, ["cmake", ".", "-DFOO=1"]))
+            with mock.patch.object(build, "run") as run:
+                build.run_configure(build_dir, ["cmake", ".", "-DFOO=1"])
+            run.assert_called_once()
+            with open(build.configure_stamp_path(build_dir)) as handle:
+                self.assertEqual(handle.read().strip(),
+                                 build.stamp_key(["cmake", ".", "-DFOO=1"]))
+
+    def test_env_enters_stamp_key(self):
+        with tempfile.TemporaryDirectory() as build_dir:
+            with open(os.path.join(build_dir, "CMakeCache.txt"), "w") as handle:
+                handle.write("cache")
+            cmd = ["cmake", "."]
+            with open(build.configure_stamp_path(build_dir), "w") as handle:
+                parts = list(cmd) + sorted({"A": "1"}.items())
+                handle.write("%s\n" % build.stamp_key(parts))
+            self.assertTrue(
+                build.configure_up_to_date(build_dir, cmd, {"A": "1"}))
+            self.assertFalse(
+                build.configure_up_to_date(build_dir, cmd, {"A": "2"}))
+
+
+class PrefixLookupTests(unittest.TestCase):
+    def test_missing_fallback_returned(self):
+        with tempfile.TemporaryDirectory() as prefix:
+            self.assertEqual(
+                build.find_prefix_file(prefix, "nope.lib", missing="nope.lib"),
+                "nope.lib")
+
+    def test_missing_without_fallback_exits(self):
+        with tempfile.TemporaryDirectory() as prefix:
+            with self.assertRaises(SystemExit):
+                build.find_prefix_file(prefix, "nope.lib")
+
+    def test_header_dir_matches_real_when_present(self):
+        with tempfile.TemporaryDirectory() as prefix:
+            inc = os.path.join(prefix, "include")
+            os.makedirs(inc)
+            with open(os.path.join(inc, "rtl-sdr.h"), "w") as handle:
+                handle.write("x")
+            self.assertEqual(
+                build.header_dir(prefix, "rtl-sdr.h", True),
+                build.header_dir(prefix, "rtl-sdr.h", False))
+
+    def test_header_dir_falls_back_when_absent(self):
+        with tempfile.TemporaryDirectory() as prefix:
+            self.assertEqual(build.header_dir(prefix, "rtl-sdr.h", True),
+                             os.path.join(prefix, "include"))
+
+
+class SoapySkipTests(unittest.TestCase):
+    def test_off_macos_skips_on_stamp(self):
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as prefix:
+            build.mark_done(prefix, "soapy")
+            with mock.patch.object(build.platform, "system",
+                                   return_value="Linux"), \
+                    mock.patch.object(build, "run") as run:
+                build.build_soapy(prefix, "Release", 2)
+            run.assert_not_called()
+
+    def test_macos_rebuilds_when_install_incomplete(self):
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as prefix:
+            build.mark_done(prefix, "soapy")
+            with mock.patch.object(build.platform, "system",
+                                   return_value="Darwin"), \
+                    mock.patch.object(build, "run") as run:
+                build.build_soapy(prefix, "Release", 2)
+            self.assertTrue(run.called)
 
 
 if __name__ == "__main__":
