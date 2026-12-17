@@ -430,6 +430,23 @@ void AppFrame::buildShellLayout() {
         } else if (id == splitVis) {
             layout.setFrac(splitVis, VIS_SPLIT_DEFAULT);
             cfg->setVisSplit(VIS_SPLIT_DEFAULT);
+        } else if (id == splitBookmark) {
+            int cw = 0;
+            int ch = 0;
+            SDL_GetWindowSize(window, &cw, &ch);
+            if (cw > 0) {
+                float frac = bookmarkView->fitWidth() / (float)cw;
+                if (frac < 0.05f) {
+                    frac = 0.05f;
+                }
+                if (frac > 0.9f) {
+                    frac = 0.9f;
+                }
+                bookmarkView->setCollapsed(false);
+                layout.clearFixed(splitBookmark);
+                layout.setFrac(splitBookmark, frac);
+                cfg->setBookmarkSplit(frac);
+            }
         }
     };
 }

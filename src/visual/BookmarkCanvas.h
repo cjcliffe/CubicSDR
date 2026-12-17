@@ -32,6 +32,7 @@ public:
     void setCollapsed(bool state);
     bool isCollapsed() const;
     int collapsedWidth() const;
+    float fitWidth() const;
 
 private:
     void drawView(const BgfxEdges &edges, float mx, float my) override;

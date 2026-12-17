@@ -138,6 +138,36 @@ int BookmarkCanvas::collapsedWidth() const {
     return (int)(28.0 * fs + 0.5);
 }
 
+float BookmarkCanvas::fitWidth() const {
+    float fs = (float)FontScale::getScaleFactor();
+    float stepIndent = kIndent * fs;
+    float gap = 24.0f * fs;
+    float rightPad = 22.0f * fs;
+    float padX = 8.0f * fs;
+    ImGui::PushFont(imguiSansFont(), kFontPx * fs);
+    float best = 0.0f;
+    float labelSpacing = ImGui::GetTreeNodeToLabelSpacing();
+    for (size_t i = 0; i < rows.size(); i++) {
+        const BookmarkTree::TreeRow &r = rows[i];
+        float w = (float)r.depth * stepIndent + labelSpacing
+            + ImGui::CalcTextSize(wstringToUtf8(r.label).c_str()).x;
+        std::string suffix = freqFor(r.token, r.type);
+        if (!suffix.empty()) {
+            w += gap + ImGui::CalcTextSize(suffix.c_str()).x;
+        }
+        if (w > best) {
+            best = w;
+        }
+    }
+    ImGui::PopFont();
+    best += 2.0f * padX + rightPad;
+    float minW = 140.0f * fs;
+    if (best < minW) {
+        best = minW;
+    }
+    return best;
+}
+
 void BookmarkCanvas::pollUpdates() {
     if (doUpdate.exchange(false)) {
         rebuild();
