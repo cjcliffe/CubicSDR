@@ -305,31 +305,31 @@ workflows:
             branches:
               ignore: /.*/
             tags:
-              only: /.*/
+              ignore: /.*/
       - appimage-arm64:
           filters:
             branches:
               ignore: /.*/
             tags:
-              only: /.*/
+              ignore: /.*/
       - deb:
           filters:
             branches:
               ignore: /.*/
             tags:
-              only: /.*/
+              ignore: /.*/
       - deb-arm64:
           filters:
             branches:
               ignore: /.*/
             tags:
-              only: /.*/
+              ignore: /.*/
       - dmg-x64:
           filters:
             branches:
               ignore: /.*/
             tags:
-              only: /.*/
+              ignore: /.*/
       - dmg-arm64:
           filters:
             branches:
@@ -341,4 +341,4 @@ workflows:
             branches:
               ignore: /.*/
             tags:
-              only: /.*/
+              ignore: /.*/
