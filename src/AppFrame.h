@@ -265,6 +265,7 @@ private:
     int splitProps = -1;
     int splitGain = -1;
     int propsAppliedWidth = -1;
+    bool bookmarksAppliedCollapsed = false;
     void buildShellLayout();
     void restoreShellSplits();
 
@@ -391,6 +392,7 @@ private:
     void handleScopeProcessor();
     void handleScopeSpectrumProcessors();
     void handleModemProperties();
+    void handleBookmarkPanel();
     void handlePeakHold();
 
 

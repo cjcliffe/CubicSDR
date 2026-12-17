@@ -29,6 +29,9 @@ public:
     void pollUpdates();
     bool capturesKeys() const;
     void commitEditors() override;
+    void setCollapsed(bool state);
+    bool isCollapsed() const;
+    int collapsedWidth() const;
 
 private:
     void drawView(const BgfxEdges &edges, float mx, float my) override;
@@ -86,4 +89,5 @@ private:
     std::string lastSeededToken;
 
     std::atomic<bool> doUpdate{false};
+    bool collapsed = false;
 };

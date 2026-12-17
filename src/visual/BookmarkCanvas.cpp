@@ -125,6 +125,19 @@ void BookmarkCanvas::setExpandState(const std::string &branch, bool expanded) {
 void BookmarkCanvas::updateTheme() {
 }
 
+void BookmarkCanvas::setCollapsed(bool state) {
+    collapsed = state;
+}
+
+bool BookmarkCanvas::isCollapsed() const {
+    return collapsed;
+}
+
+int BookmarkCanvas::collapsedWidth() const {
+    double fs = FontScale::getScaleFactor();
+    return (int)(28.0 * fs + 0.5);
+}
+
 void BookmarkCanvas::pollUpdates() {
     if (doUpdate.exchange(false)) {
         rebuild();
@@ -1134,7 +1147,7 @@ void BookmarkCanvas::drawTreeRow(int i, bool &ctxOpen) {
     ImGui::PopID();
 }
 
-void BookmarkCanvas::drawView(const BgfxEdges &edges, float /*mx*/, float /*my*/) {
+void BookmarkCanvas::drawView(const BgfxEdges &edges, float /*mx*/, float my) {
     using namespace BookmarkTree;
     ImVec2 origin;
     ImVec2 wsize;
@@ -1163,6 +1176,27 @@ void BookmarkCanvas::drawView(const BgfxEdges &edges, float /*mx*/, float /*my*/
     float h = wsize.y;
 
     dl->AddRectFilled(ImVec2(ox, oy), ImVec2(ox + w, oy + h), bgCol);
+
+    float ly = my - oy;
+    bool inPanel = isMouseInView();
+    if (collapsed) {
+        ImU32 headerCol = packColor(uiBtn.r, uiBtn.g, uiBtn.b);
+        ImU32 textCol = packColor(text.r, text.g, text.b);
+        dl->AddRectFilled(ImVec2(ox, oy), ImVec2(ox + w, oy + h), headerCol);
+        float triCx = ox + 11.0f * fs;
+        float triCy = oy + 12.0f * fs;
+        dl->AddTriangleFilled(ImVec2(triCx - 4.0f, triCy - 5.0f), ImVec2(triCx - 4.0f, triCy + 5.0f),
+            ImVec2(triCx + 4.0f, triCy), textCol);
+        drawVerticalText(dl, "Bookmarks", ox + 7.0f * fs, oy + 24.0f * fs, fontPx, textCol);
+        if (edges.leftPressed && inPanel) {
+            collapsed = false;
+        }
+        endPanelView();
+        return;
+    }
+    if (edges.leftPressed && inPanel && ly >= 0.0f && ly < treeBarH) {
+        collapsed = !collapsed;
+    }
 
     ImGui::PushFont(imguiSansFont(), fontPx);
     int themeColors = pushUiThemeColors();
@@ -1300,8 +1334,12 @@ void BookmarkCanvas::drawView(const BgfxEdges &edges, float /*mx*/, float /*my*/
     ImU32 treeBarFill = packColor(uiBtn.r, uiBtn.g, uiBtn.b);
     ImU32 treeBarInk = packColor(text.r, text.g, text.b);
     dl->AddRectFilled(ImVec2(ox, oy), ImVec2(ox + w, oy + treeBarH), treeBarFill);
+    float treeTriCx = ox + 12.0f * fs;
+    float treeTriCy = oy + treeBarH * 0.5f;
+    dl->AddTriangleFilled(ImVec2(treeTriCx - 5.0f, treeTriCy - 3.0f), ImVec2(treeTriCx + 5.0f, treeTriCy - 3.0f),
+        ImVec2(treeTriCx, treeTriCy + 4.0f), treeBarInk);
     float treeTitleH = ImGui::GetTextLineHeight();
-    dl->AddText(ImVec2(ox + padX, oy + (treeBarH - treeTitleH) * 0.5f), treeBarInk, "Bookmarks");
+    dl->AddText(ImVec2(ox + 24.0f * fs, oy + (treeBarH - treeTitleH) * 0.5f), treeBarInk, "Bookmarks");
     dl->AddLine(ImVec2(ox, oy + searchH), ImVec2(ox + w, oy + searchH), lineCol);
     float treeTop = searchH + 2.0f * fs;
     float treeH = pTop - 2.0f * fs - treeTop;

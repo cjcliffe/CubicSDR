@@ -414,7 +414,9 @@ void AppFrame::buildShellLayout() {
         if (id == splitMain) {
             cfg->setMainSplit(frac);
         } else if (id == splitBookmark) {
-            cfg->setBookmarkSplit(frac);
+            if (!bookmarkView->isCollapsed()) {
+                cfg->setBookmarkSplit(frac);
+            }
         } else if (id == splitVis) {
             cfg->setVisSplit(frac);
         }
@@ -525,6 +527,11 @@ void AppFrame::initConfigurationSettings() {
     int mpc =GetCubicSDR().getConfig()->getModemPropsCollapsed();
     if (mpc) {
         modemProps->setCollapsed(true);
+    }
+
+    // Init bookmark panel collapsed state
+    if (GetCubicSDR().getConfig()->getBookmarksCollapsed()) {
+        bookmarkView->setCollapsed(true);
     }
 
 #ifdef USE_HAMLIB
@@ -852,6 +859,7 @@ void AppFrame::close() {
     GetCubicSDR().getConfig()->setWaterfallLinesPerSec(waterfallDataThread->getLinesPerSecond());
     GetCubicSDR().getConfig()->setManualDevices(SDREnumerator::getManuals());
     GetCubicSDR().getConfig()->setModemPropsCollapsed(modemProps->isCollapsed());
+    GetCubicSDR().getConfig()->setBookmarksCollapsed(bookmarkView->isCollapsed());
     GetCubicSDR().getConfig()->setBookmarksVisible(isBookmarksPanelVisible());
 #ifdef USE_HAMLIB
     GetCubicSDR().getConfig()->setRigModel(rigModel);

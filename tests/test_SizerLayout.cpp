@@ -226,3 +226,24 @@ TEST_CASE("split minimums override defaults") {
     CHECK(rects[1].w == doctest::Approx(12.0f));
     CHECK(!layout.setSplitMins(99, 1.0f, 1.0f));
 }
+
+TEST_CASE("clearFixed restores fractional sizing and dragging") {
+    Layout layout;
+    int left = layout.addPanel(1);
+    int right = layout.addPanel(2);
+    int split = layout.addSplit(true, left, right, 0.25f);
+    layout.setRoot(split);
+    Rect container{0.0f, 0.0f, 400.0f, 300.0f};
+    REQUIRE(layout.setFixed(split, 28.0f));
+    auto fixed = layout.layout(container);
+    REQUIRE(fixed[1].w == doctest::Approx(28.0f));
+    REQUIRE(layout.setFrac(split, 0.25f));
+    auto stuck = layout.layout(container);
+    CHECK(stuck[1].w == doctest::Approx(28.0f));
+    CHECK(layout.drag(split, 200.0f) == false);
+    REQUIRE(layout.clearFixed(split));
+    auto freed = layout.layout(container);
+    CHECK(freed[1].w == doctest::Approx(99.75f));
+    CHECK(layout.drag(split, 200.0f) == true);
+    CHECK(!layout.clearFixed(99));
+}

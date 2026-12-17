@@ -92,6 +92,15 @@ public:
         return true;
     }
 
+    bool clearFixed(int id) {
+        if (id < 0 || id >= (int)nodes.size() || !nodes[(size_t)id].isSplit) {
+            return false;
+        }
+        nodes[(size_t)id].fixedFirst = -1.0f;
+        nodes[(size_t)id].fixedSecond = -1.0f;
+        return true;
+    }
+
     bool setSplitMins(int id, float minFirst, float minSecond) {
         if (id < 0 || id >= (int)nodes.size() || !nodes[(size_t)id].isSplit) {
             return false;

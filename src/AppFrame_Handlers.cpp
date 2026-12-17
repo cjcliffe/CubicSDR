@@ -205,6 +205,7 @@ void AppFrame::processFrame() {
     handleScopeProcessor();
     handleScopeSpectrumProcessors();
     handleModemProperties();
+    handleBookmarkPanel();
     handlePeakHold();
 
 #if USE_HAMLIB
@@ -256,6 +257,19 @@ void AppFrame::handleModemProperties() {
     if (wantPropsWidth != propsAppliedWidth) {
         propsAppliedWidth = wantPropsWidth;
         shell->layout().setFixed(splitProps, (float)wantPropsWidth);
+    }
+}
+
+void AppFrame::handleBookmarkPanel() {
+    bool wantCollapsed = bookmarkView->isCollapsed();
+    if (wantCollapsed != bookmarksAppliedCollapsed) {
+        bookmarksAppliedCollapsed = wantCollapsed;
+        if (wantCollapsed) {
+            shell->layout().setFixed(splitBookmark, (float)bookmarkView->collapsedWidth());
+        } else {
+            shell->layout().clearFixed(splitBookmark);
+            shell->layout().setFrac(splitBookmark, GetCubicSDR().getConfig()->getBookmarkSplit());
+        }
     }
 }
 

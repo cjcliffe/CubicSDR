@@ -349,6 +349,7 @@ AppConfig::AppConfig() {
     dbOffset.store(0);
     spectrumFFTSize.store(DEFAULT_FFT_SIZE);
     modemPropsCollapsed.store(false);
+    bookmarksCollapsed.store(false);
     mainSplit = -1;
     visSplit = -1;
     bookmarkSplit = 200;
@@ -428,6 +429,14 @@ void AppConfig::setModemPropsCollapsed(bool collapse) {
 
 bool AppConfig::getModemPropsCollapsed() {
     return modemPropsCollapsed.load();
+}
+
+void AppConfig::setBookmarksCollapsed(bool collapse) {
+    bookmarksCollapsed.store(collapse);
+}
+
+bool AppConfig::getBookmarksCollapsed() {
+    return bookmarksCollapsed.load();
 }
 
 void AppConfig::setShowTips(bool show) {
@@ -741,6 +750,7 @@ bool AppConfig::save() {
     *window_node->newChild("vis_split") = visSplit.load();
     *window_node->newChild("bookmark_split") = bookmarkSplit.load();
     *window_node->newChild("bookmark_visible") = bookmarksVisible.load();
+    *window_node->newChild("bookmarks_collapsed") = bookmarksCollapsed.load();
     
 	//Recording settings:
     DataNode *rec_node = cfg.rootNode()->newChild("recording");
@@ -1003,6 +1013,12 @@ bool AppConfig::load() {
             int bVal;
             win_node->getNext("bookmark_visible")->element()->get(bVal);
             bookmarksVisible.store(bVal);
+        }
+
+        if (win_node->hasAnother("bookmarks_collapsed")) {
+            int bVal;
+            win_node->getNext("bookmarks_collapsed")->element()->get(bVal);
+            bookmarksCollapsed.store(bVal != 0);
         }
     }
     

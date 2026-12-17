@@ -111,6 +111,8 @@ public:
 
     void setModemPropsCollapsed(bool collapse);
     bool getModemPropsCollapsed();
+    void setBookmarksCollapsed(bool collapse);
+    bool getBookmarksCollapsed();
 
     void setShowTips(bool show);
     bool getShowTips();
@@ -240,6 +242,7 @@ private:
     std::atomic_int spectrumFFTSize{};
     std::vector<SDRManualDef> manualDevices;
     std::atomic_bool bookmarksVisible{};
+    std::atomic_bool bookmarksCollapsed{};
 
     std::atomic<FrameRateEnum> frameRate{};
     std::atomic<DspModeEnum> dspMode{};
