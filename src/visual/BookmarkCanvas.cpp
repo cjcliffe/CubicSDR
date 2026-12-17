@@ -465,11 +465,19 @@ void BookmarkCanvas::activateRow(int row) {
     const TreeRow &r = rows[(size_t)row];
     if (r.type == ItemType::Active) {
         auto it = demods.find(r.token);
-        if (it != demods.end() && !it->second->isActive()) {
-            GetCubicSDR().setFrequency(it->second->getFrequency());
-            GetCubicSDR().getDemodMgr().setActiveDemodulator(it->second);
+        if (it != demods.end()
+            && it->second != GetCubicSDR().getDemodMgr().getCurrentModem()) {
+            it->second->setActive(true);
+            long long freq = it->second->getFrequency();
             AppFrame *frame = GetCubicSDR().getAppFrame();
-            frame->setViewState(it->second->getFrequency(), frame->getViewBandwidth());
+            long long viewCenter = frame->getViewCenterFreq();
+            long long halfView = (long long)frame->getViewBandwidth() / 2;
+            if (freq < viewCenter - halfView || freq > viewCenter + halfView) {
+                GetCubicSDR().setFrequency(freq);
+                frame->setViewState(freq, frame->getViewBandwidth());
+            }
+            GetCubicSDR().getDemodMgr().setActiveDemodulator(it->second);
+            updateActiveList();
         }
     } else if (r.type == ItemType::Bookmark || r.type == ItemType::Recent) {
         auto it = r.type == ItemType::Bookmark ? bookmarks.find(r.token) : recents.find(r.token);
