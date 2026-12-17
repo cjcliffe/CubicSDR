@@ -1508,6 +1508,63 @@ class PrefixLookupTests(unittest.TestCase):
                              os.path.join(prefix, "include"))
 
 
+class MacosCodesignTests(unittest.TestCase):
+    def test_skips_off_macos(self):
+        from unittest import mock
+        with mock.patch.object(build.platform, "system",
+                               return_value="Linux"), \
+                mock.patch.object(build.subprocess, "run") as run:
+            build.verify_macos_codesign()
+        run.assert_not_called()
+
+    def test_dry_run_skips(self):
+        from unittest import mock
+        with mock.patch.object(build.platform, "system",
+                               return_value="Darwin"), \
+                mock.patch.object(build.subprocess, "run") as run:
+            build.verify_macos_codesign(dry_run=True)
+        run.assert_not_called()
+
+    def test_missing_staged_app_exits(self):
+        from unittest import mock
+        with mock.patch.object(build.platform, "system",
+                               return_value="Darwin"), \
+                mock.patch.object(build, "staged_macos_apps",
+                                  return_value=[]):
+            with self.assertRaises(SystemExit):
+                build.verify_macos_codesign()
+
+    def test_invalid_signature_exits(self):
+        from unittest import mock
+        proc = mock.Mock()
+        proc.returncode = 1
+        proc.stderr = "invalid signature\n"
+        with mock.patch.object(build.platform, "system",
+                               return_value="Darwin"), \
+                mock.patch.object(build, "staged_macos_apps",
+                                  return_value=["CubicSDR.app"]), \
+                mock.patch.object(build.subprocess, "run",
+                                  return_value=proc) as run:
+            with self.assertRaises(SystemExit):
+                build.verify_macos_codesign()
+        run.assert_called_once()
+        self.assertIn("--strict", run.call_args[0][0])
+
+    def test_valid_signature_passes(self):
+        from unittest import mock
+        proc = mock.Mock()
+        proc.returncode = 0
+        proc.stderr = ""
+        with mock.patch.object(build.platform, "system",
+                               return_value="Darwin"), \
+                mock.patch.object(build, "staged_macos_apps",
+                                  return_value=["CubicSDR.app"]), \
+                mock.patch.object(build.subprocess, "run",
+                                  return_value=proc) as run:
+            build.verify_macos_codesign()
+        run.assert_called_once()
+
+
 class SoapySkipTests(unittest.TestCase):
     def test_off_macos_skips_on_stamp(self):
         from unittest import mock

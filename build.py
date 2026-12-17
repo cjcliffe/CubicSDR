@@ -2625,6 +2625,41 @@ def otool_deployment_floors(text):
     return floors
 
 
+def staged_macos_apps():
+    """Staged app bundles from the DragNDrop cpack pass."""
+    return sorted(glob.glob(os.path.join(ROOT, "build", "macos",
+                                         "_CPack_Packages", "Darwin",
+                                         "DragNDrop", "*", "CubicSDR.app")))
+
+
+def verify_macos_codesign(dry_run=False):
+    """Fail when the staged bundle signature does not verify.
+
+    Ad-hoc or paid, an invalid signature is killed on launch, so
+    verify --strict over the staged app (the bytes the DMG ships)
+    and fail the packaging build instead of publishing a bundle
+    macOS will refuse to run.
+    """
+    if dry_run:
+        log("+ verify staged macOS bundle signature")
+        return
+    if platform.system() != "Darwin":
+        return
+    apps = staged_macos_apps()
+    if not apps:
+        sys.exit("error: no staged CubicSDR.app found; "
+                 "cannot verify code signature")
+    for app in apps:
+        proc = subprocess.run(["/usr/bin/codesign", "--verify", "--deep",
+                               "--strict", app],
+                              capture_output=True, text=True)
+        if proc.returncode != 0:
+            if proc.stderr.strip():
+                log(proc.stderr.strip())
+            sys.exit("error: staged %s signature invalid" % app)
+    log("staged macOS bundle signature verifies")
+
+
 def verify_macos_deployment_floor(min_version, dry_run=False):
     """Fail when a staged bundle binary targets newer macOS.
 
@@ -2640,9 +2675,7 @@ def verify_macos_deployment_floor(min_version, dry_run=False):
         return
     if platform.system() != "Darwin":
         return
-    apps = sorted(glob.glob(os.path.join(ROOT, "build", "macos",
-                                         "_CPack_Packages", "Darwin",
-                                         "DragNDrop", "*", "CubicSDR.app")))
+    apps = staged_macos_apps()
     if not apps:
         sys.exit("error: no staged CubicSDR.app found; "
                  "cannot verify deployment target")
@@ -2802,6 +2835,7 @@ def build_macos(args, dry_run=False):
     if args.package == "dmg":
         verify_macos_bundle_inputs(prefix, dry_run)
         run_dmg_package(os.path.join(ROOT, "build", "macos"), dry_run)
+        verify_macos_codesign(dry_run)
         if args.macos_min_version is not None:
             verify_macos_deployment_floor(args.macos_min_version, dry_run)
 
