@@ -243,9 +243,13 @@ void TuningCanvas::StepTuner(
         step.zeroOut = zeroOut;
         step.bottom = view.bottom;
         demod_freq = TunerStep::stepDigit(step);
-        long long diff = abs(GetCubicSDR().getFrequency() - demod_freq);
-        if (GetCubicSDR().getSampleRate() / 2 < diff) {
-            GetCubicSDR().setFrequency(demod_freq);
+        long long deviceFreq = GetCubicSDR().getFrequency();
+        long long halfRate = GetCubicSDR().getSampleRate() / 2;
+        long long halfBw = activeDemod->getBandwidth() / 2;
+        if (demod_freq + halfBw > deviceFreq + halfRate) {
+            GetCubicSDR().setFrequency(demod_freq + halfBw - halfRate);
+        } else if (demod_freq - halfBw < deviceFreq - halfRate) {
+            GetCubicSDR().setFrequency(demod_freq - halfBw + halfRate);
         }
         long long viewCenter = 0;
         long long viewBandwidth = 0;
@@ -262,7 +266,7 @@ void TuningCanvas::StepTuner(
             }
         }
         activeDemod->setTracking(true);
-        activeDemod->setFollow(true);
+        activeDemod->setFollow(false);
         activeDemod->setFrequency(demod_freq);
         if (activeDemod->isDeltaLock()) {
             activeDemod->setDeltaLockOfs(deltaLockOffset(activeDemod->getFrequency(), GetCubicSDR().getFrequency()));
