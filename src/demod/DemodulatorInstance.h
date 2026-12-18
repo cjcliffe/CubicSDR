@@ -15,7 +15,7 @@
 #include "AudioSinkThread.h"
 
 #if ENABLE_DIGITAL_LAB
-#include "DigitalConsole.h"
+#include "ui/imgui/DigitalConsoleState.h"
 #endif
 
 class DemodVisualCue {

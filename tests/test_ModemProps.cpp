@@ -1,0 +1,139 @@
+// Copyright (c) Charles J. Cliffe
+// SPDX-License-Identifier: GPL-2.0+
+
+#include "doctest.h"
+#include "viewmodel/ModemProps.h"
+
+using namespace ModemProps;
+
+TEST_SUITE("ModemProps") {
+    TEST_CASE("enum index matches value or misses") {
+        GridRow row;
+        row.options = {"4", "8", "16"};
+        CHECK(enumIndexForValue(row, "8") == 1);
+        CHECK(enumIndexForValue(row, "32") == -1);
+        CHECK(enumIndexForValue(row, "") == -1);
+    }
+
+    TEST_CASE("enum display prefers option names") {
+        GridRow row;
+        row.options = {"4", "8"};
+        row.optionNames = {"QPSK", "8PSK"};
+        CHECK(enumDisplayAt(row, 0) == "QPSK");
+        CHECK(enumDisplayAt(row, 1) == "8PSK");
+        CHECK(enumDisplayAt(row, 2) == "");
+        CHECK(enumDisplayAt(row, -1) == "");
+    }
+
+    TEST_CASE("enum display falls back to raw options") {
+        GridRow row;
+        row.options = {"4", "8"};
+        CHECK(enumDisplayAt(row, 0) == "4");
+        GridRow shortNames;
+        shortNames.options = {"4", "8"};
+        shortNames.optionNames = {"QPSK"};
+        CHECK(enumDisplayAt(shortNames, 1) == "8");
+    }
+
+    TEST_CASE("int parse accepts signed digits") {
+        int v = 0;
+        CHECK(parseIntValue("1200", v));
+        CHECK(v == 1200);
+        CHECK(parseIntValue("-5", v));
+        CHECK(v == -5);
+        CHECK(parseIntValue("  42  ", v));
+        CHECK(v == 42);
+        CHECK(parseIntValue("+7", v));
+        CHECK(v == 7);
+    }
+
+    TEST_CASE("int parse rejects partial and broken input") {
+        int v = 99;
+        CHECK(!parseIntValue("", v));
+        CHECK(!parseIntValue("12ab", v));
+        CHECK(!parseIntValue("1.5", v));
+        CHECK(!parseIntValue("--3", v));
+        CHECK(!parseIntValue("99999999999999999999", v));
+        CHECK(v == 99);
+    }
+
+    TEST_CASE("float parse accepts decimals and exponents") {
+        double v = 0.0;
+        CHECK(parseFloatValue("0.5", v));
+        CHECK(v == doctest::Approx(0.5));
+        CHECK(parseFloatValue("-2e3", v));
+        CHECK(v == doctest::Approx(-2000.0));
+        CHECK(parseFloatValue(" 75 ", v));
+        CHECK(v == doctest::Approx(75.0));
+    }
+
+    TEST_CASE("float parse rejects partial and broken input") {
+        double v = 99.0;
+        CHECK(!parseFloatValue("", v));
+        CHECK(!parseFloatValue("1.5x", v));
+        CHECK(!parseFloatValue("abc", v));
+        CHECK(!parseFloatValue("nan", v));
+        CHECK(v == doctest::Approx(99.0));
+    }
+
+    TEST_CASE("range clamp holds bounds") {
+        GridRow row;
+        row.hasRange = true;
+        row.rangeMin = 1.0;
+        row.rangeMax = 10.0;
+        CHECK(clampIntValue(5, row) == 5);
+        CHECK(clampIntValue(-3, row) == 1);
+        CHECK(clampIntValue(99, row) == 10);
+        CHECK(clampFloatValue(5.0, row) == doctest::Approx(5.0));
+        CHECK(clampFloatValue(-3.0, row) == doctest::Approx(1.0));
+        CHECK(clampFloatValue(99.0, row) == doctest::Approx(10.0));
+        GridRow free;
+        CHECK(clampIntValue(-300, free) == -300);
+        CHECK(clampFloatValue(1e9, free) == doctest::Approx(1e9));
+    }
+
+    TEST_CASE("float format round-trips short values") {
+        CHECK(formatFloatValue(0.5) == "0.5");
+        CHECK(formatFloatValue(75.0) == "75");
+        double back = 0.0;
+        CHECK(parseFloatValue(formatFloatValue(0.1 + 0.2), back));
+    }
+
+    TEST_CASE("commit validates and canonicalizes per kind") {
+        GridRow text;
+        text.kind = ArgKind::Text;
+        CommitResult t = commitValue(text, "  hello  ");
+        CHECK(t.ok);
+        CHECK(t.value == "  hello  ");
+
+        GridRow num;
+        num.kind = ArgKind::Int;
+        num.hasRange = true;
+        num.rangeMin = 0.0;
+        num.rangeMax = 100.0;
+        CommitResult clamped = commitValue(num, "999");
+        CHECK(clamped.ok);
+        CHECK(clamped.value == "100");
+        CommitResult bad = commitValue(num, "abc");
+        CHECK(!bad.ok);
+
+        GridRow flt;
+        flt.kind = ArgKind::Float;
+        CommitResult f = commitValue(flt, "0.50");
+        CHECK(f.ok);
+        CHECK(f.value == "0.5");
+
+        GridRow en;
+        en.kind = ArgKind::Enum;
+        CHECK(!commitValue(en, "4").ok);
+        GridRow b;
+        b.kind = ArgKind::Bool;
+        CHECK(!commitValue(b, "true").ok);
+    }
+
+    TEST_CASE("hit header") {
+        CHECK(hitHeader(10.0f, 0.0f, 24.0f, 0.0f));
+        CHECK(!hitHeader(30.0f, 0.0f, 24.0f, 0.0f));
+        CHECK(!hitHeader(-1.0f, 0.0f, 24.0f, 0.0f));
+    }
+}

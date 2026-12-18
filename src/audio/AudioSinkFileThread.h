@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include <memory>
+
 #include "AudioSinkThread.h"
 #include "AudioFile.h"
 #include "Timer.h"
@@ -37,7 +39,7 @@ protected:
 
 	std::string fileNameBase;
 
-    AudioFile *audioFileHandler = nullptr;
+    std::unique_ptr<AudioFile> audioFileHandler;
 
 	SquelchOption squelchOption = SQUELCH_RECORD_SILENCE;
 	int fileTimeLimit = 0;

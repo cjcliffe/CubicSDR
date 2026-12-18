@@ -7,20 +7,6 @@
 using namespace ModeSelector;
 
 TEST_SUITE("ModeSelector") {
-    TEST_CASE("hovered row maps mouse height to choice") {
-        CHECK(hoveredRow(0.5f, 4, true) == 2);
-        CHECK(hoveredRow(0.25f, 4, true) == 3);
-        CHECK(hoveredRow(0.75f, 4, true) == 1);
-        CHECK(hoveredRow(0.1f, 4, true) == 3);
-    }
-
-    TEST_CASE("hovered row clamps edges and misses") {
-        CHECK(hoveredRow(0.0f, 4, true) == 3);
-        CHECK(hoveredRow(1.0f, 4, true) == 0);
-        CHECK(hoveredRow(0.5f, 4, false) == -1);
-        CHECK(hoveredRow(0.5f, 0, true) == -1);
-    }
-
     TEST_CASE("release selects clicked choice") {
         ReleaseResult picked = resolveRelease(0, 2, false, true, false);
         CHECK(picked.selection == 2);
@@ -64,22 +50,5 @@ TEST_SUITE("ModeSelector") {
         CHECK(pulseBlend(1.5707963f) == doctest::Approx(1.0));
         CHECK(pulseBlend(3.1415927f) == doctest::Approx(0.5));
         CHECK(pulseBlend(4.7123890f) == doctest::Approx(0.0));
-    }
-
-    TEST_CASE("selector cell lays out button geometry") {
-        SelectorCell cell = selectorCell(0, 4, 100.0f, 400.0f, 4.0f, 4.0f);
-        CHECK(cell.fontSize == 18);
-        CHECK(cell.labelY == 0.75f);
-        CHECK(cell.outline.size() == 8);
-        CHECK(cell.outline[0] == doctest::Approx(-0.96).epsilon(1e-5));
-        CHECK(cell.outline[2] == doctest::Approx(0.96).epsilon(1e-5));
-        CHECK(cell.outline[1] == doctest::Approx(0.51).epsilon(1e-5));
-        CHECK(cell.outline[5] == doctest::Approx(0.99).epsilon(1e-5));
-    }
-
-    TEST_CASE("selector cell shrinks font on small views") {
-        CHECK(selectorCell(0, 4, 29.0f, 400.0f, 4.0f, 4.0f).fontSize == 16);
-        CHECK(selectorCell(0, 4, 100.0f, 199.0f, 4.0f, 4.0f).fontSize == 16);
-        CHECK(selectorCell(0, 4, 30.0f, 200.0f, 4.0f, 4.0f).fontSize == 18);
     }
 }

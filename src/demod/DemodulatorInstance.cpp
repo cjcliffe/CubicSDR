@@ -104,13 +104,16 @@ DemodulatorInstance::~DemodulatorInstance() {
         if (isTerminated()) {
             std::cout << "Garbage collected demodulator instance '" << getLabel() << "'... " << std::endl << std::flush;
 
+            demodulatorPreThread->releaseModem();
 #if ENABLE_DIGITAL_LAB
             delete activeOutput;
-#endif           
+#endif
             delete demodulatorPreThread;
             delete demodulatorThread;
             delete audioThread;
             delete audioSinkThread;
+            delete label.exchange(nullptr);
+            delete user_label.exchange(nullptr);
 
             break;
         }
@@ -440,6 +443,9 @@ void DemodulatorInstance::setDemodulatorUserLabel(const std::wstring& demod_user
 }
 
 void DemodulatorInstance::setDemodulatorLock(bool demod_lock_in) {
+    if (!isModemInitialized()) {
+        return;
+    }
     Modem *cModem = demodulatorPreThread->getModem();
     if (cModem && cModem->getType() == "digital") {
         ((ModemDigital *)cModem)->setDemodulatorLock(demod_lock_in);
@@ -447,6 +453,9 @@ void DemodulatorInstance::setDemodulatorLock(bool demod_lock_in) {
 }
 
 int DemodulatorInstance::getDemodulatorLock() {
+    if (!isModemInitialized()) {
+        return 0;
+    }
     Modem *cModem = demodulatorPreThread->getModem();
 
     if (cModem && cModem->getType() == "digital") {

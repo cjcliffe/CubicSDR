@@ -38,8 +38,24 @@ std::string frequencyToStr(long long freq) {
     
     freqStr << freqTemp;
     freqStr << suffix;
-    
+
     return freqStr.str();
+}
+
+std::string frequencySpanToStr(long long startFreq, long long endFreq) {
+    std::string start = frequencyToStr(startFreq);
+    std::string end = frequencyToStr(endFreq);
+    size_t startNum = start.find_first_not_of("0123456789.");
+    size_t endNum = end.find_first_not_of("0123456789.");
+    if (startNum != std::string::npos && startNum > 0 && endNum != std::string::npos && endNum > 0) {
+        std::string startUnit = start.substr(startNum);
+        std::string endUnit = end.substr(endNum);
+        if (!startUnit.empty() && startUnit == endUnit
+            && (startUnit == "kHz" || startUnit == "MHz" || startUnit == "GHz")) {
+            return start.substr(0, startNum) + " - " + end;
+        }
+    }
+    return start + " - " + end;
 }
 
 long long strToFrequency(std::string freqStr, FrequencyUnit defaultUnit) {

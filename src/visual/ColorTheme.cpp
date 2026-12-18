@@ -11,7 +11,7 @@ void ThemeMgr::setTheme(int themeId_in) {
     if (themes.find(themeId_in) == themes.end()) {
         return;
     }
-    currentTheme = themes[themeId_in];
+    currentTheme = themes[themeId_in].get();
     themeId = themeId_in;
 }
 
@@ -20,24 +20,22 @@ int ThemeMgr::getTheme() const {
 }
 
 ThemeMgr::ThemeMgr() {
-    themes[COLOR_THEME_DEFAULT] = new DefaultColorTheme;
-	themes[COLOR_THEME_DEFAULT_JET] = new DefaultColorThemeJet;
-    themes[COLOR_THEME_BW] = new BlackAndWhiteColorTheme;
-    themes[COLOR_THEME_SHARP] = new SharpColorTheme;
-    themes[COLOR_THEME_RAD] = new RadColorTheme;
-    themes[COLOR_THEME_TOUCH] = new TouchColorTheme;
-    themes[COLOR_THEME_HD] = new HDColorTheme;
-    themes[COLOR_THEME_RADAR] = new RadarColorTheme;
+    themes[COLOR_THEME_DEFAULT] = std::make_unique<DefaultColorTheme>();
+    themes[COLOR_THEME_DEFAULT_JET] = std::make_unique<DefaultColorThemeJet>();
+    themes[COLOR_THEME_BW] = std::make_unique<BlackAndWhiteColorTheme>();
+    themes[COLOR_THEME_SHARP] = std::make_unique<SharpColorTheme>();
+    themes[COLOR_THEME_RAD] = std::make_unique<RadColorTheme>();
+    themes[COLOR_THEME_TOUCH] = std::make_unique<TouchColorTheme>();
+    themes[COLOR_THEME_HD] = std::make_unique<HDColorTheme>();
+    themes[COLOR_THEME_RADAR] = std::make_unique<RadarColorTheme>();
 
-    currentTheme = themes[COLOR_THEME_DEFAULT];
+    currentTheme = themes[COLOR_THEME_DEFAULT].get();
     themeId = COLOR_THEME_DEFAULT;
 }
 
 ThemeMgr::~ThemeMgr() {
-    std::map<int, ColorTheme *>::iterator i;
-    for (i = themes.begin(); i != themes.end(); i++) {
-        delete i->second;
-    }
+    themes.clear();
+    currentTheme = nullptr;
 }
 
 DefaultColorTheme::DefaultColorTheme() {
@@ -60,6 +58,7 @@ DefaultColorTheme::DefaultColorTheme() {
     scopeLine = RGBA4f(0.9f, 0.9f, 0.9f);
     tuningBarLight = RGBA4f(0.2f, 0.2f, 0.9f);
     tuningBarDark = RGBA4f(0.0f, 0.0f, 0.35f);
+    uiHover = RGBA4f(0.30f, 0.50f, 0.86f);
     tuningBarUp = RGBA4f(1.0f, 139.0f/255.0f, 96.0f/255.0f);
     tuningBarDown = RGBA4f(148.0f/255.0f, 148.0f/255.0f, 1.0f);
     meterLevel = RGBA4f(0.1f, 0.75f, 0.1f);
@@ -68,6 +67,10 @@ DefaultColorTheme::DefaultColorTheme() {
     freqLine = RGBA4f(1, 1, 1);
     button = RGBA4f(0.65f, 0.65f, 0.65f);
     buttonHighlight = RGBA4f(1, 1, 0);
+    uiButton = RGBA4f(0.16f, 0.28f, 0.52f);
+    uiActive = RGBA4f(0.11f, 0.20f, 0.40f);
+    uiField = RGBA4f(0.10f, 0.16f, 0.27f);
+    uiBorder = RGBA4f(0.16f, 0.28f, 0.52f);
 
     scopeBackground = RGBA4f(0.1f, 0.1f, 0.1f);
     fftBackground = RGBA4f(0.1f, 0.1f, 0.1f);
@@ -109,6 +112,7 @@ RadarColorTheme::RadarColorTheme() {
     scopeLine = RGBA4f(0.8f, 1.0f, 0.8f);
     tuningBarLight = RGBA4f(0.0, 0.45f, 0.0);
     tuningBarDark = RGBA4f(0.0, 0.1f, 0.0);
+    uiHover = RGBA4f(0.24f, 0.48f, 0.24f);
     tuningBarUp = RGBA4f(1.0f, 139.0f/255.0f, 96.0f/255.0f);
     tuningBarDown = RGBA4f(148.0f/255.0f, 0.0, 0.0);
     meterLevel = RGBA4f(0, 0.5f, 0);
@@ -116,6 +120,10 @@ RadarColorTheme::RadarColorTheme() {
     text = RGBA4f(0.8f, 1.0, 0.8f);
     freqLine = RGBA4f(1, 1, 1);
     button = RGBA4f(0.65f, 0.75f, 0.65f);
+    uiButton = RGBA4f(0.13f, 0.28f, 0.13f);
+    uiActive = RGBA4f(0.08f, 0.18f, 0.08f);
+    uiField = RGBA4f(0.09f, 0.17f, 0.09f);
+    uiBorder = RGBA4f(0.13f, 0.28f, 0.13f);
     buttonHighlight = RGBA4f(0.65f, 1.0f, 0.65f);
 
     scopeBackground = RGBA4f(0.05f, 0.1f, 0.05f);
@@ -139,6 +147,7 @@ BlackAndWhiteColorTheme::BlackAndWhiteColorTheme() {
     scopeLine = RGBA4f(0.9f, 0.9f, 0.9f);
     tuningBarLight = RGBA4f(0.4f, 0.4f, 0.4f);
     tuningBarDark = RGBA4f(0.1f, 0.1f, 0.1f);
+    uiHover = RGBA4f(0.45f, 0.45f, 0.45f);
     tuningBarUp = RGBA4f(0.8f, 0.8f, 0.8f);
     tuningBarDown = RGBA4f(0.4f, 0.4f, 0.4f);
     meterLevel = RGBA4f(0.5f, 0.5f, 0.5f);
@@ -147,6 +156,10 @@ BlackAndWhiteColorTheme::BlackAndWhiteColorTheme() {
     freqLine = RGBA4f(1, 1, 1);
     button = RGBA4f(0.65f, 0.65f, 0.65f);
     buttonHighlight = RGBA4f(1, 1, 1);
+    uiButton = RGBA4f(0.27f, 0.27f, 0.27f);
+    uiActive = RGBA4f(0.18f, 0.18f, 0.18f);
+    uiField = RGBA4f(0.14f, 0.14f, 0.14f);
+    uiBorder = RGBA4f(0.27f, 0.27f, 0.27f);
 
     scopeBackground = RGBA4f(0.1f, 0.1f, 0.1f);
     fftBackground = RGBA4f(0.1f, 0.1f, 0.1f);
@@ -178,6 +191,7 @@ SharpColorTheme::SharpColorTheme() {
     scopeLine = RGBA4f(0.85f, 0.85f, 1.0);
     tuningBarLight = RGBA4f(28.0f / 255.0f, 106.0f / 255.0f, 179.0f / 255.0f);
     tuningBarDark = RGBA4f(14.0f / 255.0f, 53.0f / 255.0f, 89.5f / 255.0f);
+    uiHover = RGBA4f(0.20f, 0.38f, 0.62f);
     tuningBarUp = RGBA4f(0.7f, 0.7f, 0.7f);
     tuningBarDown = RGBA4f(1.0f, 0.0, 0.0);
     meterLevel = RGBA4f(28.0f / 255.0f, 106.0f / 255.0f, 179.0f / 255.0f);
@@ -185,6 +199,10 @@ SharpColorTheme::SharpColorTheme() {
     text = RGBA4f(0.9f, 0.9f, 1);
     freqLine = RGBA4f(0.85f, 0.85f, 1.0f);
     button = RGBA4f(217.0f / 255.0f, 218.0f / 255.0f, 228.0f / 255.0f);
+    uiButton = RGBA4f(0.12f, 0.22f, 0.36f);
+    uiActive = RGBA4f(0.08f, 0.15f, 0.26f);
+    uiField = RGBA4f(0.07f, 0.13f, 0.22f);
+    uiBorder = RGBA4f(0.12f, 0.22f, 0.36f);
     buttonHighlight = RGBA4f(208.0f / 255.0f, 249.0f / 255.0f, 255.0f / 255.0f);
 
     scopeBackground = RGBA4f(0.05f, 0.05f, 0.15f);
@@ -210,6 +228,7 @@ RadColorTheme::RadColorTheme() {
     scopeLine = RGBA4f(1.0, 0.9f, 0.9f);
     tuningBarLight = RGBA4f(0.0, 0.45f, 0.0);
     tuningBarDark = RGBA4f(0.0, 0.1f, 0.0);
+    uiHover = RGBA4f(0.62f, 0.30f, 0.10f);
     tuningBarUp = RGBA4f(1.0, 0.0, 0.0);
     tuningBarDown = RGBA4f(0.0, 0.5f, 1.0);
     meterLevel = RGBA4f(0, 0.5f, 0);
@@ -218,6 +237,10 @@ RadColorTheme::RadColorTheme() {
     freqLine = RGBA4f(1, 1, 1);
     button = RGBA4f(0.65f, 0.65f, 0.65f);
     buttonHighlight = RGBA4f(0.76f, 0.65f, 0);
+    uiButton = RGBA4f(0.32f, 0.22f, 0.14f);
+    uiActive = RGBA4f(0.20f, 0.13f, 0.08f);
+    uiField = RGBA4f(0.24f, 0.16f, 0.11f);
+    uiBorder = RGBA4f(0.32f, 0.22f, 0.14f);
 
     scopeBackground = RGBA4f(13.0f / 255.0f, 47.0f / 255.0f, 9.0f / 255.0f);
     fftBackground = RGBA4f(0, 0, 50.0f / 255.0f);
@@ -245,6 +268,7 @@ TouchColorTheme::TouchColorTheme() {
     scopeLine = RGBA4f(234.0f / 255.0f, 232.0f / 255.0f, 247.0f / 255.0f);
     tuningBarLight = RGBA4f(0.2f, 0.2f, 0.7f);
     tuningBarDark = RGBA4f(0.1f, 0.1f, 0.45f);
+    uiHover = RGBA4f(0.38f, 0.34f, 0.66f);
     tuningBarUp = RGBA4f(0.5f, 139.0f/255.0f, 96.0f/255.0f);
     tuningBarDown = RGBA4f(0.6f, 108.0f/255.0f, 1.0f);
     meterLevel = RGBA4f(61.0f / 255.0f, 57.0f / 255.0f, 88.0f / 255.0f);
@@ -252,6 +276,10 @@ TouchColorTheme::TouchColorTheme() {
     text = RGBA4f(1, 1, 1);
     freqLine = RGBA4f(1, 1, 1);
     button = RGBA4f(1.0f, 1.0f, 1.0f);
+    uiButton = RGBA4f(0.20f, 0.18f, 0.38f);
+    uiActive = RGBA4f(0.12f, 0.11f, 0.26f);
+    uiField = RGBA4f(0.16f, 0.14f, 0.30f);
+    uiBorder = RGBA4f(0.51f, 0.49f, 0.68f);
     buttonHighlight = RGBA4f(208.0f / 255.0f, 202.0f / 255.0f, 247.0f / 255.0f);
 
     scopeBackground = RGBA4f(39.0f / 255.0f, 36.0f / 255.0f, 56.0f / 255.0f);
@@ -281,6 +309,7 @@ HDColorTheme::HDColorTheme() {
     scopeLine = RGBA4f(0.9f, 0.9f, 0.9f);
     tuningBarLight = RGBA4f(0.4f, 0.4f, 1.0);
     tuningBarDark = RGBA4f(0.1f, 0.1f, 0.45f);
+    uiHover = RGBA4f(0.10f, 0.58f, 0.58f);
     tuningBarUp = RGBA4f(1.0, 139.0f/255.0f, 96.0f/255.0f);
     tuningBarDown = RGBA4f(148.0f/255.0f, 148.0f/255.0f, 1.0f);
     meterLevel = RGBA4f(0, 0.5f, 0);
@@ -288,6 +317,10 @@ HDColorTheme::HDColorTheme() {
     text = RGBA4f(1, 1, 1);
     freqLine = RGBA4f(1, 1, 1);
     button = RGBA4f(0, 0.7f, 0.7f);
+    uiButton = RGBA4f(0.0f, 0.38f, 0.38f);
+    uiActive = RGBA4f(0.0f, 0.26f, 0.26f);
+    uiField = RGBA4f(0.0f, 0.20f, 0.20f);
+    uiBorder = RGBA4f(0.0f, 0.38f, 0.38f);
     buttonHighlight = RGBA4f(1, 1, 1);
 
     scopeBackground = RGBA4f(0.0, 0.0, 48.0f / 255.0f);

@@ -68,7 +68,7 @@ public:
     static void setBufferFrames(int frames);
 
     //
-    void attachControllerThread(std::thread* controllerThread);
+    void attachControllerThread(std::unique_ptr<std::thread> controllerThread);
 
     //fields below, only to be used by other AudioThreads !
     size_t underflowCount;
@@ -89,7 +89,7 @@ private:
     int sampleRate;
 
     //if != nullptr, it mean AudioThread is a controller thread.
-    std::thread* controllerThread;
+    std::unique_ptr<std::thread> controllerThread;
 
     //The own m_mutex protecting this AudioThread, in particular boundThreads
     std::recursive_mutex m_mutex;
@@ -102,7 +102,7 @@ private:
     void removeThread(AudioThread *other);
     void resetAllPrebuffers();
 
-    static std::map<int, AudioThread* > deviceController;
+    static std::map<int, std::unique_ptr<AudioThread>> deviceController;
 
     //The mutex protecting static deviceController, deviceThread and deviceSampleRate access.
     static std::recursive_mutex m_device_mutex;

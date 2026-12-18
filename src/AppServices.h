@@ -17,8 +17,8 @@ class RigThread;
 #endif
 
 // UI-shell services consumed by the portable core (SDR, demod, DSP, audio).
-// Implemented by the application object; the wx shell provides the
-// implementation today so core code no longer depends on wxApp.
+// Implemented by the application object; the SDL shell provides the
+// implementation today so core code no longer depends on the app object.
 class AppServices {
 public:
     virtual ~AppServices() = default;
@@ -52,6 +52,8 @@ public:
 
     virtual std::string getUserDataDir() = 0;
     virtual void showMessage(const std::string &title, const std::string &message) = 0;
+    virtual std::string getClipboardText() = 0;
+    virtual void setClipboardText(const std::string &text) = 0;
     virtual bool isShuttingDown() = 0;
 
     virtual void setSampleRate(long long rate) = 0;

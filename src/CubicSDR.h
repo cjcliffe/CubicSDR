@@ -3,14 +3,10 @@
 
 #pragma once
 
-//WX_GL_CORE_PROFILE 1
-//WX_GL_MAJOR_VERSION 3
-//WX_GL_MINOR_VERSION 2
-
+#include <memory>
 #include <thread>
 
-#include "GLExt.h"
-#include "PrimaryGLContext.h"
+#include <SDL3/SDL.h>
 
 #include "ThreadBlockingQueue.h"
 #include "SoapySDRThread.h"
@@ -21,16 +17,16 @@
 #include "DemodulatorMgr.h"
 #include "AppConfig.h"
 #include "AppFrame.h"
-#include "FrequencyDialog.h"
-#include "DemodLabelDialog.h"
+#include "ui/imgui/DialogState.h"
 #include "BookmarkMgr.h"
 #include "SessionMgr.h"
 #include "AppServices.h"
+#include "core/CoreState.h"
 
 #include "ScopeVisualProcessor.h"
 #include "SpectrumVisualProcessor.h"
 #include "SpectrumVisualDataThread.h"
-#include "SDRDevices.h"
+#include "ui/imgui/DeviceDialogState.h"
 #include "Modem.h"
 
 #include "ModemFM.h"
@@ -62,22 +58,15 @@
 class RigThread;
 #endif
 
-#include <wx/cmdline.h>
-
 #define NUM_DEMODULATORS 1
 
-class CubicSDR : public wxApp, public AppServices {
+class CubicSDR : public AppServices, public CoreState {
 public:
     CubicSDR();
 
-    PrimaryGLContext &GetContext(wxGLCanvas *canvas);
-    wxGLContextAttrs* GetContextAttributes();
-
-    bool OnInit() override;
-    int OnExit() override;
-
-    void OnInitCmdLine(wxCmdLineParser& parser) override;
-    bool OnCmdLineParsed(wxCmdLineParser& parser) override;
+    bool init(int argc, char **argv);
+    int run();
+    void shutdown();
 
     void deviceSelector(bool dismissOnStart = false);
     void sdrThreadNotify(SDRThread::SDRThreadState state, const std::string& message) override;
@@ -90,8 +79,8 @@ public:
     bool isFrequencyLocked();
     void unlockFrequency();
 
-    void setOffset(long long ofs);
-    long long getOffset();
+    void setOffset(long long ofs) override;
+    long long getOffset() override;
 
     void setAntennaName(const std::string& name);
     const std::string& getAntennaName();
@@ -132,15 +121,16 @@ public:
    
     void removeDemodulator(const DemodulatorInstancePtr& demod);
 
-    void setFrequencySnap(int snap_in);
-    int getFrequencySnap();
+    void setFrequencySnap(int snap_in) override;
+    int getFrequencySnap() override;
 
     AppConfig *getConfig() override;
 
-    void setPPM(int ppm_in);
-    int getPPM();
+    void setPPM(int ppm_in) override;
+    int getPPM() override;
 
-    void showFrequencyInput(FrequencyDialog::FrequencyDialogTarget targetMode = FrequencyDialog::FDIALOG_TARGET_DEFAULT);
+    void showFrequencyInput(FrequencyDialogTarget targetMode = FDIALOG_TARGET_DEFAULT,
+        DemodulatorInstancePtr demod = nullptr);
     void showLabelInput(DemodulatorInstancePtr demod);
     AppFrame *getAppFrame();
     
@@ -156,6 +146,8 @@ public:
     void notifyUpdateModemProperties() override;
     std::string getUserDataDir() override;
     void showMessage(const std::string &title, const std::string &message) override;
+    std::string getClipboardText() override;
+    void setClipboardText(const std::string &text) override;
     bool getBookmarkBranchExpandState(const std::string &branch) override;
     void setBookmarkBranchExpandState(const std::string &branch, bool expanded) override;
     void refreshBookmarkActiveList() override;
@@ -202,12 +194,12 @@ public:
 #endif
     
 private:
-    int FilterEvent(wxEvent& event) override;
-    
+    bool parseArgs(int argc, char **argv);
+    void pumpEvents(bool &running);
+    void startEnumThread();
+
     AppFrame *appframe = nullptr;
     AppConfig config;
-    PrimaryGLContext *m_glContext = nullptr;
-    wxGLContextAttrs *m_glContextAttributes = nullptr;
 
     std::vector<SDRDeviceInfo *> *devs = nullptr;
 
@@ -215,20 +207,17 @@ private:
     BookmarkMgr bookmarkMgr;
     SessionMgr sessionMgr;
 
-    std::atomic_llong frequency;
-    std::atomic_llong offset;
-    std::atomic_int ppm, snap;
-    std::atomic_llong sampleRate;
+    CoreStateImpl coreState;
     std::string antennaName;
     std::atomic_bool agcMode;
     std::atomic_bool shuttingDown;
 
-    SDRThread *sdrThread = nullptr;
-    SDREnumerator *sdrEnum = nullptr;
-    SDRPostThread *sdrPostThread = nullptr;
-    SDRPacerThread *sdrPacerThread = nullptr;
-    SpectrumVisualDataThread *spectrumVisualThread = nullptr;
-    SpectrumVisualDataThread *demodVisualThread = nullptr;
+    std::unique_ptr<SDRThread> sdrThread;
+    std::unique_ptr<SDREnumerator> sdrEnum;
+    std::unique_ptr<SDRPostThread> sdrPostThread;
+    std::unique_ptr<SDRPacerThread> sdrPacerThread;
+    std::unique_ptr<SpectrumVisualDataThread> spectrumVisualThread;
+    std::unique_ptr<SpectrumVisualDataThread> demodVisualThread;
 
     SDRThreadIQDataQueuePtr pipeSDRIQData;
     SDRThreadIQDataQueuePtr pipePacedIQData;
@@ -239,18 +228,16 @@ private:
     DemodulatorThreadInputQueuePtr pipeActiveDemodIQVisualData;
 
     ScopeVisualProcessor scopeProcessor;
-    
-    SDRDevicesDialog *deviceSelectorDialog = nullptr;
 
     SoapySDR::Kwargs streamArgs;
     SoapySDR::Kwargs settingArgs;
     
-    std::thread *t_SDR = nullptr;
-    std::thread *t_SDREnum = nullptr;
-    std::thread *t_PostSDR = nullptr;
-    std::thread *t_PacerSDR = nullptr;
-    std::thread *t_SpectrumVisual = nullptr;
-    std::thread *t_DemodVisual = nullptr;
+    std::unique_ptr<std::thread> t_SDR;
+    std::unique_ptr<std::thread> t_SDREnum;
+    std::unique_ptr<std::thread> t_PostSDR;
+    std::unique_ptr<std::thread> t_PacerSDR;
+    std::unique_ptr<std::thread> t_SpectrumVisual;
+    std::unique_ptr<std::thread> t_DemodVisual;
     std::atomic_bool devicesReady;
     std::atomic_bool devicesFailed;
     std::atomic_bool deviceSelectorOpen;
@@ -263,27 +250,16 @@ private:
     
     std::atomic_bool frequency_locked;
     std::atomic_llong lock_freq;
-    FrequencyDialog::FrequencyDialogTarget fdlgTarget;
+    FrequencyDialogTarget fdlgTarget;
     std::string activeGain;
     std::atomic_bool soloMode;
     SDRDeviceInfo *stoppedDev;
 #ifdef USE_HAMLIB
-    RigThread* rigThread = nullptr;
-    std::thread *t_Rig = nullptr;
+    std::unique_ptr<RigThread> rigThread;
+    std::unique_ptr<std::thread> t_Rig;
 #endif
 
     void initAudioDevices() const;
 };
 
-static const wxCmdLineEntryDesc commandLineInfo [] =
-{
-    { wxCMD_LINE_SWITCH, "h", "help", "Command line parameter help", wxCMD_LINE_VAL_NONE, wxCMD_LINE_OPTION_HELP },
-    { wxCMD_LINE_OPTION, "c", "config", "Specify a named configuration to use, i.e. '-c ham'", wxCMD_LINE_VAL_STRING, 0 },
-    { wxCMD_LINE_OPTION, "m", "modpath", "Load modules from supplied path, i.e. '-m ~/SoapyMods/'", wxCMD_LINE_VAL_STRING, 0 },
-#ifdef BUNDLE_SOAPY_MODS
-    { wxCMD_LINE_SWITCH, "b", "bundled", "Use bundled SoapySDR modules first instead of local.", wxCMD_LINE_VAL_NONE, 0 },
-#endif
-    { wxCMD_LINE_NONE, nullptr, nullptr, nullptr, wxCMD_LINE_VAL_NONE, 0 }
-};
-
-DECLARE_APP(CubicSDR)
+CubicSDR &GetCubicSDR();

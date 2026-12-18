@@ -9,7 +9,7 @@
 
 // One decoded audio buffer travelling from a demodulator thread to the mixer.
 // Kept free of audio-device headers so the headless mixer model and its tests
-// can use the buffer and queue types without RtAudio or wxWidgets.
+// can use the buffer and queue types without RtAudio or the UI shell.
 class AudioThreadInput {
 public:
     long long frequency{};

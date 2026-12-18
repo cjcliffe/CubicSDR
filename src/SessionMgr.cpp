@@ -80,7 +80,7 @@ bool SessionMgr::loadSession(const std::string& fileName) {
             try {
                 versionNode->element()->get(version);
 
-                std::cout << "Loading session file version: '" << std::string(version.begin(), version.end()) << "'..." << std::endl;
+                std::cout << "Loading session file version: '" << wstringToUtf8(version) << "'..." << std::endl;
             }
             catch (DataTypeMismatchException &e) {
                 //this is for managing the old session format NOT encoded as std:wstring,

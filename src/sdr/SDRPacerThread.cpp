@@ -69,7 +69,8 @@ void SDRPacerThread::run() {
 
         // Dry: sleep on input instead of spinning; the heartbeat timeout
         // keeps the loop responsive to stop and flush requests.
-        if (backlog.empty()) {
+        bool wasDry = backlog.empty();
+        if (wasDry) {
             SDRThreadIQDataPtr block;
             if (!iqDataInQueue->pop(block, HEARTBEAT_CHECK_PERIOD_MICROS)) {
                 continue;
@@ -84,6 +85,9 @@ void SDRPacerThread::run() {
         }
 
         auto now = std::chrono::steady_clock::now();
+        if (wasDry) {
+            lastTick = now;
+        }
         std::chrono::duration<double> dt = now - lastTick;
         lastTick = now;
 

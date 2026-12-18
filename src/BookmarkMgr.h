@@ -104,7 +104,8 @@ public:
 
 	//return an independent copy on purpose 
 	BookmarkRangeList getRanges();
-    
+	BookmarkRangeList getBands();
+
 	void clearRanges();
 
     static std::wstring getBookmarkEntryDisplayName(const BookmarkEntryPtr& bmEnt);
@@ -114,7 +115,6 @@ public:
 protected:
 
     void trimRecents();
-	void loadDefaultRanges();
 
     //utility method that attempts to decode the childNodeName as std::wstring, else as std::string, else 
     //return an empty string.
