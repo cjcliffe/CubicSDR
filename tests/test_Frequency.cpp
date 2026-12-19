@@ -50,6 +50,14 @@ TEST_SUITE("Frequency") {
         CHECK(strToFrequency("0", FrequencyUnit::Auto) == 0);
     }
 
+    TEST_CASE("parsing rounds scaled decimals to the nearest hertz") {
+        CHECK(strToFrequency("1.003", FrequencyUnit::Auto) == 1003000);
+        CHECK(strToFrequency("2.006") == 2006000);
+        CHECK(strToFrequency("1.0000001G") == 1000000100);
+        CHECK(strToFrequency("0.001", FrequencyUnit::kHz) == 1);
+        CHECK(strToFrequency(frequencyToStr(1003000)) == 1003000);
+    }
+
     TEST_CASE("parsing handles suffix casing, whitespace, and invalid input") {
         CHECK(strToFrequency("1kHz") == 1000);
         CHECK(strToFrequency("1KHz") == 1000);
