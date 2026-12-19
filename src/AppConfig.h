@@ -116,6 +116,8 @@ public:
 
     void setShowTips(bool show);
     bool getShowTips();
+    void setShowDemodPopups(bool show);
+    bool getShowDemodPopups();
 
     void setFrameRate(FrameRateEnum mode);
     FrameRateEnum getFrameRate();
@@ -229,6 +231,7 @@ private:
     std::map<std::string, DeviceConfig *> deviceConfig;
     std::atomic_int winX{},winY{},winW{},winH{};
     std::atomic_bool winMax{}, showTips{}, modemPropsCollapsed{};
+    std::atomic_bool showDemodPopups{};
     std::atomic_int themeId{};
     std::atomic_int fontScale{};
     std::atomic_llong snap{};

@@ -5,6 +5,8 @@
 #include "Modem.h"
 #include "StereoDsp.h"
 #include "SquelchState.h"
+#include "RdsDsp.h"
+#include "RdsFraming.h"
 
 // Combined group delay of the stereo difference path: firhilbf(5) delays
 // 2m+1 = 11 samples per stage (liquid-dsp v1.8.3), R2C plus C2R.
@@ -36,6 +38,17 @@ public:
 
     MonoDelayLine monoDelay;
     StereoBlender blender;
+
+    firfilt_crcf firRdsBp = nullptr;
+    nco_crcf rdsCostas = nullptr;
+    RdsDemod rdsDemod;
+    RdsBlockSync rdsSync;
+    RdsGroups rdsGroups;
+    bool rdsReady = false;
+    bool rdsNoteShown = false;
+    bool rdsIdle = false;
+    unsigned long long rdsGen = 0;
+    DemodCard rdsLastCard;
 };
 
 
@@ -63,8 +76,11 @@ public:
 
     SquelchScheme getSquelchScheme() const override;
     float getSquelchMetric() const override;
-    
+
+    void setTextSink(DemodTextSink *sink) override;
+
 private:
+    DemodCard renderRdsCard(ModemKitFMStereo *kit);
     std::vector<float> demodOutputData;
     std::vector<float> monoDelayedData;
     std::vector<float> demodStereoData;
@@ -73,6 +89,7 @@ private:
     freqdem demodFM;
     FmNoiseMeter noiseMeter{FmNoiseMeter::BROADCAST_CUTOFF_HZ};
     float squelchMetricDb = 0.0f;
-    
+
     int _demph;
+    int _rds;
 };

@@ -14,6 +14,7 @@
 
 #include "Utf8.h"
 #include "imgui_bgfx.h"
+#include "PanelView.h"
 
 bool decodePngRgba(const void *png, size_t pngSize, std::vector<uint8_t> &rgba, unsigned &w,
     unsigned &h);
@@ -98,6 +99,165 @@ inline void drawProportionalText(ImDrawList *dl, const char *text, float xPx, fl
     }
     dl->AddText(ImVec2(x, cyPx - fontPx * 0.5f), col, text);
     ImGui::PopFont();
+}
+
+inline void drawCardBox(const char *id, const ImVec2 &pos, const ImVec2 &pivot, float alpha,
+    const HoverTip &tip, const char *footer, ImGuiWindowFlags flags, ImVec2 *outMin, ImVec2 *outMax) {
+    bool haveTitle = !tip.title.empty();
+    bool haveBody = !tip.body.empty();
+    bool haveRows = !tip.rows.empty();
+    bool haveFooter = footer != nullptr && footer[0] != '\0';
+    ImGui::PushFont(imguiSansFont(), 18.0f);
+    ImVec2 titleSize = haveTitle ? ImGui::CalcTextSize(tip.title.c_str()) : ImVec2(0.0f, 0.0f);
+    ImGui::PopFont();
+    ImGui::PushFont(imguiSansFont(), 16.0f);
+    ImVec2 bodySize = haveBody ? ImGui::CalcTextSize(tip.body.c_str()) : ImVec2(0.0f, 0.0f);
+    ImGui::PopFont();
+    ImGui::PushFont(imguiSansFont(), 13.0f);
+    ImVec2 footerSize = haveFooter ? ImGui::CalcTextSize(footer) : ImVec2(0.0f, 0.0f);
+    ImGui::PopFont();
+    float padX = 14.0f;
+    float padY = 10.0f;
+    float keysColW = 0.0f;
+    if (haveRows) {
+        ImGui::PushFont(imguiSansFont(), 15.0f);
+        for (const HoverTipRow &row : tip.rows) {
+            ImVec2 ks = ImGui::CalcTextSize(row.keys.c_str());
+            if (ks.x > keysColW) {
+                keysColW = ks.x;
+            }
+        }
+        ImGui::PopFont();
+        if (keysColW > 200.0f) {
+            keysColW = 200.0f;
+        }
+    }
+    const float rowGapX = 12.0f;
+    float contentMax = footerSize.x;
+    if (titleSize.x > contentMax) {
+        contentMax = titleSize.x;
+    }
+    if (bodySize.x > contentMax) {
+        contentMax = bodySize.x;
+    }
+    if (haveRows && keysColW + rowGapX + 160.0f > contentMax) {
+        contentMax = keysColW + rowGapX + 160.0f;
+    }
+    float boxW = contentMax + padX * 2.0f;
+    const float maxBoxW = 560.0f;
+    if (boxW > maxBoxW) {
+        boxW = maxBoxW;
+    }
+    float contentW = boxW - padX * 2.0f;
+    ImGui::PushFont(imguiSansFont(), 18.0f);
+    float titleH = haveTitle ? ImGui::CalcTextSize(tip.title.c_str(), nullptr, false, contentW).y : 0.0f;
+    ImGui::PopFont();
+    ImGui::PushFont(imguiSansFont(), 16.0f);
+    float bodyH = haveBody ? ImGui::CalcTextSize(tip.body.c_str(), nullptr, false, contentW).y : 0.0f;
+    ImGui::PopFont();
+    ImGui::PushFont(imguiSansFont(), 13.0f);
+    float footerH = haveFooter ? ImGui::CalcTextSize(footer, nullptr, false, contentW).y : 0.0f;
+    ImGui::PopFont();
+    float rowsH = 0.0f;
+    const float rowGapY = 2.0f;
+    std::vector<float> rowH;
+    if (haveRows) {
+        ImGui::PushFont(imguiSansFont(), 15.0f);
+        float actionW = contentW - keysColW - rowGapX;
+        if (actionW < 40.0f) {
+            actionW = 40.0f;
+        }
+        for (size_t i = 0; i < tip.rows.size(); i++) {
+            const HoverTipRow &row = tip.rows[i];
+            float kh = ImGui::CalcTextSize(row.keys.c_str()).y;
+            float ah = ImGui::CalcTextSize(row.action.c_str(), nullptr, false, actionW).y;
+            float rh = kh > ah ? kh : ah;
+            rowH.push_back(rh);
+            rowsH += rh;
+            if (i + 1 < tip.rows.size()) {
+                rowsH += rowGapY;
+            }
+        }
+        ImGui::PopFont();
+    }
+    float spacingY = ImGui::GetStyle().ItemSpacing.y;
+    float boxH = padY * 2.0f + 6.0f + footerH;
+    if (haveTitle) {
+        boxH += titleH + spacingY;
+    }
+    if (haveBody) {
+        boxH += bodyH + spacingY;
+    }
+    if (haveRows) {
+        boxH += rowsH + spacingY;
+    }
+    ImGui::PushStyleVar(ImGuiStyleVar_Alpha, alpha);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(padX, padY));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 8.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 1.0f);
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, IM_COL32(18, 18, 26, 205));
+    ImGui::PushStyleColor(ImGuiCol_Border, IM_COL32(255, 255, 255, 48));
+    ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32(240, 240, 245, 255));
+    ImGui::SetNextWindowPos(pos, ImGuiCond_Always, pivot);
+    ImGui::SetNextWindowSize(ImVec2(boxW, boxH), ImGuiCond_Always);
+    bool begun = ImGui::Begin(id, nullptr, flags);
+    if (begun) {
+        if (haveTitle) {
+            ImGui::PushFont(imguiSansFont(), 18.0f);
+            ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32(255, 255, 255, 255));
+            ImGui::TextWrapped("%s", tip.title.c_str());
+            ImGui::PopStyleColor();
+            ImGui::PopFont();
+            ImGui::Spacing();
+        }
+        if (haveBody) {
+            ImGui::PushFont(imguiSansFont(), 16.0f);
+            ImGui::TextWrapped("%s", tip.body.c_str());
+            ImGui::PopFont();
+            ImGui::Spacing();
+        }
+        if (haveRows) {
+            float baseX = ImGui::GetCursorPosX();
+            float y = ImGui::GetCursorPosY();
+            ImGui::PushFont(imguiSansFont(), 15.0f);
+            for (size_t i = 0; i < tip.rows.size(); i++) {
+                const HoverTipRow &row = tip.rows[i];
+                ImVec2 ks = ImGui::CalcTextSize(row.keys.c_str());
+                ImGui::SetCursorPos(ImVec2(baseX + keysColW - ks.x, y));
+                ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32(255, 214, 140, 255));
+                ImGui::TextUnformatted(row.keys.c_str());
+                ImGui::PopStyleColor();
+                ImGui::SetCursorPos(ImVec2(baseX + keysColW + rowGapX, y));
+                ImGui::PushTextWrapPos(baseX + contentW);
+                ImGui::TextUnformatted(row.action.c_str());
+                ImGui::PopTextWrapPos();
+                y += rowH[i];
+                if (i + 1 < tip.rows.size()) {
+                    y += rowGapY;
+                }
+            }
+            ImGui::PopFont();
+            ImGui::SetCursorPosY(y);
+            ImGui::Spacing();
+        }
+        if (haveFooter) {
+            ImGui::PushFont(imguiSansFont(), 13.0f);
+            ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32(150, 150, 160, 255));
+            ImGui::TextWrapped("%s", footer);
+            ImGui::PopStyleColor();
+            ImGui::PopFont();
+        }
+        if (outMin != nullptr) {
+            *outMin = ImGui::GetWindowPos();
+        }
+        if (outMax != nullptr) {
+            *outMax = ImVec2(ImGui::GetWindowPos().x + ImGui::GetWindowSize().x,
+                ImGui::GetWindowPos().y + ImGui::GetWindowSize().y);
+        }
+    }
+    ImGui::End();
+    ImGui::PopStyleColor(3);
+    ImGui::PopStyleVar(4);
 }
 
 struct SpecFrame {

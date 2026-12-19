@@ -6,6 +6,7 @@
 #include "liquid/liquid.h"
 #include "IOThread.h"
 #include "AudioThread.h"
+#include "ModemTextSink.h"
 #include <cmath>
 #include <atomic>
 #include <memory>
@@ -160,7 +161,12 @@ public:
     
     virtual SquelchScheme getSquelchScheme() const;
     virtual float getSquelchMetric() const;
-    
+
+    virtual void setTextSink(DemodTextSink *sink);
+
+protected:
+    DemodTextSink *textSink = nullptr;
+
 private:
     static ModemFactoryList modemFactories;
     static DefaultRatesList modemDefaultRates;

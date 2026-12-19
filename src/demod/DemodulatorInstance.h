@@ -11,6 +11,7 @@
 #include "DemodDefs.h"
 #include "ModemDigital.h"
 #include "ModemAnalog.h"
+#include "ModemTextSink.h"
 #include "AudioThread.h"
 #include "AudioSinkThread.h"
 
@@ -140,6 +141,8 @@ public:
     void hideOutput();
     void closeOutput();
 #endif
+
+    DemodTextSink *getTextSink();
         
 protected:
     void startRecording();
@@ -179,6 +182,7 @@ private:
 #if ENABLE_DIGITAL_LAB
     ModemDigitalOutput *activeOutput;
 #endif
+    DemodTextSink textSink;
 };
 
 typedef std::shared_ptr<DemodulatorInstance> DemodulatorInstancePtr;

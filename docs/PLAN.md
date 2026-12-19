@@ -33,6 +33,7 @@ Design documents covering the system architecture are in [docs/design/](design/)
 | Plan | Risk | Effort | Dependencies |
 |------|------|--------|-------------|
 | [Adopt Modern C++ (C++17 through C++26)](plans/modernize-cpp.md) | Medium | 1-2 weeks phased, plus future stages | None (later stages gate on CI toolchain coverage) |
+| [FM Stereo RDS Decoding and Display](plans/fm-rds.md) | Medium | Phased units; DSP models first, then plumbing and display | None |
 
 ## Source Fixes & Documentation
 
@@ -51,3 +52,4 @@ Discrete tasks not covered by the implementation plans above, tracked here as th
 Execute in this order to minimize risk and satisfy dependencies:
 
 1. **Adopt Modern C++** — The remaining planned work; phases land incrementally after the trial build proves the floor
+2. **FM Stereo RDS Decoding and Display** — Independent feature epic; units land separately behind the DSP gate setting

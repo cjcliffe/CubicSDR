@@ -25,6 +25,9 @@ add_executable(cubicsdr_tests
     test_DemodCycle.cpp
     test_ResampleGuard.cpp
     test_StereoDsp.cpp
+    test_RdsDsp.cpp
+    test_RdsFraming.cpp
+    test_DemodTextSink.cpp
     test_AnalogAgc.cpp
     test_SquelchState.cpp
     test_MeterBallistics.cpp

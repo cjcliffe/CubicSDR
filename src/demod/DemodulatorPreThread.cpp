@@ -236,6 +236,7 @@ void DemodulatorPreThread::run() {
 
                     if (result.modem != nullptr) {
                         cModem = result.modem;
+                        cModem->setTextSink(parent->getTextSink());
 #if ENABLE_DIGITAL_LAB
                         if (cModem->getType() == "digital") {
                             auto *mDigi = (ModemDigital *)cModem;

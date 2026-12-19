@@ -47,6 +47,7 @@ enum class MenuActionKind {
     Pacing,
     LatencyFrames,
     Tips,
+    DemodPopups,
     IqSwap,
     FreqOffset,
     DbOffset,
@@ -369,6 +370,7 @@ private:
 	void actionOnMenuPacing(const MenuAction &action);
 	void actionOnMenuLatency(const MenuAction &action);
 	void actionOnMenuTips();
+	void actionOnMenuDemodPopups();
 	void actionOnMenuIQSwap();
 	void actionOnMenuFreqOffset();
 	void actionOnMenuDBOffset();

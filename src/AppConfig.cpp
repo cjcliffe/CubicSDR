@@ -334,6 +334,7 @@ AppConfig::AppConfig() {
     winH.store(0);
     winMax.store(false);
     showTips.store(true);
+    showDemodPopups.store(true);
     frameRate.store(FRAME_NORMAL);
     dspMode.store(DSP_NORMAL);
     streamPacing.store(true);
@@ -445,6 +446,14 @@ void AppConfig::setShowTips(bool show) {
 
 bool AppConfig::getShowTips() {
     return showTips.load();
+}
+
+void AppConfig::setShowDemodPopups(bool show) {
+    showDemodPopups.store(show);
+}
+
+bool AppConfig::getShowDemodPopups() {
+    return showDemodPopups.load();
 }
 
 void AppConfig::setFrameRate(FrameRateEnum mode) {
@@ -728,6 +737,7 @@ bool AppConfig::save() {
 
     *window_node->newChild("max") = winMax.load();
     *window_node->newChild("tips") = showTips.load();
+    *window_node->newChild("demod_popups") = showDemodPopups.load();
     *window_node->newChild("frame_rate") = (int)frameRate.load();
     *window_node->newChild("spectrum_fft_size") = spectrumFFTSize.load();
     *window_node->newChild("dsp_mode") = (int)dspMode.load();
@@ -862,6 +872,12 @@ bool AppConfig::load() {
         if (win_node->hasAnother("tips")) {
             win_node->getNext("tips")->element()->get(tips);
             showTips.store(tips != 0);
+        }
+
+        if (win_node->hasAnother("demod_popups")) {
+            int popups = 0;
+            win_node->getNext("demod_popups")->element()->get(popups);
+            showDemodPopups.store(popups != 0);
         }
 
         // default:

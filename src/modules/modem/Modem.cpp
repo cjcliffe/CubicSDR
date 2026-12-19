@@ -113,3 +113,7 @@ SquelchScheme Modem::getSquelchScheme() const {
 float Modem::getSquelchMetric() const {
     return 0.0f;
 }
+
+void Modem::setTextSink(DemodTextSink *sink) {
+    textSink = sink;
+}
