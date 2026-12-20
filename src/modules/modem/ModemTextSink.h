@@ -113,6 +113,7 @@ public:
         current = DemodCard();
         hist.clear();
         gen++;
+        rev++;
     }
 
     unsigned long long generation() const {

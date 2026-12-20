@@ -112,8 +112,8 @@ void drawDemodPopups(float /*ww*/, float /*wh*/, double nowS) {
         if (alpha > 1.0f) {
             alpha = 1.0f;
         }
-        ImVec2 rmin;
-        ImVec2 rmax;
+        ImVec2 rmin(0.0f, 0.0f);
+        ImVec2 rmax(0.0f, 0.0f);
         ImGui::PushID(demods[i].get());
         drawCardBox("##demodpopup", ImVec2(anchor.x, anchor.yTop), ImVec2(0.5f, 1.0f), alpha,
             entry.tip, nullptr,
@@ -128,7 +128,7 @@ void drawDemodPopups(float /*ww*/, float /*wh*/, double nowS) {
         rect.x1 = rmax.x;
         rect.y1 = rmax.y;
         popupRects.push_back(rect);
-        if (sink->historyAllowed() && ImGui::IsMouseHoveringRect(rmin, rmax)
+        if (sink->historyAllowed() && ImGui::IsMouseHoveringRect(rmin, rmax, false)
             && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
             openDemodHistory(demods[i]);
         }
@@ -198,7 +198,13 @@ void drawDemodHistoryOverlay(float ww, float wh) {
     ImGui::SetNextWindowPos(ImVec2(ww * 0.5f, wh * 0.5f), ImGuiCond_FirstUseEver, ImVec2(0.5f, 0.5f));
     ImGui::SetNextWindowSize(ImVec2(ww * 0.5f, wh * 0.5f), ImGuiCond_FirstUseEver);
     bool keepOpen = hs.open;
-    if (ImGui::Begin(title.c_str(), &keepOpen, ImGuiWindowFlags_NoSavedSettings)) {
+    bool begun = ImGui::Begin(title.c_str(), &keepOpen, ImGuiWindowFlags_NoSavedSettings);
+    hs.minX = ImGui::GetWindowPos().x;
+    hs.minY = ImGui::GetWindowPos().y;
+    hs.maxX = hs.minX + ImGui::GetWindowSize().x;
+    hs.maxY = hs.minY + ImGui::GetWindowSize().y;
+    hs.hasRect = true;
+    if (begun) {
         if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows)
             && ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
             keepOpen = false;
@@ -233,11 +239,6 @@ void drawDemodHistoryOverlay(float ww, float wh) {
         if (ImGui::Button("Close")) {
             keepOpen = false;
         }
-        hs.minX = ImGui::GetWindowPos().x;
-        hs.minY = ImGui::GetWindowPos().y;
-        hs.maxX = hs.minX + ImGui::GetWindowSize().x;
-        hs.maxY = hs.minY + ImGui::GetWindowSize().y;
-        hs.hasRect = true;
     }
     ImGui::End();
     hs.open = keepOpen;

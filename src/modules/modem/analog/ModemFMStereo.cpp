@@ -97,11 +97,13 @@ ModemArgInfoList ModemFMStereo::getSettings() {
     std::vector<std::string> rdsOptNames;
     rdsOptNames.push_back("Off");
     rdsOptNames.push_back("On");
+    rdsOptNames.push_back("Detailed");
     rdsArg.optionNames = rdsOptNames;
 
     std::vector<std::string> rdsOpts;
     rdsOpts.push_back("0");
     rdsOpts.push_back("1");
+    rdsOpts.push_back("2");
     rdsArg.options = rdsOpts;
 
     args.push_back(rdsArg);
@@ -114,8 +116,11 @@ void ModemFMStereo::writeSetting(std::string setting, std::string value) {
         _demph = std::stoi(value);
         rebuildKit();
     } else if (setting == "rds") {
-        _rds = std::stoi(value);
-        rebuildKit();
+        int next = std::stoi(value);
+        if ((next == 0) != (_rds == 0)) {
+            rebuildKit();
+        }
+        _rds = next;
     }
 }
 
@@ -309,6 +314,9 @@ DemodCard ModemFMStereo::renderRdsCard(ModemKitFMStereo *kit) {
         body.resize(term);
     }
     card.body = rdsRtrim(body);
+    if (_rds < 2) {
+        return card;
+    }
     char buf[96];
     if (rds.havePi) {
         std::snprintf(buf, sizeof(buf), "0x%04X", rds.pi);

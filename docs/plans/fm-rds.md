@@ -136,9 +136,11 @@ history dedupe and caps, and clear triggers.
   the 57 kHz Nyquist need: gate RDS decode on channel rate at or
   above 128 kHz (the redsea minimum), writing a rate-too-low note
   instead of decoding garbage.
-- Gate the extra DSP behind an FMS modem setting (default on),
-  following the existing `demph` setting pattern in
-  `ModemFMStereo::getSettings`/`writeSetting`.
+- Gate the extra DSP behind a three-way FMS modem setting
+  (Off/On/Detailed, default On), following the existing `demph`
+  setting pattern in `ModemFMStereo::getSettings`/`writeSetting`:
+  On shows the program-service title and radiotext body,
+  Detailed adds the PI/PTY/clock/AF/EON/status rows.
 
 Verification: live run with an RTL-SDR on a local FM broadcast
 station; PS/radiotext populate within seconds; retune clears the

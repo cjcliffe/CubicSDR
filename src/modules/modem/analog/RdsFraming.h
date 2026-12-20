@@ -502,7 +502,8 @@ public:
             unsigned seg = group.info[1] & 3u;
             data.di[seg] = ((group.info[1] >> 2) & 1u) != 0;
             if (group.validMask & 0x08u) {
-                if (data.psVoteValid[seg] && data.psVote[seg] == group.info[3]) {
+                bool exact = (group.correctedMask & 0x08u) == 0;
+                if (exact || (data.psVoteValid[seg] && data.psVote[seg] == group.info[3])) {
                     data.ps[(size_t)seg * 2] = rdsMapChar((uint8_t)(group.info[3] >> 8));
                     data.ps[(size_t)seg * 2 + 1] = rdsMapChar((uint8_t)(group.info[3] & 0xFFu));
                     data.psMask |= (uint8_t)(1u << seg);
@@ -535,7 +536,8 @@ public:
                 break;
             }
             uint32_t chunk = ((uint32_t)group.info[2] << 16) | group.info[3];
-            bool confirmed = data.rtVoteValid[addr] && data.rtVote[addr] == chunk;
+            bool exact = (group.correctedMask & 0x0Cu) == 0;
+            bool confirmed = exact || (data.rtVoteValid[addr] && data.rtVote[addr] == chunk);
             data.rtVote[addr] = chunk;
             data.rtVoteValid[addr] = true;
             if (!confirmed) {

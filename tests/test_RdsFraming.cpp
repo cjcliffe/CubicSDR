@@ -400,6 +400,7 @@ TEST_SUITE("RdsFraming") {
             group.info[3] = chars;
             group.type = 0;
             group.versionB = false;
+            group.correctedMask = 0x0F;
             groups.feed(group);
         };
         feedSeg(0x4142);
@@ -410,6 +411,68 @@ TEST_SUITE("RdsFraming") {
         feedSeg(0x4158);
         CHECK(groups.dataRef().psMask == 0x01);
         CHECK(groups.dataRef().ps.substr(0, 2) == "AX");
+    }
+
+    TEST_CASE("exact blocks display without a repeat") {
+        RdsGroups ps;
+        RdsGroupData seg;
+        seg.info[0] = 0xD316;
+        seg.info[1] = block2Of(0, false, false, 0, 0x00);
+        seg.info[2] = 0x0000;
+        seg.info[3] = 0x4142;
+        seg.type = 0;
+        seg.versionB = false;
+        seg.validMask = 0x0F;
+        seg.correctedMask = 0x00;
+        ps.feed(seg);
+        CHECK(ps.dataRef().psMask == 0x01);
+        CHECK(ps.dataRef().ps.substr(0, 2) == "AB");
+
+        RdsGroups rt;
+        RdsGroupData chunk;
+        chunk.info[0] = 0xD316;
+        chunk.info[1] = block2Of(2, false, false, 5, 0x00);
+        chunk.info[2] = 0x4343;
+        chunk.info[3] = 0x4444;
+        chunk.type = 2;
+        chunk.versionB = false;
+        chunk.validMask = 0x0F;
+        chunk.correctedMask = 0x00;
+        rt.feed(chunk);
+        CHECK(rt.dataRef().rtMask == 0x0001);
+        CHECK(rt.dataRef().rt.substr(0, 4) == "CCDD");
+    }
+
+    TEST_CASE("corrected blocks still need confirmation") {
+        RdsGroups ps;
+        RdsGroupData seg;
+        seg.info[0] = 0xD316;
+        seg.info[1] = block2Of(0, false, false, 0, 0x00);
+        seg.info[2] = 0x0000;
+        seg.info[3] = 0x4142;
+        seg.type = 0;
+        seg.versionB = false;
+        seg.validMask = 0x0F;
+        seg.correctedMask = 0x0F;
+        ps.feed(seg);
+        CHECK(ps.dataRef().psMask == 0x00);
+        ps.feed(seg);
+        CHECK(ps.dataRef().psMask == 0x01);
+
+        RdsGroups rt;
+        RdsGroupData chunk;
+        chunk.info[0] = 0xD316;
+        chunk.info[1] = block2Of(2, false, false, 5, 0x00);
+        chunk.info[2] = 0x4343;
+        chunk.info[3] = 0x4444;
+        chunk.type = 2;
+        chunk.versionB = false;
+        chunk.validMask = 0x0F;
+        chunk.correctedMask = 0x0F;
+        rt.feed(chunk);
+        CHECK(rt.dataRef().rtMask == 0x0000);
+        rt.feed(chunk);
+        CHECK(rt.dataRef().rtMask == 0x0001);
     }
 
     TEST_CASE("radiotext assembles and ab flag resets") {

@@ -157,6 +157,14 @@ TEST_SUITE("DemodTextSink") {
         CHECK(sink.revision() == 2);
     }
 
+    TEST_CASE("clear bumps revision so readers refresh") {
+        DemodTextSink sink;
+        sink.writeLine("a");
+        unsigned long long rev = sink.revision();
+        sink.clear();
+        CHECK(sink.revision() != rev);
+    }
+
     TEST_CASE("clear empties everything") {
         DemodTextSink sink;
         DemodSinkConfig cfg;
