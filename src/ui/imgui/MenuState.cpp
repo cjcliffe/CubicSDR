@@ -186,6 +186,8 @@ void drawMenuStrip(float x, float y, float w, float h,
             DeviceMenuSnapshot &snap = menuState().settingsSnap;
             menuItemCheck("Show Hover Tips", nullptr, MenuAction{Kind::Tips},
                 GetCubicSDR().getConfig()->getShowTips(), defer);
+            menuItemCheck("Show Demod Popups", nullptr, MenuAction{Kind::DemodPopups},
+                GetCubicSDR().getConfig()->getShowDemodPopups(), defer);
             AppConfig::FrameRateEnum frameRate = GetCubicSDR().getConfig()->getFrameRate();
             std::string frameWord = frameRate == AppConfig::FRAME_HIGH
                 ? "High (60 fps)"

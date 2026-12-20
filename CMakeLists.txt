@@ -520,6 +520,7 @@ SET (cubicsdr_sources
     src/process/SpectrumVisualDataThread.cpp
     src/ui/imgui/imgui_bgfx.cpp
     src/ui/imgui/ShellCanvas.cpp
+    src/ui/imgui/DemodPopupState.cpp
     src/ui/imgui/DialogState.cpp
     src/ui/imgui/DeviceDialogState.cpp
     src/ui/imgui/AboutDialogState.cpp

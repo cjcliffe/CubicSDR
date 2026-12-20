@@ -83,6 +83,9 @@ void AppFrame::dispatchMenuAction(MenuAction action) {
     case Kind::Tips:
         actionOnMenuTips();
         break;
+    case Kind::DemodPopups:
+        actionOnMenuDemodPopups();
+        break;
     case Kind::IqSwap:
         actionOnMenuIQSwap();
         break;
@@ -521,6 +524,11 @@ void AppFrame::actionOnMenuTips() {
     if (!show && shell != nullptr) {
         shell->clearToast();
     }
+}
+
+void AppFrame::actionOnMenuDemodPopups() {
+    bool show = !GetCubicSDR().getConfig()->getShowDemodPopups();
+    GetCubicSDR().getConfig()->setShowDemodPopups(show);
 }
 
 void AppFrame::actionOnMenuFrameRate(const MenuAction &action) {

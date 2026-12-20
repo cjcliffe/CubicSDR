@@ -70,6 +70,13 @@ public:
     float hoverX01() const;
     bool isShiftHeld() const;
 
+    struct PopupAnchor {
+        float x = 0.0f;
+        float yTop = 0.0f;
+        bool visible = false;
+    };
+    PopupAnchor demodPopupAnchor(const DemodulatorInstancePtr &demod) const;
+
     void frameUpdate() override;
 
 private:

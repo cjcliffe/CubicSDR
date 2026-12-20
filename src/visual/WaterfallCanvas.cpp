@@ -1169,3 +1169,52 @@ void WaterfallCanvas::drawDemodEdges(ImDrawList *dl, float ox, float oy, float w
         drawCenterWText(f, utf8ToWstring(demodStr), labelX, labelY, labelFontPx, IM_COL32_WHITE);
     }
 }
+
+WaterfallCanvas::PopupAnchor WaterfallCanvas::demodPopupAnchor(
+    const DemodulatorInstancePtr &demod) const {
+    PopupAnchor out;
+    ViewSize vsz = viewSize();
+    ImVec2 vorg = viewOrigin();
+    float vw = (float)vsz.x;
+    float vh = (float)vsz.y;
+    if (!demod || vw <= 0.0f || vh <= 0.0f) {
+        return out;
+    }
+    long long spanHz = getBandwidth();
+    if (spanHz <= 0) {
+        return out;
+    }
+    long long demodFreq = demod->getFrequency();
+    if (demod->isDeltaLock()) {
+        demodFreq = GetCubicSDR().getFrequency() + demod->getDeltaLockOfs();
+    }
+    float uxUnit = (float)(demodFreq - (getCenterFrequency() - spanHz / 2)) / (float)spanHz;
+    if (uxUnit < 0.0f || uxUnit > 1.0f) {
+        return out;
+    }
+    float xOfs = 2.0f / vw;
+    std::string demodStr(
+        DemodMarkers::demodTypeLabel(demod->getDemodulatorType(), demod->getDemodulatorLock() != 0));
+    if (demodStr == "LSB") {
+        uxUnit -= xOfs;
+    } else if (demodStr == "USB") {
+        uxUnit += xOfs;
+    }
+    double fontScale = FontScale::getScaleFactor();
+    float labelFontPx = 16.0f * (float)fontScale;
+    float hPos = 20.0f / vh;
+    float topNdc = -1.0f + hPos * 1.2f;
+    if (!demod->getDemodulatorUserLabel().empty()) {
+        topNdc += hPos * 1.2f * (float)fontScale;
+    }
+    SpecFrame f{nullptr, vorg.x, vorg.y, vw, vh};
+    out.x = f.nx(2.0f * (uxUnit - 0.5f));
+    if (out.x < vorg.x + 4.0f) {
+        out.x = vorg.x + 4.0f;
+    } else if (out.x > vorg.x + vw - 4.0f) {
+        out.x = vorg.x + vw - 4.0f;
+    }
+    out.yTop = f.ny(topNdc) - labelFontPx * 0.5f - 6.0f;
+    out.visible = true;
+    return out;
+}

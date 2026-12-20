@@ -393,6 +393,7 @@ void DemodulatorInstance::setDemodulatorType(const std::string& demod_type_in) {
             activeOutput->Hide();
         }
 #endif
+        textSink.clear();
 
         demodulatorPreThread->setDemodType(demod_type_in);
         int lastbw = 0;
@@ -474,6 +475,7 @@ int DemodulatorInstance::getBandwidth() {
 }
 
 void DemodulatorInstance::setFrequency(long long freq) {
+    textSink.clear();
     demodulatorPreThread->setFrequency(freq);
 #if ENABLE_DIGITAL_LAB
     if (activeOutput) {
@@ -691,6 +693,10 @@ void DemodulatorInstance::stopRecording() {
     recording.store(false);
 }
 
+
+DemodTextSink *DemodulatorInstance::getTextSink() {
+    return &textSink;
+}
 
 #if ENABLE_DIGITAL_LAB
 ModemDigitalOutput *DemodulatorInstance::getOutput() {

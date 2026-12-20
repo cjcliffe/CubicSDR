@@ -3,6 +3,7 @@
 
 #include "ModemFMStereo.h"
 #include "ResampleGuard.h"
+#include <cstdio>
 #include <iostream>
 
 // Master output trim (-4.9 dB headroom); M/S balance is unity by construction.
@@ -11,6 +12,17 @@ static const float STEREO_OUT_GAIN = 0.568f;
 ModemFMStereo::ModemFMStereo() {
     demodFM = freqdem_create(0.5);
     _demph = 75;
+    _rds = 1;
+}
+
+void ModemFMStereo::setTextSink(DemodTextSink *sink) {
+    Modem::setTextSink(sink);
+    if (sink != nullptr) {
+        DemodSinkConfig config;
+        config.clearBeforeWrite = true;
+        config.keepHistory = true;
+        sink->configure(config);
+    }
 }
 
 ModemFMStereo::~ModemFMStereo() {
@@ -73,7 +85,29 @@ ModemArgInfoList ModemFMStereo::getSettings() {
     demphArg.options = demphOpts;
 
     args.push_back(demphArg);
-    
+
+    ModemArgInfo rdsArg;
+    rdsArg.key = "rds";
+    rdsArg.name = "RDS Decode";
+    rdsArg.value = std::to_string(_rds);
+    rdsArg.description = "Decode the RDS data subcarrier and show station info.";
+
+    rdsArg.type = ModemArgInfo::Type::STRING;
+
+    std::vector<std::string> rdsOptNames;
+    rdsOptNames.push_back("Off");
+    rdsOptNames.push_back("On");
+    rdsOptNames.push_back("Detailed");
+    rdsArg.optionNames = rdsOptNames;
+
+    std::vector<std::string> rdsOpts;
+    rdsOpts.push_back("0");
+    rdsOpts.push_back("1");
+    rdsOpts.push_back("2");
+    rdsArg.options = rdsOpts;
+
+    args.push_back(rdsArg);
+
     return args;
 }
 
@@ -81,12 +115,20 @@ void ModemFMStereo::writeSetting(std::string setting, std::string value) {
     if (setting == "demph") {
         _demph = std::stoi(value);
         rebuildKit();
+    } else if (setting == "rds") {
+        int next = std::stoi(value);
+        if ((next == 0) != (_rds == 0)) {
+            rebuildKit();
+        }
+        _rds = next;
     }
 }
 
 std::string ModemFMStereo::readSetting(std::string setting) {
     if (setting == "demph") {
         return std::to_string(_demph);
+    } else if (setting == "rds") {
+        return std::to_string(_rds);
     }
     return "";
 }
@@ -204,6 +246,23 @@ ModemKit *ModemFMStereo::buildKit(long long sampleRate, int audioSampleRate) {
 
     kit->monoDelay.setDelay(STEREO_PATH_DELAY);
     kit->blender.setRates((double)sampleRate, 20.0f, 200.0f);
+
+    kit->rdsReady = false;
+    if (_rds && sampleRate >= 128000) {
+        std::vector<float> rdsTaps;
+        if (rdsBandpassTaps((double)sampleRate, rdsTaps) > 0) {
+            kit->firRdsBp = firfilt_crcf_create(&rdsTaps[0], (unsigned)rdsTaps.size());
+        }
+        kit->rdsCostas = nco_crcf_create(LIQUID_VCO);
+        if (kit->rdsCostas != nullptr) {
+            nco_crcf_reset(kit->rdsCostas);
+            nco_crcf_set_frequency(
+                kit->rdsCostas, (float)(2.0 * M_PI * 57000.0 / (double)sampleRate));
+            nco_crcf_pll_set_bandwidth(kit->rdsCostas, 4e-7f);
+        }
+        kit->rdsDemod.setRates((double)sampleRate);
+        kit->rdsReady = kit->firRdsBp != nullptr && kit->rdsCostas != nullptr;
+    }
     return kit;
 }
 
@@ -222,6 +281,8 @@ void ModemFMStereo::disposeKit(ModemKit *kit) {
     firhilbf_destroy(fmkit->firStereoR2C);
     firhilbf_destroy(fmkit->firStereoC2R);
     nco_crcf_destroy(fmkit->stereoPilot);
+    if (fmkit->firRdsBp) { firfilt_crcf_destroy(fmkit->firRdsBp); }
+    if (fmkit->rdsCostas) { nco_crcf_destroy(fmkit->rdsCostas); }
     if (fmkit->iirDemphR) { iirfilt_rrrf_destroy(fmkit->iirDemphR); }
     if (fmkit->iirDemphL) { iirfilt_rrrf_destroy(fmkit->iirDemphL); }
 }
@@ -235,10 +296,114 @@ float ModemFMStereo::getSquelchMetric() const {
     return squelchMetricDb;
 }
 
+static std::string rdsRtrim(const std::string &text) {
+    size_t end = text.size();
+    while (end > 0 && (text[end - 1] == ' ' || text[end - 1] == '\r')) {
+        end--;
+    }
+    return text.substr(0, end);
+}
+
+DemodCard ModemFMStereo::renderRdsCard(ModemKitFMStereo *kit) {
+    const RdsData &rds = kit->rdsGroups.dataRef();
+    DemodCard card;
+    card.title = rds.psMask != 0 ? rdsRtrim(rds.ps) : "RDS";
+    std::string body = rds.rt;
+    size_t term = body.find('\r');
+    if (term != std::string::npos) {
+        body.resize(term);
+    }
+    card.body = rdsRtrim(body);
+    if (_rds < 2) {
+        return card;
+    }
+    char buf[96];
+    if (rds.havePi) {
+        std::snprintf(buf, sizeof(buf), "0x%04X", rds.pi);
+        card.rows.push_back({"PI", buf});
+    }
+    if (rds.havePty) {
+        std::snprintf(buf, sizeof(buf), "%u: %s / %s", rds.pty, rdsPtyNameEU(rds.pty), rdsPtyNameNA(rds.pty));
+        card.rows.push_back({"PTY", buf});
+    }
+    if (rds.haveCt) {
+        int year = 0;
+        int month = 0;
+        int day = 0;
+        rdsMjdToDate(rds.ctMjd, year, month, day);
+        std::snprintf(buf, sizeof(buf), "%04d-%02d-%02d %02u:%02u UTC%c%u:%02u", year, month, day,
+            rds.ctHour, rds.ctMinute, rds.ctSense ? '-' : '+', rds.ctOffset / 2, (rds.ctOffset % 2) * 30);
+        card.rows.push_back({"CT", buf});
+    }
+    if (!rds.afList.empty()) {
+        std::string joined;
+        size_t shown = rds.afList.size() < 5 ? rds.afList.size() : 5;
+        for (size_t i = 0; i < shown; i++) {
+            if (i > 0) {
+                joined += " ";
+            }
+            std::snprintf(buf, sizeof(buf), "%.1f", rdsAfMhz(rds.afList[i]));
+            joined += buf;
+        }
+        if (rds.afList.size() > shown) {
+            joined += " ..";
+        }
+        card.rows.push_back({"AF", joined});
+    }
+    if (!rds.onPis.empty()) {
+        std::snprintf(buf, sizeof(buf), "%u nets", (unsigned)rds.onPis.size());
+        card.rows.push_back({"EON", buf});
+    }
+    card.rows.push_back(
+        {"Status", kit->rdsSync.synced() ? "sync" : (kit->rdsDemod.locked() ? "timing" : "hunt")});
+    return card;
+}
+
 void ModemFMStereo::demodulate(ModemKit *kit, ModemIQData *input, AudioThreadInput *audioOut) {
     auto *fmkit = (ModemKitFMStereo *)kit;
     size_t bufSize = input->data.size();
     liquid_float_complex u, v, w, x, y;
+
+    if (textSink != nullptr) {
+        if (!_rds) {
+            if (!fmkit->rdsIdle) {
+                textSink->clear();
+                fmkit->rdsIdle = true;
+            }
+        } else {
+            fmkit->rdsIdle = false;
+            if (fmkit->sampleRate < 128000) {
+                if (!fmkit->rdsNoteShown) {
+                    DemodCard note;
+                    note.title = "RDS";
+                    note.body = "Channel rate too low for decode.";
+                    textSink->writeCard(note);
+                    fmkit->rdsNoteShown = true;
+                }
+            } else {
+                fmkit->rdsNoteShown = false;
+            }
+        }
+        if (textSink->generation() != fmkit->rdsGen) {
+            fmkit->rdsGen = textSink->generation();
+            fmkit->rdsDemod.reset();
+            fmkit->rdsSync.reset();
+            fmkit->rdsGroups.reset();
+            fmkit->rdsLastCard = DemodCard();
+            if (fmkit->rdsCostas != nullptr) {
+                nco_crcf_set_frequency(fmkit->rdsCostas,
+                    (float)(2.0 * M_PI * 57000.0 / (double)fmkit->sampleRate));
+            }
+        }
+        if (fmkit->rdsCostas != nullptr) {
+            float costasHz = nco_crcf_get_frequency(fmkit->rdsCostas) * (float)fmkit->sampleRate
+                / (float)(2.0 * M_PI);
+            if (costasHz < 56800.0f || costasHz > 57200.0f) {
+                nco_crcf_set_frequency(fmkit->rdsCostas,
+                    (float)(2.0 * M_PI * 57000.0 / (double)fmkit->sampleRate));
+            }
+        }
+    }
     
     double audio_resample_ratio = fmkit->audioResampleRatio;
     
@@ -306,7 +471,34 @@ void ModemFMStereo::demodulate(ModemKit *kit, ModemIQData *input, AudioThreadInp
         // step pll
         nco_crcf_pll_step(fmkit->stereoPilot, phase_error);
         nco_crcf_step(fmkit->stereoPilot);
-        
+
+        if (fmkit->rdsReady && textSink != nullptr) {
+            liquid_float_complex rb, rw, ru;
+            firfilt_crcf_execute_one(fmkit->firRdsBp, x, &rb);
+            nco_crcf_cexpf(fmkit->rdsCostas, &rw);
+            rw.imag = -rw.imag;
+            ru.real = rb.real * rw.real - rb.imag * rw.imag;
+            ru.imag = rb.real * rw.imag + rb.imag * rw.real;
+            float rdsIMag = ru.real < 0.0f ? -ru.real : ru.real;
+            float rdsQMag = ru.imag < 0.0f ? -ru.imag : ru.imag;
+            float rdsErr =
+                (ru.real < 0.0f ? -1.0f : 1.0f) * ru.imag / (rdsIMag + rdsQMag + 1e-3f);
+            nco_crcf_pll_step(fmkit->rdsCostas, rdsErr);
+            nco_crcf_step(fmkit->rdsCostas);
+            bool rdsBit = false;
+            if (fmkit->rdsDemod.push(ru.real, rdsBit)) {
+                RdsGroupData group;
+                if (fmkit->rdsSync.push(rdsBit, group)) {
+                    fmkit->rdsGroups.feed(group);
+                    DemodCard card = renderRdsCard(fmkit);
+                    if (card != fmkit->rdsLastCard) {
+                        fmkit->rdsLastCard = card;
+                        textSink->writeCard(card);
+                    }
+                }
+            }
+        }
+
         // 38khz down-mix
         nco_crcf_mix_down(fmkit->stereoPilot, x, &y);
         nco_crcf_mix_down(fmkit->stereoPilot, y, &x);
