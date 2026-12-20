@@ -4,6 +4,7 @@
 #include "Frequency.h"
 
 #include <algorithm>
+#include <cmath>
 #include <iomanip>
 #include <sstream>
 
@@ -102,5 +103,5 @@ long long strToFrequency(std::string freqStr, FrequencyUnit defaultUnit) {
         }
     }
     
-    return (long long) freqTemp;
+    return std::llround(freqTemp);
 }
