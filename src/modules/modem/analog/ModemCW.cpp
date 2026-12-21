@@ -24,6 +24,7 @@ ModemCW::ModemCW()
           mToReal(nullptr) {
     mLO = nco_crcf_create(LIQUID_NCO);
     mToReal = firhilbf_create(5, 60.0f);
+    mDecoder.setAutoWpm(true);
 }
 
 ModemCW::~ModemCW() {
@@ -213,6 +214,9 @@ void ModemCW::demodulate(ModemKit *kit, ModemIQData *input, AudioThreadInput *au
         demodOutputData[i] = mLowerSide ? y0 : y1;
     }
 
+    // Decode before gain so the decoder does not see AGC or volume changes.
+    decodeText(kit->audioSampleRate, demodOutputData.data(), outSize);
+
     // Determine gain automagically (if desired); the follower tracks the
     // beep tone level so keying transients do not desense it.
     if (mAutoGain) {
@@ -233,4 +237,40 @@ void ModemCW::demodulate(ModemKit *kit, ModemIQData *input, AudioThreadInput *au
     audioOut->channels = 1;
     audioOut->sampleRate = cwkit->audioSampleRate;
     audioOut->data.assign(demodOutputData.begin(), demodOutputData.end());
+}
+
+void ModemCW::decodeText(int audioSampleRate, const float *data, size_t count) {
+    if (textSink == nullptr) {
+        return;
+    }
+    // The sink clears on retune; start the decode over with it.
+    if (textSink->generation() != mSinkGen) {
+        mSinkGen = textSink->generation();
+        mDecoder.reset();
+        mRecent.clear();
+    }
+
+    mDecoder.setSampleRate((double)audioSampleRate);
+    mDecoder.setTone(mBeepFrequency);
+
+    mDecoded.clear();
+    mDecoder.process(data, count, mDecoded);
+    if (mDecoded.empty()) {
+        return;
+    }
+    for (char c : mDecoded) {
+        if (c == ' ' && (mRecent.empty() || mRecent[mRecent.size() - 1] == ' ')) {
+            continue;
+        }
+        mRecent += c;
+    }
+    const size_t recentChars = 40;
+    if (mRecent.size() > recentChars) {
+        mRecent.erase(0, mRecent.size() - recentChars);
+    }
+
+    DemodCard card;
+    card.title = "CW";
+    card.body = mRecent;
+    textSink->writeCard(card);
 }

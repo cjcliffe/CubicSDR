@@ -585,6 +585,7 @@ SET (cubicsdr_headers
     src/modules/modem/ModemDigital.h
     src/modules/modem/analog/ModemAM.h
     src/modules/modem/analog/ModemCW.h
+    src/modules/modem/analog/CwDecoder.h
     src/modules/modem/analog/ModemDSB.h
     src/modules/modem/analog/ModemFM.h
     src/modules/modem/analog/ModemNBFM.h

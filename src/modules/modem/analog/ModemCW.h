@@ -3,8 +3,11 @@
 
 #pragma once
 
+#include "CwDecoder.h"
 #include "Modem.h"
 #include "ModemAnalog.h"
+
+#include <string>
 
 class ModemKitCW : public ModemKitAnalog {
 public:
@@ -45,6 +48,8 @@ public:
     std::vector<float> *getResampledOutputData() override { return &demodOutputData; }
 
 private:
+    void decodeText(int audioSampleRate, const float *data, size_t count);
+
     float mBeepFrequency;
     float mGain;
     bool mAutoGain;
@@ -53,4 +58,9 @@ private:
     firhilbf mToReal;
     ToneLevelDetector toneLevel;
     std::vector<liquid_float_complex> mInput;
+
+    CwDecoder mDecoder;
+    unsigned long long mSinkGen = 0;
+    std::string mDecoded;
+    std::string mRecent;
 };
