@@ -66,6 +66,12 @@ struct DemodSinkConfig {
     bool clearBeforeWrite = false;
     bool keepHistory = false;
     size_t historyCap = 200;
+    // Streaming decoders update the card per character and keep their
+    // history as finished lines instead.
+    bool recordCards = true;
+    // Decoders whose text outlives a retune (CW) keep it; the generation
+    // still bumps so they restart their decode state.
+    bool clearOnRetune = true;
 };
 
 struct DemodHistoryEntry {
@@ -103,17 +109,25 @@ public:
     void writeCard(const DemodCard &card) {
         std::lock_guard<std::mutex> lock(busy);
         current = card;
-        recordHistoryLocked(card.flatten());
+        if (cfg.recordCards) {
+            recordHistoryLocked(card.flatten());
+        }
         rev++;
     }
 
     void clear() {
         std::lock_guard<std::mutex> lock(busy);
-        lines.clear();
-        current = DemodCard();
-        hist.clear();
-        gen++;
-        rev++;
+        clearLocked();
+    }
+
+    void retune() {
+        std::lock_guard<std::mutex> lock(busy);
+        if (cfg.clearOnRetune) {
+            clearLocked();
+        } else {
+            gen++;
+            rev++;
+        }
     }
 
     unsigned long long generation() const {
@@ -151,6 +165,14 @@ public:
     }
 
 private:
+    void clearLocked() {
+        lines.clear();
+        current = DemodCard();
+        hist.clear();
+        gen++;
+        rev++;
+    }
+
     void trimLinesLocked() {
         while (lines.size() > cfg.maxLines) {
             lines.erase(lines.begin());
