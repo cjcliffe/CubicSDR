@@ -79,6 +79,42 @@ ModemArgInfoList ModemCW::getSettings() {
     side.optionNames = sideOpts;
     side.options = sideOpts;
     args.push_back(side);
+
+    ModemArgInfo decode;
+    decode.key = "decode";
+    decode.name = "Morse Decoder";
+    decode.value = "on";
+    decode.description = "Decode the Morse code and show the text above the demodulator.";
+    decode.type = ModemArgInfo::Type::STRING;
+    std::vector<std::string> decodeOpts;
+    decodeOpts.push_back("on");
+    decodeOpts.push_back("off");
+    decode.optionNames = decodeOpts;
+    decode.options = decodeOpts;
+    args.push_back(decode);
+
+    ModemArgInfo autoWpm;
+    autoWpm.key = "autowpm";
+    autoWpm.name = "Auto Speed";
+    autoWpm.value = "on";
+    autoWpm.description = "Estimate the Morse speed from the received signal.";
+    autoWpm.type = ModemArgInfo::Type::STRING;
+    std::vector<std::string> autoWpmOpts;
+    autoWpmOpts.push_back("on");
+    autoWpmOpts.push_back("off");
+    autoWpm.optionNames = autoWpmOpts;
+    autoWpm.options = autoWpmOpts;
+    args.push_back(autoWpm);
+
+    ModemArgInfo wpm;
+    wpm.key = "wpm";
+    wpm.name = "Morse Speed";
+    wpm.value = "20";
+    wpm.units = "WPM";
+    wpm.description = "Manual Morse speed, also the start value for Auto Speed. Speeds within about 30% decode.";
+    wpm.type = ModemArgInfo::Type::INT;
+    wpm.range = ModemRange(5.0, 60.0);
+    args.push_back(wpm);
     return args;
 }
 
@@ -91,6 +127,13 @@ void ModemCW::writeSetting(std::string setting, std::string value) {
         mAutoGain = (value == "on");
     } else if (setting == "gain") {
         mGain = std::stof(value);
+    } else if (setting == "decode") {
+        mDecode = (value == "on");
+    } else if (setting == "autowpm") {
+        mAutoWpm = (value == "on");
+    } else if (setting == "wpm") {
+        int wpm = (int)std::lround(std::stod(value));
+        mDecodeWpm = wpm < 5 ? 5 : (wpm > 60 ? 60 : wpm);
     }
 }
 
@@ -103,8 +146,28 @@ std::string ModemCW::readSetting(std::string setting) {
         return (mAutoGain) ? "on" : "off";
     } else if (setting == "gain") {
         return std::to_string(mGain);
+    } else if (setting == "decode") {
+        return mDecode ? "on" : "off";
+    } else if (setting == "autowpm") {
+        return mAutoWpm ? "on" : "off";
+    } else if (setting == "wpm") {
+        return std::to_string(mDecodeWpm.load());
     }
     return "";
+}
+
+void ModemCW::setTextSink(DemodTextSink *sink) {
+    Modem::setTextSink(sink);
+    if (sink != nullptr) {
+        // The card shows the live text; finished lines go to the history.
+        // Retuning keeps the text and only restarts the decoder.
+        DemodSinkConfig config;
+        config.maxLines = 1;
+        config.keepHistory = true;
+        config.recordCards = false;
+        config.clearOnRetune = false;
+        sink->configure(config);
+    }
 }
 
 ModemBase *ModemCW::factory() {
@@ -213,6 +276,9 @@ void ModemCW::demodulate(ModemKit *kit, ModemIQData *input, AudioThreadInput *au
         demodOutputData[i] = mLowerSide ? y0 : y1;
     }
 
+    // Decode before gain so the decoder does not see AGC or volume changes.
+    decodeText(kit->audioSampleRate, demodOutputData.data(), outSize);
+
     // Determine gain automagically (if desired); the follower tracks the
     // beep tone level so keying transients do not desense it.
     if (mAutoGain) {
@@ -233,4 +299,97 @@ void ModemCW::demodulate(ModemKit *kit, ModemIQData *input, AudioThreadInput *au
     audioOut->channels = 1;
     audioOut->sampleRate = cwkit->audioSampleRate;
     audioOut->data.assign(demodOutputData.begin(), demodOutputData.end());
+}
+
+void ModemCW::decodeText(int audioSampleRate, const float *data, size_t count) {
+    if (textSink == nullptr) {
+        return;
+    }
+    if (!mDecode.load()) {
+        if (!mDecodeIdle) {
+            textSink->clear();
+            mDecodeIdle = true;
+        }
+        return;
+    }
+    mDecodeIdle = false;
+
+    // A retune restarts the decode but keeps the text; a clear drops both.
+    if (textSink->generation() != mSinkGen) {
+        mSinkGen = textSink->generation();
+        mDecoder.reset();
+        if (!textSink->hasContent()) {
+            mLine.clear();
+            mRecent.clear();
+            mCard = DemodCard();
+        }
+    }
+
+    mDecoder.setSampleRate((double)audioSampleRate);
+    mDecoder.setTone(mBeepFrequency);
+    mDecoder.setWpm(mDecodeWpm.load());
+    mDecoder.setAutoWpm(mAutoWpm.load());
+
+    mDecoded.clear();
+    mDecoder.process(data, count, mDecoded);
+    if (mDecoded.empty()) {
+        mIdleSamples += count;
+        // A pause in sending ends the history line.
+        if (!mLine.empty() && mIdleSamples > (size_t)audioSampleRate * 3) {
+            commitLine();
+        }
+    } else {
+        mIdleSamples = 0;
+        for (char c : mDecoded) {
+            appendDecoded(c);
+        }
+    }
+
+    if (mRecent.empty()) {
+        return;
+    }
+    DemodCard card;
+    double estimate = mDecoder.estimatedWpm();
+    if (!mDecoder.autoWpm()) {
+        card.title = "CW " + std::to_string((int)std::lround(mDecoder.wpm())) + " WPM";
+    } else if (estimate > 0.0) {
+        card.title = "CW ~" + std::to_string((int)std::lround(estimate)) + " WPM";
+    } else {
+        card.title = "CW";
+    }
+    card.body = mRecent;
+    if (card != mCard) {
+        mCard = card;
+        textSink->writeCard(card);
+    }
+}
+
+void ModemCW::appendDecoded(char c) {
+    const size_t recentChars = 40;
+    const size_t lineChars = 64;
+
+    if (c == ' ' && (mRecent.empty() || mRecent[mRecent.size() - 1] == ' ')) {
+        return;
+    }
+    mRecent += c;
+    if (mRecent.size() > recentChars) {
+        mRecent.erase(0, mRecent.size() - recentChars);
+    }
+    if (c == ' ' && mLine.empty()) {
+        return;
+    }
+    mLine += c;
+    if (c == ' ' && mLine.size() >= lineChars) {
+        commitLine();
+    }
+}
+
+void ModemCW::commitLine() {
+    while (!mLine.empty() && mLine[mLine.size() - 1] == ' ') {
+        mLine.erase(mLine.size() - 1);
+    }
+    if (!mLine.empty()) {
+        textSink->writeLine(mLine);
+    }
+    mLine.clear();
 }

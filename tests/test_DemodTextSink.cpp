@@ -200,4 +200,55 @@ TEST_SUITE("DemodTextSink") {
         CHECK(sink.history().size() <= 60);
         CHECK(sink.hasContent());
     }
+
+    TEST_CASE("cards can stay out of the history") {
+        DemodTextSink sink;
+        DemodSinkConfig cfg;
+        cfg.keepHistory = true;
+        cfg.recordCards = false;
+        sink.configure(cfg);
+        DemodCard card;
+        card.body = "CQ C";
+        sink.writeCard(card);
+        card.body = "CQ CQ";
+        sink.writeCard(card);
+        sink.writeLine("CQ CQ");
+        std::vector<DemodHistoryEntry> kept = sink.history();
+        REQUIRE(kept.size() == 1);
+        CHECK(kept[0].text == "CQ CQ");
+        CHECK(sink.snapshot().card.body == "CQ CQ");
+    }
+
+    TEST_CASE("retune clears by default") {
+        DemodTextSink sink;
+        DemodSinkConfig cfg;
+        cfg.keepHistory = true;
+        sink.configure(cfg);
+        sink.writeLine("a");
+        sink.retune();
+        CHECK(!sink.hasContent());
+        CHECK(sink.history().empty());
+        CHECK(sink.generation() == 1);
+    }
+
+    TEST_CASE("retune can keep content while bumping the generation") {
+        DemodTextSink sink;
+        DemodSinkConfig cfg;
+        cfg.keepHistory = true;
+        cfg.recordCards = false;
+        cfg.clearOnRetune = false;
+        sink.configure(cfg);
+        DemodCard card;
+        card.body = "TEST";
+        sink.writeCard(card);
+        sink.writeLine("TEST");
+        unsigned long long rev = sink.revision();
+        sink.retune();
+        CHECK(sink.generation() == 1);
+        CHECK(sink.revision() > rev);
+        CHECK(sink.snapshot().card.body == "TEST");
+        CHECK(sink.history().size() == 1);
+        sink.clear();
+        CHECK(!sink.hasContent());
+    }
 }

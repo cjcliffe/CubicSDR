@@ -475,7 +475,8 @@ int DemodulatorInstance::getBandwidth() {
 }
 
 void DemodulatorInstance::setFrequency(long long freq) {
-    textSink.clear();
+    // Clears decoded text unless the modem keeps it across retunes (CW).
+    textSink.retune();
     demodulatorPreThread->setFrequency(freq);
 #if ENABLE_DIGITAL_LAB
     if (activeOutput) {

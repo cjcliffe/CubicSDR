@@ -56,6 +56,7 @@ add_executable(cubicsdr_tests
     test_ModemProps.cpp
     test_BookmarkTree.cpp
     test_SizerLayout.cpp
+    test_CwDecoder.cpp
     ${PROJECT_SOURCE_DIR}/src/util/Gradient.cpp
     ${PROJECT_SOURCE_DIR}/src/util/DataTree.cpp
     ${PROJECT_SOURCE_DIR}/src/util/Timer.cpp
