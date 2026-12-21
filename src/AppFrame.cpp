@@ -741,7 +741,7 @@ WaterfallCanvas *AppFrame::makeWaterfallCanvas() {
     auto *pCanvas = new WaterfallCanvas("DemodWaterfall");
     pCanvas->setup(DEFAULT_DMOD_FFT_SIZE, DEFAULT_DEMOD_WATERFALL_LINES_NB);
     pCanvas->setView(GetCubicSDR().getConfig()->getCenterFreq(), 300000);
-    pCanvas->setMinBandwidth(8000);
+    pCanvas->setMinBandwidth(4000);
     pCanvas->getVisualDataQueue()->set_max_num_items(3);
     pCanvas->setLinesPerSecond((int)(DEFAULT_DEMOD_WATERFALL_LINES_NB / DEMOD_WATERFALL_DURATION_IN_SECONDS));
     return pCanvas;

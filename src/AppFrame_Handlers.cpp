@@ -490,8 +490,8 @@ void AppFrame::handleCurrentModem() {
         if (demodBw > GetCubicSDR().getSampleRate() / 2) {
             demodBw = GetCubicSDR().getSampleRate() / 2;
         }
-        if (demodBw < 20000) {
-            demodBw = 20000;
+        if (demodBw < 4000) {
+            demodBw = 4000;
         }
 
         if (demodWaterfallCanvas && centerFreq != demodWaterfallCanvas->getCenterFrequency()) {
