@@ -378,6 +378,7 @@ void ModemFMStereo::demodulate(ModemKit *kit, ModemIQData *input, AudioThreadInp
                     note.title = "RDS";
                     note.body = "Channel rate too low for decode.";
                     textSink->writeCard(note);
+                    textSink->writeHistory(note.flatten());
                     fmkit->rdsNoteShown = true;
                 }
             } else {
@@ -494,6 +495,7 @@ void ModemFMStereo::demodulate(ModemKit *kit, ModemIQData *input, AudioThreadInp
                     if (card != fmkit->rdsLastCard) {
                         fmkit->rdsLastCard = card;
                         textSink->writeCard(card);
+                        textSink->writeHistory(card.flatten());
                     }
                 }
             }

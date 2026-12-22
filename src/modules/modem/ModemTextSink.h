@@ -66,10 +66,7 @@ struct DemodSinkConfig {
     bool clearBeforeWrite = false;
     bool keepHistory = false;
     size_t historyCap = 200;
-    // Streaming decoders update the card per character and keep their
-    // history as finished lines instead.
-    bool recordCards = true;
-    // Decoders whose text outlives a retune (CW) keep it; the generation
+    // Decoders whose text outlives a retune keep it; the generation
     // still bumps so they restart their decode state.
     bool clearOnRetune = true;
 };
@@ -102,15 +99,46 @@ public:
         }
         lines.push_back(line);
         trimLinesLocked();
-        recordHistoryLocked(line);
         rev++;
     }
 
     void writeCard(const DemodCard &card) {
         std::lock_guard<std::mutex> lock(busy);
         current = card;
-        if (cfg.recordCards) {
-            recordHistoryLocked(card.flatten());
+        rev++;
+    }
+
+    void writeHistory(const std::string &text) {
+        std::lock_guard<std::mutex> lock(busy);
+        if (!cfg.keepHistory || text.empty()) {
+            return;
+        }
+        if (!hist.empty() && hist.back().text == text) {
+            return;
+        }
+        DemodHistoryEntry entry;
+        entry.seq = nextSeq++;
+        entry.text = text;
+        hist.push_back(entry);
+        while (hist.size() > cfg.historyCap) {
+            hist.erase(hist.begin());
+        }
+        rev++;
+    }
+
+    void writeHistorySeparator() {
+        std::lock_guard<std::mutex> lock(busy);
+        if (!cfg.keepHistory) {
+            return;
+        }
+        if (!hist.empty() && hist.back().text.empty()) {
+            return;
+        }
+        DemodHistoryEntry entry;
+        entry.seq = nextSeq++;
+        hist.push_back(entry);
+        while (hist.size() > cfg.historyCap) {
+            hist.erase(hist.begin());
         }
         rev++;
     }
@@ -181,22 +209,6 @@ private:
 
     void trimLocked() {
         trimLinesLocked();
-        while (hist.size() > cfg.historyCap) {
-            hist.erase(hist.begin());
-        }
-    }
-
-    void recordHistoryLocked(const std::string &text) {
-        if (!cfg.keepHistory || text.empty()) {
-            return;
-        }
-        if (!hist.empty() && hist.back().text == text) {
-            return;
-        }
-        DemodHistoryEntry entry;
-        entry.seq = nextSeq++;
-        entry.text = text;
-        hist.push_back(entry);
         while (hist.size() > cfg.historyCap) {
             hist.erase(hist.begin());
         }

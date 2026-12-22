@@ -20,6 +20,7 @@
 #include "DataTree.h"
 #include "ColorTheme.h"
 #include "DemodulatorMgr.h"
+#include "DemodMarkers.h"
 #include "ui/imgui/DeviceDialogState.h"
 #include "ui/imgui/DialogState.h"
 #include "ui/imgui/MenuState.h"
@@ -748,7 +749,7 @@ WaterfallCanvas *AppFrame::makeWaterfallCanvas() {
 }
 
 ModeSelectorCanvas *AppFrame::makeModemSelectorPanel() {
-    vector<string> modemList = {"FM", "FMS", "NBFM", "AM", "CW", "LSB", "USB", "DSB", "I/Q" };
+    vector<string> modemList = DemodMarkers::demodTypeList();
 
 #ifdef CUBICSDR_MODEM_EXCLUDE
     std::string excludeListStr = "" CUBICSDR_MODEM_EXCLUDE;

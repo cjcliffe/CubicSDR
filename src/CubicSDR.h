@@ -38,6 +38,7 @@
 #include "ModemLSB.h"
 #include "ModemDSB.h"
 #include "ModemIQ.h"
+#include "ModemFT8.h"
 
 #ifdef ENABLE_DIGITAL_LAB
 #include "ModemAPSK.h"

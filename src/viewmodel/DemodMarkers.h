@@ -9,6 +9,7 @@
 
 #include <cmath>
 #include <string>
+#include <vector>
 
 #include "visual/ColorTheme.h"
 
@@ -70,7 +71,7 @@ inline float markerX(long long freqHz, long long viewCenterHz, long long viewSpa
 }
 
 inline Sideband sidebandForType(const std::string &demodType) {
-    if (demodType == "USB") {
+    if (demodType == "USB" || demodType == "FT8") {
         return Sideband::UpperOnly;
     }
     if (demodType == "LSB") {
@@ -81,6 +82,11 @@ inline Sideband sidebandForType(const std::string &demodType) {
 
 inline std::string demodTypeLabel(const std::string &type, bool locked) {
     return locked ? type + " Lock" : type;
+}
+
+inline const std::vector<std::string> &demodTypeList() {
+    static const std::vector<std::string> types = {"FM", "FMS", "NBFM", "AM", "CW", "FT8", "LSB", "USB", "DSB", "I/Q"};
+    return types;
 }
 
 inline std::string freqLabelText(long long freqHz) {

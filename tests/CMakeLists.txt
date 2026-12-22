@@ -57,6 +57,18 @@ add_executable(cubicsdr_tests
     test_BookmarkTree.cpp
     test_SizerLayout.cpp
     test_CwDecoder.cpp
+    test_Ft8Decode.cpp
+    ${PROJECT_SOURCE_DIR}/external/ft8lib/ft8/constants.c
+    ${PROJECT_SOURCE_DIR}/external/ft8lib/ft8/crc.c
+    ${PROJECT_SOURCE_DIR}/external/ft8lib/ft8/decode.c
+    ${PROJECT_SOURCE_DIR}/external/ft8lib/ft8/encode.c
+    ${PROJECT_SOURCE_DIR}/external/ft8lib/ft8/ldpc.c
+    ${PROJECT_SOURCE_DIR}/external/ft8lib/ft8/message.c
+    ${PROJECT_SOURCE_DIR}/external/ft8lib/ft8/text.c
+    ${PROJECT_SOURCE_DIR}/external/ft8lib/common/monitor.c
+    ${PROJECT_SOURCE_DIR}/external/ft8lib/fft/kiss_fft.c
+    ${PROJECT_SOURCE_DIR}/external/ft8lib/fft/kiss_fftr.c
+    ${PROJECT_SOURCE_DIR}/src/modules/modem/soundcard/Ft8Slot.cpp
     ${PROJECT_SOURCE_DIR}/src/util/Gradient.cpp
     ${PROJECT_SOURCE_DIR}/src/util/DataTree.cpp
     ${PROJECT_SOURCE_DIR}/src/util/Timer.cpp
@@ -76,6 +88,7 @@ add_executable(cubicsdr_tests
 target_include_directories(cubicsdr_tests PRIVATE
     ${PROJECT_SOURCE_DIR}/src
     ${PROJECT_SOURCE_DIR}/external/doctest
+    ${PROJECT_SOURCE_DIR}/external/ft8lib
     ${PROJECT_SOURCE_DIR}/src/util
     ${PROJECT_SOURCE_DIR}/src/viewmodel
     ${tinyxml2_SOURCE_DIR}

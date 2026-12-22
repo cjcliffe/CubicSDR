@@ -12,6 +12,7 @@ Utilizes:
   - SoapySDR (http://www.pothosware.com/ -- https://github.com/pothosware/SoapySDR)
   - RtAudio (http://www.music.mcgill.ca/~gary/rtaudio/ -- http://github.com/thestk/rtaudio/)
   - DejaVu fonts, embedded (https://dejavu-fonts.github.io/)
+  - ft8lib, vendored (https://github.com/kgoba/ft8_lib)
   - SDL3 (https://www.libsdl.org/)
   - bgfx (https://github.com/bkaradzic/bgfx) with Dear ImGui (https://github.com/ocornut/imgui)
   - CMake (http://www.cmake.org/)

@@ -230,6 +230,7 @@ bool CubicSDR::init(int argc, char **argv) {
     Modem::addModemFactory(ModemUSB::factory, "USB", 5400);
     Modem::addModemFactory(ModemDSB::factory, "DSB", 5400);
     Modem::addModemFactory(ModemIQ::factory, "I/Q", 48000);
+    Modem::addModemFactory(ModemFT8::factory, "FT8", 12000);
 
 #ifdef ENABLE_DIGITAL_LAB
     Modem::addModemFactory(ModemAPSK::factory, "APSK", 200000);
