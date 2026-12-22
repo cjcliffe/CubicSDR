@@ -163,9 +163,6 @@ def prefer_vs_cmake():
                           "Microsoft", "CMake", "CMake", "bin")
     if root and os.path.isfile(os.path.join(bindir, "cmake.exe")):
         os.environ["PATH"] = bindir + os.pathsep + os.environ.get("PATH", "")
-        # Pinned third-party sources predate CMake 4 support; allow their
-        # old minimums instead of failing the configure.
-        os.environ.setdefault("CMAKE_POLICY_VERSION_MINIMUM", "3.5")
         log("using Visual Studio CMake from %s" % bindir)
 
 
@@ -644,7 +641,10 @@ def parse_args(argv):
                         help="use committed shader headers or rebuild them "
                         "with shaderc (spike builds)")
     parser.add_argument("--build-deps", action="store_true",
-                        help="build all dependencies from source instead of using system packages (Linux)")
+                        help="build liquid-dsp, SoapySDR, and the SDR module "
+                        "libraries from source instead of using system packages "
+                        "(Linux); hamlib and the other dev packages still come "
+                        "from the system")
     parser.add_argument("--digital-lab", action="store_true",
                         help="enable the experimental digital-lab modems and console")
     parser.add_argument("--run-tests", action="store_true",
@@ -2012,6 +2012,17 @@ def system_soapy_found():
                        "/usr/local/share/cmake/SoapySDR/SoapySDRConfig*.cmake"]) is not None
 
 
+def system_hamlib_found():
+    """True when hamlib development files are where Findhamlib.cmake looks.
+
+    The Linux presets require hamlib, so a missing header otherwise only
+    surfaces at the app configure, after every dependency has been built.
+    """
+    return first_glob(["/usr/include/hamlib/rig.h",
+                       "/usr/local/include/hamlib/rig.h",
+                       "/opt/local/include/hamlib/rig.h"]) is not None
+
+
 def system_libdecor_found():
     """True when libdecor development files are available.
 
@@ -2085,6 +2096,10 @@ def build_linux(args, dry_run=False, preset=None):
     """
     for prog in ["cmake", "git", "make"]:
         require(prog, dry_run)
+    if not dry_run and not system_hamlib_found():
+        sys.exit("error: hamlib development files not found; install them "
+                 "first (libhamlib-dev on Debian/Ubuntu, hamlib on Arch, "
+                 "hamlib-devel on Fedora). --build-deps does not build hamlib.")
     if (not dry_run and not os.environ.get("CUBICSDR_NO_LIBDECOR")
             and system_wayland_found() and not system_libdecor_found()):
         sys.exit("error: libdecor-0 development files not found; the build "
@@ -2979,6 +2994,9 @@ def main(argv=None):
     VS_VERSION = args.vs_version
     if target == "windows":
         prefer_vs_cmake()
+    # Pinned third-party sources predate CMake 4 support; allow their
+    # old minimums instead of failing the configure.
+    os.environ.setdefault("CMAKE_POLICY_VERSION_MINIMUM", "3.5")
     pairs = {"deb": "linux", "nsis": "windows", "dmg": "macos", "appimage": "linux"}
     if args.package != "none" and pairs[args.package] != target:
         sys.exit("error: --package %s needs --platform %s"
