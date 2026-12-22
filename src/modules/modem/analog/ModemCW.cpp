@@ -83,7 +83,7 @@ ModemArgInfoList ModemCW::getSettings() {
     ModemArgInfo decode;
     decode.key = "decode";
     decode.name = "Morse Decoder";
-    decode.value = "on";
+    decode.value = mDecode.load() ? "on" : "off";
     decode.description = "Decode the Morse code and show the text above the demodulator.";
     decode.type = ModemArgInfo::Type::STRING;
     std::vector<std::string> decodeOpts;
@@ -96,7 +96,7 @@ ModemArgInfoList ModemCW::getSettings() {
     ModemArgInfo autoWpm;
     autoWpm.key = "autowpm";
     autoWpm.name = "Auto Speed";
-    autoWpm.value = "on";
+    autoWpm.value = mAutoWpm.load() ? "on" : "off";
     autoWpm.description = "Estimate the Morse speed from the received signal.";
     autoWpm.type = ModemArgInfo::Type::STRING;
     std::vector<std::string> autoWpmOpts;
@@ -109,9 +109,9 @@ ModemArgInfoList ModemCW::getSettings() {
     ModemArgInfo wpm;
     wpm.key = "wpm";
     wpm.name = "Morse Speed";
-    wpm.value = "20";
+    wpm.value = std::to_string(mDecodeWpm.load());
     wpm.units = "WPM";
-    wpm.description = "Manual Morse speed, also the start value for Auto Speed. Speeds within about 30% decode.";
+    wpm.description = "Manual Morse speed, also the start value for Auto Speed. Speeds within about 20% decode.";
     wpm.type = ModemArgInfo::Type::INT;
     wpm.range = ModemRange(5.0, 60.0);
     args.push_back(wpm);

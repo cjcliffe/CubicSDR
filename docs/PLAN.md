@@ -34,6 +34,7 @@ Design documents covering the system architecture are in [docs/design/](design/)
 |------|------|--------|-------------|
 | [Adopt Modern C++ (C++17 through C++26)](plans/modernize-cpp.md) | Medium | 1-2 weeks phased, plus future stages | None (later stages gate on CI toolchain coverage) |
 | [FM Stereo RDS Decoding and Display](plans/fm-rds.md) | Medium | Phased units; DSP models first, then plumbing and display | None |
+| [CW (Morse) Decoding and Display](plans/cw-decode.md) | Low | Engine merged; hardening units on top | FM Stereo RDS Decoding and Display |
 
 ## Source Fixes & Documentation
 
@@ -53,3 +54,4 @@ Execute in this order to minimize risk and satisfy dependencies:
 
 1. **Adopt Modern C++** — The remaining planned work; phases land incrementally after the trial build proves the floor
 2. **FM Stereo RDS Decoding and Display** — Independent feature epic; units land separately behind the DSP gate setting
+3. **CW (Morse) Decoding and Display** — Engine merged; hardening lands on top

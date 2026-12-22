@@ -49,6 +49,11 @@ const double EST_SMOOTHING = 0.25;
 // Glitch length limit in seconds while no estimate exists yet.
 const double EST_SEED_MAX_GLITCH = 0.010;
 
+// Keying duty below this never acquires in automatic mode. Noise marks
+// are sparse against this; conversational keying sits far above it.
+const double KEYING_DUTY_MIN = 0.15;
+const double KEYING_DUTY_WINDOW = 3.0;
+
 struct MorseCode {
     const char *code;
     const char *text;
@@ -64,9 +69,9 @@ const MorseCode MORSE_TABLE[] = {
     {"-----", "0"},   {".----", "1"},   {"..---", "2"},   {"...--", "3"},   {"....-", "4"},
     {".....", "5"},   {"-....", "6"},   {"--...", "7"},   {"---..", "8"},   {"----.", "9"},
     {".-.-.-", "."},  {"--..--", ","},  {"..--..", "?"},  {".----.", "'"},  {"-.-.--", "!"},
-    {"-..-.", "/"},   {"-.--.", "("},   {"-.--.-", ")"},  {".-...", "&"},   {"---...", ":"},
+    {"-..-.", "/"},   {"-.--.", "<KN>"}, {"-.--.-", ")"},  {".-...", "&"},   {"---...", ":"},
     {"-.-.-.", ";"},  {"-...-", "="},   {".-.-.", "+"},   {"-....-", "-"},  {"..--.-", "_"},
-    {".-..-.", "\""}, {"...-..-", "$"}, {".--.-.", "@"},
+    {".-..-.", "\""}, {"...-..-", "$"}, {".--.-.", "@"},  {"...-.-", "<SK>"},
 };
 
 inline uint64_t toSamples(double samples) {
@@ -108,8 +113,8 @@ inline const char *cwLookup(const std::string &symbols) {
 // automatic mode, from recent mark and gap durations. All state persists
 // across process() calls, so input may be split at any sample boundary.
 //
-// A character is emitted once the following silence exceeds two dot
-// lengths, and one space once it exceeds five.
+// A character is emitted once the following silence exceeds two and a
+// half dot lengths, and one space once it exceeds five.
 class CwDecoder {
 public:
     explicit CwDecoder(double sampleRate = 48000.0, double toneHz = 650.0, double wpm = 20.0)
@@ -136,6 +141,7 @@ public:
         mPeak = 0.0;
         mNoiseCount = 0;
         mKeyDown = false;
+        mDuty = 0.0;
 
         mMarkLen = 0;
         mSpaceLen = 0;
@@ -196,6 +202,11 @@ public:
         return mSampleRate * 1.2 / mEstDot;
     }
 
+    // Fraction of recent time spent key-down; gates automatic acquisition.
+    double dutyCycle() const {
+        return mDuty;
+    }
+
 private:
     void configure() {
         mToneHz = std::max(0.0, std::min(mToneHz, mSampleRate / 2.0));
@@ -210,6 +221,7 @@ private:
         mPhaseInc = cwdetail::TWO_PI * mToneHz / mSampleRate;
         mNoiseAlpha = 1.0 / (0.25 * mSampleRate);
         mPeakDecay = 1.0 / (2.0 * mSampleRate);
+        mDutyAlpha = 1.0 / (cwdetail::KEYING_DUTY_WINDOW * mSampleRate);
 
         reset();
     }
@@ -236,7 +248,7 @@ private:
         mMinLen = cwdetail::toSamples(minLen);
         mDashLen = cwdetail::toSamples(2.0 * dot);
         mMaxMarkLen = cwdetail::toSamples(10.0 * dot);
-        mCharGap = cwdetail::toSamples(2.0 * dot);
+        mCharGap = cwdetail::toSamples(2.5 * dot);
         mWordGap = cwdetail::toSamples(5.0 * dot);
     }
 
@@ -301,6 +313,7 @@ private:
     }
 
     void updateTiming(bool keyDown, std::string &out) {
+        mDuty += ((keyDown ? 1.0 : 0.0) - mDuty) * mDutyAlpha;
         if (keyDown) {
             if (!mInMark) {
                 mInMark = true;
@@ -347,8 +360,9 @@ private:
     }
 
     void classifyMark() {
-        if (mMarkLen < mMinLen) {
-            // Noise spike; count it as part of the surrounding silence.
+        if (mMarkLen < mMinLen || (mAutoWpm && mDuty < cwdetail::KEYING_DUTY_MIN)) {
+            // Noise spike, or no keying evidence in automatic mode; count it
+            // as part of the surrounding silence.
             mGapLen += mMarkLen;
             return;
         }
@@ -491,6 +505,8 @@ private:
     double mNoiseAlpha;
     double mPeakAttack;
     double mPeakDecay;
+    double mDutyAlpha;
+    double mDuty;
     bool mKeyDown;
 
     // Morse timing, all in samples.

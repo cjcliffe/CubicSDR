@@ -12,7 +12,7 @@
 
 namespace {
 
-const std::string CHARSET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,?'!/()&:;=+-_\"$@";
+const std::string CHARSET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,?'!/)&:;=+-_\"$@";
 
 std::string decode(CwDecoder &dec, const std::vector<float> &audio) {
     std::string out;
@@ -46,15 +46,16 @@ TEST_SUITE("CwDecoder") {
         }
     }
 
-    TEST_CASE("prosigns and unknown codes read as a placeholder") {
-        CHECK(std::string(cwLookup("...-.-")) == "*");
+    TEST_CASE("prosigns decode and unknown codes read as a placeholder") {
+        CHECK(std::string(cwLookup("...-.-")) == "<SK>");
+        CHECK(std::string(cwLookup("-.--.")) == "<KN>");
         CHECK(std::string(cwLookup("-.-.-")) == "*");
         CHECK(std::string(cwLookup("..--")) == "*");
     }
 
     TEST_CASE("decodes every supported character from audio") {
         CwDecoder dec(48000.0, 650.0, 20.0);
-        const std::string text = "ABCDEFGHIJ KLMNOPQRST UVWXYZ 0123456789 .,?'!/()& :;=+-_\"$@";
+        const std::string text = "ABCDEFGHIJ KLMNOPQRST UVWXYZ 0123456789 .,?'!/)& :;=+-_\"$@";
         CHECK(trimEnd(decode(dec, morse(text, cwsynth::Keying(), cwsynth::Channel()))) == text);
     }
 
@@ -65,7 +66,7 @@ TEST_SUITE("CwDecoder") {
 
     TEST_CASE("manual speed tolerates a nearby sending speed") {
         cwsynth::Keying key;
-        key.wpm = 25.0;
+        key.wpm = 22.0;
         CwDecoder dec(48000.0, 650.0, 20.0);
         CHECK(trimEnd(decode(dec, morse("CQ DE TEST K", key, cwsynth::Channel()))) == "CQ DE TEST K");
     }
@@ -142,10 +143,10 @@ TEST_SUITE("CwDecoder") {
         CHECK(endsWith(trimEnd(out), "TEST TEST TEST K"));
     }
 
-    TEST_CASE("unknown codes and prosigns decode as a placeholder") {
+    TEST_CASE("unknown codes decode as a placeholder and prosigns decode") {
         CwDecoder dec(48000.0, 650.0, 20.0);
-        CHECK(trimEnd(decode(dec, morse("TEST [..--] TEST [...-.-]", cwsynth::Keying(), cwsynth::Channel())))
-            == "TEST * TEST *");
+        CHECK(trimEnd(decode(dec, morse("TEST [..--] TEST [...-.-] [-.--.]", cwsynth::Keying(), cwsynth::Channel())))
+            == "TEST * TEST <SK> <KN>");
     }
 
     TEST_CASE("splitting the input does not change the result") {
@@ -191,5 +192,78 @@ TEST_SUITE("CwDecoder") {
         ch.rate = 44100.0;
         CwDecoder dec(44100.0, 650.0, 20.0);
         CHECK(trimEnd(decode(dec, morse("CQ DE TEST K", cwsynth::Keying(), ch))) == "CQ DE TEST K");
+    }
+
+    TEST_CASE("stretched intra-character gaps stay inside the character") {
+        const double dot = 60.0;
+        std::vector<cwsynth::Segment> segs = {{false, 500.0}};
+        auto element = [&](bool down, double units) { segs.push_back({down, units * dot}); };
+        element(true, 1.0);
+        element(false, 2.2);
+        element(true, 1.0);
+        element(false, 2.2);
+        element(true, 1.0);
+        element(false, 3.0);
+        element(true, 3.0);
+        element(false, 2.2);
+        element(true, 3.0);
+        element(false, 2.2);
+        element(true, 3.0);
+        element(false, 3.0);
+        element(true, 1.0);
+        element(false, 2.2);
+        element(true, 1.0);
+        element(false, 2.2);
+        element(true, 1.0);
+        segs.push_back({false, 1500.0});
+        CwDecoder dec(48000.0, 650.0, 20.0);
+        CHECK(trimEnd(decode(dec, cwsynth::audio(segs, cwsynth::Channel()))) == "SOS");
+    }
+
+    TEST_CASE("auto speed follows a change mid-stream") {
+        cwsynth::Keying slow;
+        slow.wpm = 15.0;
+        cwsynth::Keying fast;
+        fast.wpm = 30.0;
+        std::vector<cwsynth::Segment> tl = cwsynth::keying("CQ CQ", slow);
+        std::vector<cwsynth::Segment> second = cwsynth::keying("CQ CQ CQ DE TEST TEST K", fast);
+        tl.insert(tl.end(), second.begin(), second.end());
+        CwDecoder dec(48000.0, 650.0, 20.0);
+        dec.setAutoWpm(true);
+        std::string out = trimEnd(decode(dec, cwsynth::audio(tl, cwsynth::Channel())));
+        CAPTURE(out);
+        CAPTURE(dec.estimatedWpm());
+        CHECK(endsWith(out, "CQ DE TEST TEST K"));
+        CHECK(std::fabs(dec.estimatedWpm() - 30.0) / 30.0 < 0.1);
+    }
+
+    TEST_CASE("pumped and bursty noise decode nothing") {
+        auto noiseAudio = [](unsigned seed, bool bursty) {
+            cwsynth::Lcg rng(seed);
+            std::vector<float> out;
+            const double rate = 48000.0;
+            for (size_t n = 0; n < (size_t)(rate * 20.0); n++) {
+                double t = (double)n / rate;
+                double g;
+                if (bursty) {
+                    g = fmod(t, 2.0) < 0.2 ? 5.0 : 1.0;
+                } else {
+                    g = 1.0 + 0.8 * std::sin(2.0 * cwsynth::PI * 0.3 * t);
+                    if (((size_t)(t / 2.0) & 1) != 0) {
+                        g *= 2.0;
+                    }
+                }
+                out.push_back((float)(0.3 * g * rng.gauss()));
+            }
+            return out;
+        };
+        CwDecoder pumped(48000.0, 650.0, 20.0);
+        pumped.setAutoWpm(true);
+        CHECK(decode(pumped, noiseAudio(99, false)).empty());
+        CHECK(pumped.estimatedWpm() == 0.0);
+        CwDecoder crashes(48000.0, 650.0, 20.0);
+        crashes.setAutoWpm(true);
+        CHECK(decode(crashes, noiseAudio(4242, true)).empty());
+        CHECK(crashes.estimatedWpm() == 0.0);
     }
 }

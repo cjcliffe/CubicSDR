@@ -10,6 +10,7 @@
 #include <imgui.h>
 
 #include <cfloat>
+#include <cstdio>
 #include <map>
 #include <set>
 
@@ -21,6 +22,8 @@ struct PopupEntry {
     HoverTip tip;
     double shownS = 0.0;
     bool hadContent = false;
+    float lastW = 0.0f;
+    float lastH = 0.0f;
 };
 
 struct PopupRect {
@@ -60,7 +63,7 @@ HoverTip tipForSnapshot(const DemodSinkSnapshot &snap) {
 
 } // namespace
 
-void drawDemodPopups(float /*ww*/, float /*wh*/, double nowS) {
+void drawDemodPopups(float ww, float wh, double nowS) {
     popupRects.clear();
     if (!GetCubicSDR().getConfig()->getShowDemodPopups()) {
         popupEntries.clear();
@@ -112,16 +115,49 @@ void drawDemodPopups(float /*ww*/, float /*wh*/, double nowS) {
         if (alpha > 1.0f) {
             alpha = 1.0f;
         }
+        float posX = anchor.x;
+        float posY = anchor.yTop;
+        if (entry.lastW > 0.0f && entry.lastH > 0.0f) {
+            const float pad = 6.0f;
+            for (int pass = 0; pass < 8; pass++) {
+                float x0 = posX - entry.lastW * 0.5f;
+                float x1 = posX + entry.lastW * 0.5f;
+                float y0 = posY - entry.lastH;
+                float y1 = posY;
+                bool moved = false;
+                for (size_t r = 0; r < popupRects.size(); r++) {
+                    if (x0 < popupRects[r].x1 + pad && x1 > popupRects[r].x0 - pad
+                        && y0 < popupRects[r].y1 + pad && y1 > popupRects[r].y0 - pad) {
+                        posY = popupRects[r].y0 - pad;
+                        moved = true;
+                        break;
+                    }
+                }
+                if (!moved) {
+                    break;
+                }
+            }
+            if (posY > wh - 8.0f) {
+                posY = wh - 8.0f;
+            }
+            if (posY < entry.lastH + 8.0f) {
+                posY = entry.lastH + 8.0f;
+            }
+        }
         ImVec2 rmin(0.0f, 0.0f);
         ImVec2 rmax(0.0f, 0.0f);
         ImGui::PushID(demods[i].get());
-        drawCardBox("##demodpopup", ImVec2(anchor.x, anchor.yTop), ImVec2(0.5f, 1.0f), alpha,
+        char popupId[48];
+        std::snprintf(popupId, sizeof(popupId), "##demodpopup_%p", (void *)demods[i].get());
+        drawCardBox(popupId, ImVec2(posX, posY), ImVec2(0.5f, 1.0f), alpha,
             entry.tip, nullptr,
             ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove
                 | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse
                 | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing,
             &rmin, &rmax);
         ImGui::PopID();
+        entry.lastW = rmax.x - rmin.x;
+        entry.lastH = rmax.y - rmin.y;
         PopupRect rect;
         rect.x0 = rmin.x;
         rect.y0 = rmin.y;
