@@ -493,7 +493,6 @@ SET (cubicsdr_sources
     external/ft8lib/ft8/constants.c
     external/ft8lib/ft8/crc.c
     external/ft8lib/ft8/decode.c
-    external/ft8lib/ft8/encode.c
     external/ft8lib/ft8/ldpc.c
     external/ft8lib/ft8/message.c
     external/ft8lib/ft8/text.c

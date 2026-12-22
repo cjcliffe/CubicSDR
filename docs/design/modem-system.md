@@ -14,6 +14,7 @@ ModemBase (empty base)
         +-- ModemAnalog (analog base, float audio output)
         |     +-- ModemFM, ModemNBFM, ModemAM, ModemCW
         |     +-- ModemLSB, ModemUSB, ModemDSB
+        |     +-- ModemFT8 (soundcard category)
         |
         +-- ModemDigital (digital base, symbol output)
         |     +-- ModemAPSK, ModemASK, ModemBPSK, ModemDPSK
@@ -144,6 +145,7 @@ Squelch is computed within `DemodulatorThread`, with one exception: FM, FMS, and
 - Output leveling (`buildAudioOutput` with autoGain) runs a peak-follower AGC with fast attack and slow release and a bounded gain ceiling (AM, DSB, LSB, USB; FM/NBFM bypass it, CW runs the same follower on a tone-detector level)
 - Only ModemFMStereo and ModemIQ produce stereo output (`channels = 2`); all others are mono
 - DSP approaches vary significantly: FM uses `freqdem_demodulate_block`, AM uses manual envelope detection (`sqrt(I*I+Q*Q)` + DC blocker, not `ampmodem`), DSB uses `ampmodem`, SSB uses NCO frequency shift + IIR lowpass + Hilbert transform, CW uses complex input resampling + NCO + Hilbert, FM Stereo has a full PLL-based MPX stereo decoder
+- FT8 reuses the USB SSB chain for audio while a slot engine decodes messages from pre-gain channel audio on a worker thread
 
 ### FM Stereo Decoder
 
@@ -179,7 +181,7 @@ Re-clicking the active type in the demod selector resets it: the saved per-type 
 
 Most modems expose no configurable parameters. The following override `getSettings()`:
 
-**Analog:** ModemCW (offset, sideband, auto gain, gain), ModemFMStereo (de-emphasis time constant, 75us default).
+**Analog:** ModemCW (offset, sideband, auto gain, gain), ModemFMStereo (de-emphasis time constant, 75us default), ModemFT8 (decode toggle, FT8/FT4 mode).
 
 **Digital:** ModemAPSK, ModemASK, ModemDPSK, ModemPSK, ModemQAM, ModemSQAM (constellation size); ModemFSK (bits/symbol, symbols/second, bandwidth); ModemGMSK (filter delay, samples/symbol, excess bandwidth).
 
@@ -187,7 +189,7 @@ Settings that change the liquid-dsp constellation size take effect in place via 
 
 ## Available Modems
 
-### Analog (9: 7 ModemAnalog subclasses + 2 direct Modem subclasses)
+### Analog
 
 | Name | Class | File | Default Rate |
 |------|-------|------|-------------|
@@ -196,6 +198,7 @@ Settings that change the liquid-dsp constellation size take effect in place via 
 | FM Stereo | `ModemFMStereo` | `src/modules/modem/analog/ModemFMStereo.cpp` | 200000 |
 | AM | `ModemAM` | `src/modules/modem/analog/ModemAM.cpp` | 6000 |
 | CW | `ModemCW` | `src/modules/modem/analog/ModemCW.cpp` | 500 |
+| FT8 | `ModemFT8` | `src/modules/modem/soundcard/ModemFT8.cpp` | 12000 |
 | LSB | `ModemLSB` | `src/modules/modem/analog/ModemLSB.cpp` | 5400 |
 | USB | `ModemUSB` | `src/modules/modem/analog/ModemUSB.cpp` | 5400 |
 | DSB | `ModemDSB` | `src/modules/modem/analog/ModemDSB.cpp` | 5400 |
@@ -242,7 +245,7 @@ Note: `ModemFMStereo` and `ModemIQ` inherit directly from `Modem`, not from `Mod
 
 To add a new modem type:
 
-1. Create `src/modules/modem/analog/ModemXXX.h` and `.cpp` (or `digital/`)
+1. Create `src/modules/modem/analog/ModemXXX.h` and `.cpp` (or `digital/`, or `soundcard/` for audio-carried modes)
 2. Inherit from `ModemAnalog` or `ModemDigital`
 3. Implement the pure virtual methods: `getType()`, `getName()`, `checkSampleRate()`, `buildKit()`, `disposeKit()`, `demodulate()`
 4. If the modem needs custom kit state, define a `ModemKitXXX` subclass in the header (inherit from `ModemKitAnalog`, `ModemKitDigital`, or `ModemKit` as appropriate)
