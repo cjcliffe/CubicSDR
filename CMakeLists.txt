@@ -488,6 +488,18 @@ SET (cubicsdr_sources
     src/modules/modem/analog/ModemIQ.cpp
     src/modules/modem/analog/ModemLSB.cpp
     src/modules/modem/analog/ModemUSB.cpp
+    src/modules/modem/soundcard/ModemFT8.cpp
+    src/modules/modem/soundcard/Ft8Slot.cpp
+    external/ft8lib/ft8/constants.c
+    external/ft8lib/ft8/crc.c
+    external/ft8lib/ft8/decode.c
+    external/ft8lib/ft8/encode.c
+    external/ft8lib/ft8/ldpc.c
+    external/ft8lib/ft8/message.c
+    external/ft8lib/ft8/text.c
+    external/ft8lib/common/monitor.c
+    external/ft8lib/fft/kiss_fft.c
+    external/ft8lib/fft/kiss_fftr.c
     src/audio/AudioThread.cpp
     src/audio/AudioMixer.cpp
     src/audio/AudioSinkThread.cpp
@@ -593,6 +605,8 @@ SET (cubicsdr_headers
     src/modules/modem/analog/ModemIQ.h
     src/modules/modem/analog/ModemLSB.h
     src/modules/modem/analog/ModemUSB.h
+    src/modules/modem/soundcard/ModemFT8.h
+    src/modules/modem/soundcard/Ft8Slot.h
     src/audio/AudioThread.h
     src/audio/AudioSinkThread.h
     src/audio/AudioSinkFileThread.h
@@ -677,6 +691,7 @@ ENDIF()
 SOURCE_GROUP("Demodulator" REGULAR_EXPRESSION "src/demod/${REG_EXT}")
 SOURCE_GROUP("Modem" REGULAR_EXPRESSION "src/modules/modem/${REG_EXT}")
 SOURCE_GROUP("Modem\\Analog" REGULAR_EXPRESSION "src/modules/modem/analog/${REG_EXT}")
+SOURCE_GROUP("Modem\\Soundcard" REGULAR_EXPRESSION "src/modules/modem/soundcard/${REG_EXT}")
 IF(ENABLE_DIGITAL_LAB)
 SOURCE_GROUP("Modem\\Digital" REGULAR_EXPRESSION "src/modules/modem/digital/${REG_EXT}")
 ENDIF()
@@ -694,6 +709,7 @@ list(APPEND CUBICSDR_INCLUDE_DIRS
     ${PROJECT_SOURCE_DIR}/src/modules/modem
     ${PROJECT_SOURCE_DIR}/src/modules/modem/digital
     ${PROJECT_SOURCE_DIR}/src/modules/modem/analog
+    ${PROJECT_SOURCE_DIR}/src/modules/modem/soundcard
     ${PROJECT_SOURCE_DIR}/src/audio
     ${PROJECT_SOURCE_DIR}/src/util
     ${PROJECT_SOURCE_DIR}/src/viewmodel
@@ -702,6 +718,7 @@ list(APPEND CUBICSDR_INCLUDE_DIRS
     ${PROJECT_SOURCE_DIR}/src/ui
     ${PROJECT_SOURCE_DIR}/src/rig
     ${PROJECT_SOURCE_DIR}/src
+    ${PROJECT_SOURCE_DIR}/external/ft8lib
     ${tinyxml2_SOURCE_DIR}
 )
 

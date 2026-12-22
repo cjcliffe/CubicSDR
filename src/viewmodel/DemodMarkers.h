@@ -70,7 +70,7 @@ inline float markerX(long long freqHz, long long viewCenterHz, long long viewSpa
 }
 
 inline Sideband sidebandForType(const std::string &demodType) {
-    if (demodType == "USB") {
+    if (demodType == "USB" || demodType == "FT8") {
         return Sideband::UpperOnly;
     }
     if (demodType == "LSB") {

@@ -20,6 +20,7 @@ TEST_SUITE("DemodMarkers") {
 
     TEST_CASE("sideband follows the demodulator type") {
         CHECK(sidebandForType("USB") == Sideband::UpperOnly);
+    CHECK(sidebandForType("FT8") == Sideband::UpperOnly);
         CHECK(sidebandForType("LSB") == Sideband::LowerOnly);
         CHECK(sidebandForType("FM") == Sideband::Both);
         CHECK(sidebandForType("") == Sideband::Both);

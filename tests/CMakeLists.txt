@@ -68,6 +68,7 @@ add_executable(cubicsdr_tests
     ${PROJECT_SOURCE_DIR}/external/ft8lib/common/monitor.c
     ${PROJECT_SOURCE_DIR}/external/ft8lib/fft/kiss_fft.c
     ${PROJECT_SOURCE_DIR}/external/ft8lib/fft/kiss_fftr.c
+    ${PROJECT_SOURCE_DIR}/src/modules/modem/soundcard/Ft8Slot.cpp
     ${PROJECT_SOURCE_DIR}/src/util/Gradient.cpp
     ${PROJECT_SOURCE_DIR}/src/util/DataTree.cpp
     ${PROJECT_SOURCE_DIR}/src/util/Timer.cpp
