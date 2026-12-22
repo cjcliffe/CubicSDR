@@ -14,6 +14,7 @@
 
 #include "Utf8.h"
 #include "imgui_bgfx.h"
+#include "FontScale.h"
 #include "PanelView.h"
 
 bool decodePngRgba(const void *png, size_t pngSize, std::vector<uint8_t> &rgba, unsigned &w,
@@ -107,20 +108,25 @@ inline void drawCardBox(const char *id, const ImVec2 &pos, const ImVec2 &pivot, 
     bool haveBody = !tip.body.empty();
     bool haveRows = !tip.rows.empty();
     bool haveFooter = footer != nullptr && footer[0] != '\0';
-    ImGui::PushFont(imguiSansFont(), 18.0f);
+    const float fs = (float)FontScale::getScaleFactor();
+    const float titlePx = 16.0f * fs;
+    const float bodyPx = 14.0f * fs;
+    const float rowsPx = 13.0f * fs;
+    const float footerPx = 12.0f * fs;
+    ImGui::PushFont(imguiSansFont(), titlePx);
     ImVec2 titleSize = haveTitle ? ImGui::CalcTextSize(tip.title.c_str()) : ImVec2(0.0f, 0.0f);
     ImGui::PopFont();
-    ImGui::PushFont(imguiSansFont(), 16.0f);
+    ImGui::PushFont(imguiSansFont(), bodyPx);
     ImVec2 bodySize = haveBody ? ImGui::CalcTextSize(tip.body.c_str()) : ImVec2(0.0f, 0.0f);
     ImGui::PopFont();
-    ImGui::PushFont(imguiSansFont(), 13.0f);
+    ImGui::PushFont(imguiSansFont(), footerPx);
     ImVec2 footerSize = haveFooter ? ImGui::CalcTextSize(footer) : ImVec2(0.0f, 0.0f);
     ImGui::PopFont();
     float padX = 14.0f;
     float padY = 10.0f;
     float keysColW = 0.0f;
     if (haveRows) {
-        ImGui::PushFont(imguiSansFont(), 15.0f);
+        ImGui::PushFont(imguiSansFont(), rowsPx);
         for (const HoverTipRow &row : tip.rows) {
             ImVec2 ks = ImGui::CalcTextSize(row.keys.c_str());
             if (ks.x > keysColW) {
@@ -149,20 +155,20 @@ inline void drawCardBox(const char *id, const ImVec2 &pos, const ImVec2 &pivot, 
         boxW = maxBoxW;
     }
     float contentW = boxW - padX * 2.0f;
-    ImGui::PushFont(imguiSansFont(), 18.0f);
+    ImGui::PushFont(imguiSansFont(), titlePx);
     float titleH = haveTitle ? ImGui::CalcTextSize(tip.title.c_str(), nullptr, false, contentW).y : 0.0f;
     ImGui::PopFont();
-    ImGui::PushFont(imguiSansFont(), 16.0f);
+    ImGui::PushFont(imguiSansFont(), bodyPx);
     float bodyH = haveBody ? ImGui::CalcTextSize(tip.body.c_str(), nullptr, false, contentW).y : 0.0f;
     ImGui::PopFont();
-    ImGui::PushFont(imguiSansFont(), 13.0f);
+    ImGui::PushFont(imguiSansFont(), footerPx);
     float footerH = haveFooter ? ImGui::CalcTextSize(footer, nullptr, false, contentW).y : 0.0f;
     ImGui::PopFont();
     float rowsH = 0.0f;
     const float rowGapY = 2.0f;
     std::vector<float> rowH;
     if (haveRows) {
-        ImGui::PushFont(imguiSansFont(), 15.0f);
+        ImGui::PushFont(imguiSansFont(), rowsPx);
         float actionW = contentW - keysColW - rowGapX;
         if (actionW < 40.0f) {
             actionW = 40.0f;
@@ -203,7 +209,7 @@ inline void drawCardBox(const char *id, const ImVec2 &pos, const ImVec2 &pivot, 
     bool begun = ImGui::Begin(id, nullptr, flags);
     if (begun) {
         if (haveTitle) {
-            ImGui::PushFont(imguiSansFont(), 18.0f);
+            ImGui::PushFont(imguiSansFont(), titlePx);
             ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32(255, 255, 255, 255));
             ImGui::TextWrapped("%s", tip.title.c_str());
             ImGui::PopStyleColor();
@@ -211,7 +217,7 @@ inline void drawCardBox(const char *id, const ImVec2 &pos, const ImVec2 &pivot, 
             ImGui::Spacing();
         }
         if (haveBody) {
-            ImGui::PushFont(imguiSansFont(), 16.0f);
+            ImGui::PushFont(imguiSansFont(), bodyPx);
             ImGui::TextWrapped("%s", tip.body.c_str());
             ImGui::PopFont();
             ImGui::Spacing();
@@ -219,7 +225,7 @@ inline void drawCardBox(const char *id, const ImVec2 &pos, const ImVec2 &pivot, 
         if (haveRows) {
             float baseX = ImGui::GetCursorPosX();
             float y = ImGui::GetCursorPosY();
-            ImGui::PushFont(imguiSansFont(), 15.0f);
+            ImGui::PushFont(imguiSansFont(), rowsPx);
             for (size_t i = 0; i < tip.rows.size(); i++) {
                 const HoverTipRow &row = tip.rows[i];
                 ImVec2 ks = ImGui::CalcTextSize(row.keys.c_str());
@@ -241,7 +247,7 @@ inline void drawCardBox(const char *id, const ImVec2 &pos, const ImVec2 &pivot, 
             ImGui::Spacing();
         }
         if (haveFooter) {
-            ImGui::PushFont(imguiSansFont(), 13.0f);
+            ImGui::PushFont(imguiSansFont(), footerPx);
             ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32(150, 150, 160, 255));
             ImGui::TextWrapped("%s", footer);
             ImGui::PopStyleColor();

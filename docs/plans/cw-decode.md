@@ -118,6 +118,9 @@ without rebuilding.
 
 - Display surface: live card with WPM title plus finished lines
   through the existing sink, popup, and history; no new UI.
+  Popup windows carry per-demod identities so concurrent text
+  popups render separately, stagger vertically when they would
+  overlap, and size their text near the bookmark font.
 - Tap point: pre-gain mono audio, immune to AGC and volume.
 - Pure-C++ model under test; liquid-dsp stays in the modem.
 - CW text survives retune; the decoder restarts.
