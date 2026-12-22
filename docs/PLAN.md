@@ -37,6 +37,7 @@ Design documents covering the system architecture are in [docs/design/](design/)
 | [CW (Morse) Decoding and Display](plans/cw-decode.md) | Low | Engine merged; hardening units on top | FM Stereo RDS Decoding and Display |
 | [FT8 Decoding and Display](plans/ft8-decode.md) | Medium | Vendor, modem, slot engine, display, verify | CW (Morse) Decoding and Display |
 | [Decoder Library Survey](plans/decoder-libs.md) | Low | Verify, spike two integrations, select next mode | FT8 Decoding and Display |
+| [WSPR Decoding and Display](plans/wspr-decode.md) | Medium | Vendor, modem, slot engine, display, verify | Decoder Library Survey |
 
 ## Source Fixes & Documentation
 
@@ -59,3 +60,4 @@ Execute in this order to minimize risk and satisfy dependencies:
 3. **CW (Morse) Decoding and Display** — Engine merged; hardening lands on top
 4. **FT8 Decoding and Display** — Spiked; vendor and units sequenced above
 5. **Decoder Library Survey** — Research; picks the next decoder after FT8
+6. **WSPR Decoding and Display** — First selection out of the survey; Fano-only engine behind the modem interface
