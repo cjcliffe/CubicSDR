@@ -11,6 +11,7 @@
 #include "ui/imgui/imgui_draw_util.h"
 #include "CubicSDR.h"
 #include "AppFrame.h"
+#include "DemodMarkers.h"
 #include "FontScale.h"
 #include "Frequency.h"
 #include "StringUtil.h"
@@ -1522,10 +1523,10 @@ void BookmarkCanvas::drawView(const BgfxEdges &edges, float /*mx*/, float my) {
             std::string preview = modeFor(selPtr->token, selPtr->type);
             if (ImGui::BeginCombo("##bmmode", preview.c_str())) {
                 comboOpen = true;
-                const char *modes[] = {"FM", "FMS", "NBFM", "AM", "CW", "LSB", "USB", "DSB", "I/Q", "FT8"};
-                for (size_t m = 0; m < 10; m++) {
+                const std::vector<std::string> &modes = DemodMarkers::demodTypeList();
+                for (size_t m = 0; m < modes.size(); m++) {
                     bool isCurrent = preview == modes[m];
-                    if (ImGui::Selectable(modes[m], isCurrent)) {
+                    if (ImGui::Selectable(modes[m].c_str(), isCurrent)) {
                         commitMode(modes[m]);
                     }
                     if (isCurrent) {

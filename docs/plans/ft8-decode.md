@@ -41,17 +41,17 @@ logging.
    categories, a mode-picker entry with a voice-width channel,
    decode-toggle and FT8/FT4-mode settings, and audio
    pass-through as a confidence monitor.
-3. Build the slot engine: resample channel audio to the
-   library's feed rate, accumulate waterfall blocks across each
-   slot on a wall-clock-aligned timer, and decode on a worker
-   thread at slot end (candidate search, LDPC attempts,
-   duplicate suppression, callsign-hash table), keeping DSP
-   callbacks free of burst CPU.
-4. Display through the existing sink: latest message plus count
-   in the live card, every decoded message as a history line. No
-   new UI unless live use proves the prose-oriented display
-   wrong for message bursts, in which case a message-list panel
-   becomes its own unit.
+3. Build the slot engine: feed channel audio at its native
+   rate, accumulate waterfall blocks across each slot on a
+   wall-clock-aligned timer, and decode on a worker thread at
+   slot end (candidate search, LDPC attempts, duplicate
+   suppression, callsign-hash table), keeping DSP callbacks
+   free of burst CPU.
+4. Display through the existing sink: recent messages as popup
+   lines, every decoded message as a history line with blank
+   separators between slot batches. No new UI unless live use
+   proves the prose-oriented display wrong for message bursts,
+   in which case a message-list panel becomes its own unit.
 5. Verify with library-generated round-trip vectors in the
    doctest suite plus live band checks, and confirm CI.
 
@@ -68,8 +68,8 @@ dropouts.
 - `external/ft8lib`: vendored decoder plus patch notes.
 - `soundcard/ModemFT8`: modem, slot engine, worker, settings.
 - Mode picker registration; test registration.
-- `ModemTextSink.h` only if message display outgrows cards and
-  lines.
+- `ModemTextSink.h`: explicit history writes plus batch
+  separators, with popup output no longer auto-recording.
 
 ## Risks
 
@@ -92,6 +92,6 @@ off-switch without rebuilding.
 
 - New `soundcard/` modem category for audio-carried modes.
 - Vendor route over clean-room implementation.
-- Library feed rate with resampling at the modem.
+- Native channel rate into the library with no resampling.
 - Wall-clock-aligned slots decoded on a worker thread.
 - Existing sink, popup, and history for display first.

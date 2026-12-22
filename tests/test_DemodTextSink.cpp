@@ -85,10 +85,10 @@ TEST_SUITE("DemodTextSink") {
         cfg.keepHistory = true;
         cfg.historyCap = 2;
         sink.configure(cfg);
-        sink.writeLine("a");
-        sink.writeLine("a");
-        sink.writeLine("b");
-        sink.writeLine("c");
+        sink.writeHistory("a");
+        sink.writeHistory("a");
+        sink.writeHistory("b");
+        sink.writeHistory("c");
         std::vector<DemodHistoryEntry> kept = sink.history();
         REQUIRE(kept.size() == 2);
         CHECK(kept[0].text == "b");
@@ -96,7 +96,31 @@ TEST_SUITE("DemodTextSink") {
         CHECK(kept[1].seq == kept[0].seq + 1);
     }
 
-    TEST_CASE("history flattens cards and skips repeats") {
+    TEST_CASE("history separators split batches without touching lines") {
+        DemodTextSink sink;
+        DemodSinkConfig cfg;
+        cfg.keepHistory = true;
+        sink.configure(cfg);
+        sink.writeLine("a");
+        sink.writeHistory("a");
+        sink.writeLine("b");
+        sink.writeHistory("b");
+        sink.writeHistorySeparator();
+        sink.writeHistorySeparator();
+        sink.writeLine("c");
+        sink.writeHistory("c");
+        std::vector<DemodHistoryEntry> kept = sink.history();
+        REQUIRE(kept.size() == 4);
+        CHECK(kept[0].text == "a");
+        CHECK(kept[1].text == "b");
+        CHECK(kept[2].text.empty());
+        CHECK(kept[3].text == "c");
+        DemodSinkSnapshot snap = sink.snapshot();
+        REQUIRE(snap.lines.size() == 3);
+        CHECK(snap.lines[2] == "c");
+    }
+
+    TEST_CASE("history takes explicit writes and skips repeats") {
         DemodTextSink sink;
         DemodSinkConfig cfg;
         cfg.keepHistory = true;
@@ -107,6 +131,9 @@ TEST_SUITE("DemodTextSink") {
         card.rows.push_back({"PI", "0xD316"});
         sink.writeCard(card);
         sink.writeCard(card);
+        CHECK(sink.history().empty());
+        sink.writeHistory(card.flatten());
+        sink.writeHistory(card.flatten());
         std::vector<DemodHistoryEntry> kept = sink.history();
         REQUIRE(kept.size() == 1);
         CHECK(kept[0].text.find("PS") != std::string::npos);
@@ -117,6 +144,7 @@ TEST_SUITE("DemodTextSink") {
     TEST_CASE("history off by default") {
         DemodTextSink sink;
         sink.writeLine("a");
+        sink.writeHistory("h");
         DemodCard card;
         card.title = "t";
         sink.writeCard(card);
@@ -171,6 +199,7 @@ TEST_SUITE("DemodTextSink") {
         cfg.keepHistory = true;
         sink.configure(cfg);
         sink.writeLine("a");
+        sink.writeHistory("h");
         DemodCard card;
         card.title = "t";
         sink.writeCard(card);
@@ -190,6 +219,7 @@ TEST_SUITE("DemodTextSink") {
         auto hammer = [&sink](int base) {
             for (int i = 0; i < 500; i++) {
                 sink.writeLine("w" + std::to_string(base + i));
+                sink.writeHistory("h" + std::to_string(base + i));
             }
         };
         std::thread a(hammer, 0);
@@ -201,11 +231,10 @@ TEST_SUITE("DemodTextSink") {
         CHECK(sink.hasContent());
     }
 
-    TEST_CASE("cards can stay out of the history") {
+    TEST_CASE("popup writes stay out of the history") {
         DemodTextSink sink;
         DemodSinkConfig cfg;
         cfg.keepHistory = true;
-        cfg.recordCards = false;
         sink.configure(cfg);
         DemodCard card;
         card.body = "CQ C";
@@ -213,9 +242,7 @@ TEST_SUITE("DemodTextSink") {
         card.body = "CQ CQ";
         sink.writeCard(card);
         sink.writeLine("CQ CQ");
-        std::vector<DemodHistoryEntry> kept = sink.history();
-        REQUIRE(kept.size() == 1);
-        CHECK(kept[0].text == "CQ CQ");
+        CHECK(sink.history().empty());
         CHECK(sink.snapshot().card.body == "CQ CQ");
     }
 
@@ -235,13 +262,13 @@ TEST_SUITE("DemodTextSink") {
         DemodTextSink sink;
         DemodSinkConfig cfg;
         cfg.keepHistory = true;
-        cfg.recordCards = false;
         cfg.clearOnRetune = false;
         sink.configure(cfg);
         DemodCard card;
         card.body = "TEST";
         sink.writeCard(card);
         sink.writeLine("TEST");
+        sink.writeHistory("TEST");
         unsigned long long rev = sink.revision();
         sink.retune();
         CHECK(sink.generation() == 1);

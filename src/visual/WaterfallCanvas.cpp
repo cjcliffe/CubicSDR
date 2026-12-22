@@ -967,6 +967,7 @@ void WaterfallCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
 
     int currentBandwidth = (int)getBandwidth();
     std::string last_type = GetCubicSDR().getDemodMgr().getLastDemodulatorType();
+    DemodMarkers::Sideband lastSideband = DemodMarkers::sidebandForType(last_type);
     int viewW = (int)wsize.x;
     int viewH = (int)wsize.y;
 
@@ -993,7 +994,7 @@ void WaterfallCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
                 paintIsNew ? currentTheme->waterfallHighlight : currentTheme->waterfallDestroy,
                 viewW, viewH, 0.0f);
 
-            if ((last_type == "LSB" || last_type == "USB") && leftDown) {
+            if (lastSideband != DemodMarkers::Sideband::Both && leftDown) {
                 centerPos = mx01;
                 float p1 = centerPos;
                 float p2 = centerPos - width;
@@ -1008,8 +1009,8 @@ void WaterfallCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
                                             : packColor(currentTheme->waterfallHover.r,
                                                   currentTheme->waterfallHover.g, currentTheme->waterfallHover.b,
                                                   0.51f);
-                float w1 = last_type == "USB" ? 2.0f : 1.0f;
-                float w2 = last_type == "LSB" ? 2.0f : 1.0f;
+                float w1 = lastSideband == DemodMarkers::Sideband::UpperOnly ? 2.0f : 1.0f;
+                float w2 = lastSideband == DemodMarkers::Sideband::LowerOnly ? 2.0f : 1.0f;
                 f.dl->PushTexture(imguiAdditiveTexture());
                 f.dl->AddLine(ImVec2(f.nx((p1 - 0.5f) * 2.0f), f.ny(1.0f)),
                     ImVec2(f.nx((p1 - 0.5f) * 2.0f), f.ny(-1.0f)), rangeCol, w1);
@@ -1052,11 +1053,11 @@ void WaterfallCanvas::drawView(const BgfxEdges &edges, float mx, float my) {
                 float cx = f.nx((mx01 - 0.5f) * 2.0f);
                 f.dl->PushTexture(imguiAdditiveTexture());
                 f.dl->AddLine(ImVec2(cx, f.ny(1.0f)), ImVec2(cx, f.ny(-1.0f)), selCol, 1.0f);
-                if (last_type != "USB") {
+                if (lastSideband != DemodMarkers::Sideband::UpperOnly) {
                     f.dl->AddLine(ImVec2(f.nx((mx01 - 0.5f) * 2.0f - ofs), f.ny(1.0f)),
                         ImVec2(f.nx((mx01 - 0.5f) * 2.0f - ofs), f.ny(-1.0f)), selCol, 1.0f);
                 }
-                if (last_type != "LSB") {
+                if (lastSideband != DemodMarkers::Sideband::LowerOnly) {
                     f.dl->AddLine(ImVec2(f.nx((mx01 - 0.5f) * 2.0f + ofs), f.ny(1.0f)),
                         ImVec2(f.nx((mx01 - 0.5f) * 2.0f + ofs), f.ny(-1.0f)), selCol, 1.0f);
                 }

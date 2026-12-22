@@ -4,10 +4,9 @@
 #include "ModemFT8.h"
 
 #include <chrono>
-#include <cmath>
 #include <cstdio>
 
-ModemFT8::ModemFT8() : ModemAnalog(), mDecode(true), mMode(0), workerStop(false), lastSlot(-1), lastRate(0), lastFt4(false), decodeIdle(true) {
+ModemFT8::ModemFT8() : ModemAnalog(), mDecode(true), mMode(0), workerStop(false), lastSlot(-1), lastRate(0), lastFt4(false), decodeIdle(true), mSinkGen(0) {
     ssbFilt = iirfilt_crcf_create_lowpass(6, 0.25);
     ssbShift = nco_crcf_create(LIQUID_NCO);
     nco_crcf_set_frequency(ssbShift, (float)((2.0 * M_PI) * 0.24));
@@ -74,6 +73,11 @@ void ModemFT8::demodulate(ModemKit *kit, ModemIQData *input, AudioThreadInput *a
         slot.reset();
     } else {
         decodeIdle = false;
+        if (textSink != nullptr && textSink->generation() != mSinkGen) {
+            mSinkGen = textSink->generation();
+            slot.reset();
+            slotQueue.flush();
+        }
         bool ft4 = mMode.load() == 1;
         int rate = (int)kit->sampleRate;
         if (rate != lastRate || ft4 != lastFt4) {
@@ -122,14 +126,12 @@ void ModemFT8::decodeWorker() {
         long long daySecs = data->slotUnix % 86400;
         for (auto &message : messages) {
             char line[128];
-            snprintf(line, sizeof(line), "%02d:%02d:%02d %dHz %s", (int)(daySecs / 3600), (int)((daySecs / 60) % 60),
-                (int)(daySecs % 60), (int)std::lround(message.freqHz), message.text.c_str());
+            snprintf(line, sizeof(line), "%02d:%02d:%02dZ %s", (int)(daySecs / 3600), (int)((daySecs / 60) % 60),
+                (int)(daySecs % 60), message.text.c_str());
             textSink->writeLine(line);
+            textSink->writeHistory(line);
         }
-        DemodCard card;
-        card.title = mMode.load() == 1 ? "FT4" : "FT8";
-        card.body = messages.back().text;
-        textSink->writeCard(card);
+        textSink->writeHistorySeparator();
     }
 }
 
@@ -201,10 +203,9 @@ void ModemFT8::setTextSink(DemodTextSink *sink) {
     Modem::setTextSink(sink);
     if (sink != nullptr) {
         DemodSinkConfig config;
-        config.maxLines = 1;
+        config.maxLines = 8;
         config.keepHistory = true;
-        config.recordCards = false;
-        config.clearOnRetune = true;
+        config.clearOnRetune = false;
         sink->configure(config);
     }
 }

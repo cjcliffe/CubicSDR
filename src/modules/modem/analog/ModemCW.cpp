@@ -164,7 +164,6 @@ void ModemCW::setTextSink(DemodTextSink *sink) {
         DemodSinkConfig config;
         config.maxLines = 1;
         config.keepHistory = true;
-        config.recordCards = false;
         config.clearOnRetune = false;
         sink->configure(config);
     }
@@ -390,6 +389,7 @@ void ModemCW::commitLine() {
     }
     if (!mLine.empty()) {
         textSink->writeLine(mLine);
+        textSink->writeHistory(mLine);
     }
     mLine.clear();
 }

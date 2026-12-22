@@ -48,4 +48,5 @@ private:
     int lastRate;
     bool lastFt4;
     bool decodeIdle;
+    unsigned long long mSinkGen;
 };

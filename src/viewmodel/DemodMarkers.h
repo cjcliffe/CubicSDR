@@ -9,6 +9,7 @@
 
 #include <cmath>
 #include <string>
+#include <vector>
 
 #include "visual/ColorTheme.h"
 
@@ -81,6 +82,11 @@ inline Sideband sidebandForType(const std::string &demodType) {
 
 inline std::string demodTypeLabel(const std::string &type, bool locked) {
     return locked ? type + " Lock" : type;
+}
+
+inline const std::vector<std::string> &demodTypeList() {
+    static const std::vector<std::string> types = {"FM", "FMS", "NBFM", "AM", "CW", "FT8", "LSB", "USB", "DSB", "I/Q"};
+    return types;
 }
 
 inline std::string freqLabelText(long long freqHz) {
