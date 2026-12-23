@@ -1549,7 +1549,7 @@ def build_libusb_linux(prefix, jobs, from_source, dry_run=False):
                          "/usr/local/include/libusb-1.0/libusb.h"])
     if header and not from_source:
         log("using system libusb")
-        lib = sys_lib(["/usr/lib/x86_64-linux-gnu/libusb-1.0.so",
+        lib = first_glob(["/usr/lib/x86_64-linux-gnu/libusb-1.0.so",
                        "/usr/lib/aarch64-linux-gnu/libusb-1.0.so",
                        "/usr/local/lib/libusb-1.0.so",
                        "/usr/lib/libusb-1.0.so"])
@@ -1574,7 +1574,7 @@ def build_fftw_linux(prefix, jobs, from_source, dry_run=False):
                          "/usr/local/include/fftw3.h"])
     if header and not from_source:
         log("using system FFTW")
-        return os.path.dirname(header), sys_lib([
+        return os.path.dirname(header), first_glob([
             "/usr/lib/x86_64-linux-gnu/libfftw3f.so",
             "/usr/lib/aarch64-linux-gnu/libfftw3f.so",
             "/usr/local/lib/libfftw3f.so", "/usr/lib/libfftw3f.so"])
