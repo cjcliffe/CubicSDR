@@ -27,7 +27,7 @@ contents, API shape, and exact license terms are dive work.
 | [libm17](https://github.com/M17-Project/libm17) | M17 voice and data | VHF/UHF | C library, GPL-2.0, active | Sparse | Metadata only |
 | [dsdcc](https://github.com/f4exb/dsdcc) | D-STAR, DMR, YSF, P25, NXDN voice | VHF/UHF | C++ library, active; license file unchecked | Strong in metro areas | Metadata only |
 | [libacars](https://github.com/szpajder/libacars) | ACARS message payloads | VHF aviation | C library, MIT, active | Near airports | Metadata only; needs an MSK demod front end |
-| [minimodem](https://github.com/kamalmostafa/minimodem) | Bell 103/202, RTTY, TTY/TDD, SAME, Caller-ID | HF, telco | C program, stdio and file driven; license file unchecked | RTTY contests and met; SAME scheduled | Mode list from README |
+| [minimodem](https://github.com/kamalmostafa/minimodem) | Bell 103/202, RTTY, TTY/TDD, SAME, Caller-ID | HF, telco | C program, stdio and file driven, GPL-3.0 | RTTY contests and met; SAME scheduled | FSK core plus Baudot inspected; extraction shape confirmed; RTTY selected |
 | [libsstv](https://github.com/rimio/libsstv) | SSTV | HF | C++ library, MIT | Sporadic | Metadata only; needs image display |
 | [isobar](https://github.com/skgsara/isobar) | WEFAX | HF | C++ decoder with FLTK UI, GPL-3.0 | Round-the-clock schedules | Metadata only; separability and image display open |
 | [spandsp](https://github.com/freeswitch/spandsp) | Telco tones, fax, DTMF | Telco | C library, active; license file unchecked | None; wireline only | Metadata only |
@@ -98,7 +98,6 @@ demodulator channel the device can deliver.
 - License files for every NOASSERTION row before any vendoring.
 - multimon-ng: how much of `multimon.h`, filtering, and display
   glue a single `demod_*.c` file drags in.
-- minimodem: extract the FSK core or drive the program shape.
 - dsdcc, codec2, libm17, dab-cmdline: public API shape and
   MSVC build cleanliness.
 - libacars: pair with which MSK demodulator for a full VDL2
@@ -157,3 +156,5 @@ notes reflect what the spikes taught.
 - Application codebases are not vendoring sources.
 - Best-of-breed engines behind one modem interface.
 - Vendor snapshots carry a pinned version plus patch notes.
+- minimodem: extract the FSK core and reimplement the
+  receive loop in the engine.
