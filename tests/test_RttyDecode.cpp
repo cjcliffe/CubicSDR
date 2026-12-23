@@ -222,6 +222,24 @@ TEST_SUITE("RttyEngine") {
         CHECK(out == "RYRY");
     }
 
+    TEST_CASE("decodes oddball baud and shift") {
+        std::vector<unsigned char> codes = encodeText("RYRY");
+        std::vector<float> fast = synthRttyEx(codes, TEST_RATE, 135.0f, RTTY_MARK, RTTY_SPACE);
+        RttyEngine engine;
+        engine.setSampleRate(TEST_RATE);
+        engine.setBaud(135.0);
+        engine.setShiftHz(170.0);
+        engine.setMarkHz(RTTY_MARK);
+        CHECK(runEngine(engine, fast, 1000) == "RYRY");
+        std::vector<float> wide = synthRttyEx(codes, TEST_RATE, RTTY_BAUD, RTTY_MARK, 585.0f);
+        RttyEngine engineWide;
+        engineWide.setSampleRate(TEST_RATE);
+        engineWide.setBaud(RTTY_BAUD);
+        engineWide.setShiftHz(1000.0);
+        engineWide.setMarkHz(RTTY_MARK);
+        CHECK(runEngine(engineWide, wide, 1000) == "RYRY");
+    }
+
     TEST_CASE("silence and invalid tones stay silent") {
         RttyEngine fresh;
         std::string out;

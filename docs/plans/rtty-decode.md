@@ -90,5 +90,6 @@ off-switch without rebuilding.
 - Default settings follow the amateur narrow
   convention.
 - Signal autodetect (shift, baud, and reverse trial
-  over the confidence metric) follows the manual engine
-  as a separate unit; carrier detect ships in Unit 3.
+  over the confidence metric, covering values beyond
+  the dropdowns) follows the manual engine as a
+  separate unit; carrier detect ships in Unit 3.
