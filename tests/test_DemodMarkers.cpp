@@ -21,6 +21,7 @@ TEST_SUITE("DemodMarkers") {
     TEST_CASE("sideband follows the demodulator type") {
         CHECK(sidebandForType("USB") == Sideband::UpperOnly);
     CHECK(sidebandForType("FT8") == Sideband::UpperOnly);
+    CHECK(sidebandForType("WSPR") == Sideband::UpperOnly);
         CHECK(sidebandForType("LSB") == Sideband::LowerOnly);
         CHECK(sidebandForType("FM") == Sideband::Both);
         CHECK(sidebandForType("") == Sideband::Both);
@@ -164,10 +165,11 @@ TEST_SUITE("DemodMarkers") {
         CHECK(demodTypeLabel("USB", true) == "USB Lock");
     }
 
-    TEST_CASE("type list orders FT8 after CW without duplicates") {
+    TEST_CASE("type list orders weak-signal modes without duplicates") {
         const std::vector<std::string> &types = demodTypeList();
         REQUIRE(types.size() > 1);
         bool foundFt8 = false;
+        bool foundWspr = false;
         for (size_t i = 0; i < types.size(); i++) {
             CHECK(!types[i].empty());
             for (size_t j = i + 1; j < types.size(); j++) {
@@ -178,8 +180,14 @@ TEST_SUITE("DemodMarkers") {
                 REQUIRE(i > 0);
                 CHECK(types[i - 1] == "CW");
             }
+            if (types[i] == "WSPR") {
+                foundWspr = true;
+                REQUIRE(i > 0);
+                CHECK(types[i - 1] == "FT8");
+            }
         }
         CHECK(foundFt8);
+        CHECK(foundWspr);
     }
 
     TEST_CASE("degenerate views produce empty geometry") {
