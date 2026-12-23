@@ -81,6 +81,7 @@ add_executable(cubicsdr_tests
     ${PROJECT_SOURCE_DIR}/external/minimodem/minimodem/databits_baudot.c
     ${PROJECT_SOURCE_DIR}/src/modules/modem/soundcard/Ft8Slot.cpp
     ${PROJECT_SOURCE_DIR}/src/modules/modem/soundcard/WsprSlot.cpp
+    ${PROJECT_SOURCE_DIR}/src/modules/modem/soundcard/RttyEngine.cpp
     ${PROJECT_SOURCE_DIR}/src/util/Gradient.cpp
     ${PROJECT_SOURCE_DIR}/src/util/DataTree.cpp
     ${PROJECT_SOURCE_DIR}/src/util/Timer.cpp

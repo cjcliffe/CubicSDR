@@ -3,6 +3,8 @@
 
 #include "ModemRTTY.h"
 
+#include "RttyEngine.h"
+
 namespace {
 std::string formatBaud(int millibaud) {
     std::string out = std::to_string(millibaud / 1000);
@@ -18,7 +20,7 @@ std::string formatBaud(int millibaud) {
 }
 }
 
-ModemRTTY::ModemRTTY() : ModemAnalog(), mDecode(true), mBaudMill(45450), mShiftHz(170), mMarkHz(1585), mReverse(false), mUsos(true), decodeIdle(true) {
+ModemRTTY::ModemRTTY() : ModemAnalog(), mDecode(true), mBaudMill(45450), mShiftHz(170), mMarkHz(0), mReverse(false), mUsos(true), decodeIdle(true), mSinkGen(0) {
     ssbFilt = iirfilt_crcf_create_lowpass(6, 0.25);
     ssbShift = nco_crcf_create(LIQUID_NCO);
     nco_crcf_set_frequency(ssbShift, (float)((2.0 * M_PI) * 0.24));
@@ -72,16 +74,107 @@ void ModemRTTY::demodulate(ModemKit *kit, ModemIQData *input, AudioThreadInput *
         firhilbf_c2r_execute(c2rFilt, x, &lsb_discard, &demodOutputData[i]);
     }
 
-    if (!mDecode.load()) {
-        if (!decodeIdle && textSink != nullptr) {
-            textSink->clear();
-        }
-        decodeIdle = true;
-    } else {
-        decodeIdle = false;
-    }
+    decodeText((int)kit->sampleRate, demodOutputData.data(), bufSize);
 
     buildAudioOutput(akit, audioOut, true);
+}
+
+void ModemRTTY::decodeText(int sampleRate, const float *data, size_t count) {
+    if (textSink == nullptr) {
+        return;
+    }
+    if (!mDecode.load()) {
+        if (!decodeIdle) {
+            textSink->clear();
+            decodeIdle = true;
+        }
+        return;
+    }
+    decodeIdle = false;
+
+    if (textSink->generation() != mSinkGen) {
+        mSinkGen = textSink->generation();
+        mEngine.reset();
+        if (!textSink->hasContent()) {
+            mLine.clear();
+            mRecent.clear();
+            mCard = DemodCard();
+        }
+    }
+
+    mEngine.setSampleRate((double)sampleRate);
+    mEngine.setBaud((double)mBaudMill.load() / 1000.0);
+    mEngine.setShiftHz((double)mShiftHz.load());
+    mEngine.setMarkHz((double)mMarkHz.load());
+    mEngine.setReverse(mReverse.load());
+    mEngine.setUsos(mUsos.load());
+
+    bool hadCarrier = mEngine.carrier();
+    mDecoded.clear();
+    mEngine.process(data, count, mDecoded);
+    for (char c : mDecoded) {
+        appendDecoded(c);
+    }
+    if (hadCarrier && !mEngine.carrier()) {
+        commitLine();
+    }
+
+    if (mRecent.empty()) {
+        return;
+    }
+    DemodCard card;
+    card.title = "RTTY " + formatBaud(mBaudMill.load());
+    card.body = mRecent;
+    if (card != mCard) {
+        mCard = card;
+        textSink->writeCard(card);
+    }
+}
+
+void ModemRTTY::appendDecoded(char c) {
+    const size_t recentChars = 40;
+    const size_t lineChars = 72;
+
+    if (c == '\r' || c == '\n') {
+        if (!mRecent.empty() && mRecent[mRecent.size() - 1] != ' ') {
+            mRecent += ' ';
+            if (mRecent.size() > recentChars) {
+                mRecent.erase(0, mRecent.size() - recentChars);
+            }
+        }
+        if (c == '\r' || !mLine.empty()) {
+            commitLine();
+        }
+        return;
+    }
+    if (c < 0x20 || c == 0x7F) {
+        return;
+    }
+    if (c == ' ' && (mRecent.empty() || mRecent[mRecent.size() - 1] == ' ')) {
+        return;
+    }
+    mRecent += c;
+    if (mRecent.size() > recentChars) {
+        mRecent.erase(0, mRecent.size() - recentChars);
+    }
+    if (c == ' ' && mLine.empty()) {
+        return;
+    }
+    mLine += c;
+    if (c == ' ' && mLine.size() >= lineChars) {
+        commitLine();
+    }
+}
+
+void ModemRTTY::commitLine() {
+    while (!mLine.empty() && mLine[mLine.size() - 1] == ' ') {
+        mLine.erase(mLine.size() - 1);
+    }
+    if (!mLine.empty()) {
+        textSink->writeLine(mLine);
+        textSink->writeHistory(mLine);
+    }
+    mLine.clear();
 }
 
 ModemArgInfoList ModemRTTY::getSettings() {
@@ -153,17 +246,19 @@ ModemArgInfoList ModemRTTY::getSettings() {
     ModemArgInfo mark;
     mark.key = "mark";
     mark.name = "Mark Tone";
-    mark.value = std::to_string(mMarkHz.load());
-    mark.description = "Mark tone frequency in Hz.";
+    mark.value = mMarkHz.load() == 0 ? "auto" : std::to_string(mMarkHz.load());
+    mark.description = "Mark tone frequency in Hz, or auto-detect.";
     mark.type = ModemArgInfo::Type::STRING;
 
     std::vector<std::string> markOptNames;
+    markOptNames.push_back("Auto");
     markOptNames.push_back("1275");
     markOptNames.push_back("1585");
     markOptNames.push_back("2125");
     mark.optionNames = markOptNames;
 
     std::vector<std::string> markOpts;
+    markOpts.push_back("auto");
     markOpts.push_back("1275");
     markOpts.push_back("1585");
     markOpts.push_back("2125");
@@ -226,6 +321,10 @@ void ModemRTTY::writeSetting(std::string setting, std::string value) {
             mShiftHz.store(shift);
         }
     } else if (setting == "mark") {
+        if (value == "auto") {
+            mMarkHz.store(0);
+            return;
+        }
         int mark = std::stoi(value);
         if (mark >= 500 && mark <= 3000) {
             mMarkHz.store(mark);
@@ -245,7 +344,8 @@ std::string ModemRTTY::readSetting(std::string setting) {
     } else if (setting == "shift") {
         return std::to_string(mShiftHz.load());
     } else if (setting == "mark") {
-        return std::to_string(mMarkHz.load());
+        int mark = mMarkHz.load();
+        return mark == 0 ? "auto" : std::to_string(mark);
     } else if (setting == "reverse") {
         return mReverse.load() ? "on" : "off";
     } else if (setting == "usos") {

@@ -3,8 +3,10 @@
 
 #pragma once
 #include "ModemAnalog.h"
+#include "RttyEngine.h"
 
 #include <atomic>
+#include <string>
 
 class ModemRTTY : public ModemAnalog {
 public:
@@ -27,6 +29,10 @@ public:
     void setTextSink(DemodTextSink *sink) override;
 
 private:
+    void decodeText(int sampleRate, const float *data, size_t count);
+    void appendDecoded(char c);
+    void commitLine();
+
     iirfilt_crcf ssbFilt;
     firhilbf c2rFilt;
     nco_crcf ssbShift;
@@ -37,4 +43,10 @@ private:
     std::atomic_bool mReverse;
     std::atomic_bool mUsos;
     bool decodeIdle;
+    RttyEngine mEngine;
+    std::string mLine;
+    std::string mRecent;
+    std::string mDecoded;
+    DemodCard mCard;
+    unsigned long long mSinkGen;
 };

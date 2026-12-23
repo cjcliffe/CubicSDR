@@ -493,6 +493,7 @@ SET (cubicsdr_sources
     src/modules/modem/soundcard/ModemWSPR.cpp
     src/modules/modem/soundcard/WsprSlot.cpp
     src/modules/modem/soundcard/ModemRTTY.cpp
+    src/modules/modem/soundcard/RttyEngine.cpp
     external/ft8lib/ft8/constants.c
     external/ft8lib/ft8/crc.c
     external/ft8lib/ft8/decode.c
@@ -621,6 +622,7 @@ SET (cubicsdr_headers
     src/modules/modem/soundcard/ModemWSPR.h
     src/modules/modem/soundcard/WsprSlot.h
     src/modules/modem/soundcard/ModemRTTY.h
+    src/modules/modem/soundcard/RttyEngine.h
     src/audio/AudioThread.h
     src/audio/AudioSinkThread.h
     src/audio/AudioSinkFileThread.h
