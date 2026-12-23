@@ -115,6 +115,14 @@ int wspr_decode(float  *idat,
                 struct decoder_options options, 
                 struct decoder_results *decodes,
                 int    *n_results);
+int wspr_decode_with_tables(float  *idat,
+                            float  *qdat,
+                            int    samples,
+                            struct decoder_options options,
+                            struct decoder_results *decodes,
+                            int    *n_results,
+                            char   *hashtab,
+                            char   *loctab);
 
 #ifdef __cplusplus
 }

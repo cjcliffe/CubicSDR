@@ -29,6 +29,11 @@ Patches on top of upstream:
   MSVC requires.
 - `wsprd/wsprsim_utils.c`: one variable-length channel-bits
   array uses its literal bound, which MSVC requires.
+- `wsprd/wsprd.c`, `wsprd/wsprd.h`: new additive
+  `wspr_decode_with_tables` entry point taking caller-owned
+  callsign tables so the modem layer can persist them
+  across slots; `wspr_decode` keeps its behavior as a
+  thin wrapper allocating empty tables per call.
 - All `wsprd/*.h`: `extern "C"` guards for C++ inclusion.
 - Headers using fixed-width types include what they use;
   upstream relied on the including file's prior includes.

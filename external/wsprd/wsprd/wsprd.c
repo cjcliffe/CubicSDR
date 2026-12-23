@@ -409,12 +409,14 @@ void subtract_signal2(float *id,
 }
 
 
-int wspr_decode(float  *idat, 
-                float  *qdat, 
-                int    samples,
-                struct decoder_options options, 
-                struct decoder_results *decodes,
-                int    *n_results) {
+int wspr_decode_with_tables(float  *idat,
+                            float  *qdat,
+                            int    samples,
+                            struct decoder_options options,
+                            struct decoder_results *decodes,
+                            int    *n_results,
+                            char   *hashtab,
+                            char   *loctab) {
 
     /* Parameters used for performance-tuning */
     float minsync1  = 0.10;                    // First sync limit
@@ -467,10 +469,6 @@ int wspr_decode(float  *idat,
         mettab[0][i] = roundf(10.0 * (metric_tables[2][i] - bias));
         mettab[1][i] = roundf(10.0 * (metric_tables[2][255 - i] - bias));
     }
-
-    /* Setup hash tables */
-    char *hashtab = (char *)calloc(HASHTAB_SIZE * HASHTAB_ENTRY_LEN, sizeof(char));
-    char *loctab = (char *)calloc(HASHTAB_SIZE * LOCTAB_ENTRY_LEN, sizeof(char));
 
     /* FFT buffer */
     kiss_fft_cpx *fftin, *fftout;
@@ -805,8 +803,20 @@ int wspr_decode(float  *idat,
     free(fftout);
     free(fftplan);
     free(ps);
-    free(hashtab);
-    free(loctab);
 
     return 0;
+}
+
+int wspr_decode(float  *idat,
+                float  *qdat,
+                int    samples,
+                struct decoder_options options,
+                struct decoder_results *decodes,
+                int    *n_results) {
+    char *hashtab = (char *)calloc(HASHTAB_SIZE * HASHTAB_ENTRY_LEN, sizeof(char));
+    char *loctab = (char *)calloc(HASHTAB_SIZE * LOCTAB_ENTRY_LEN, sizeof(char));
+    int rc = wspr_decode_with_tables(idat, qdat, samples, options, decodes, n_results, hashtab, loctab);
+    free(hashtab);
+    free(loctab);
+    return rc;
 }

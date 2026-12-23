@@ -6,6 +6,8 @@
 #include <wsprd/wsprd.h>
 #include <wsprd/wsprsim_utils.h>
 
+#include "modules/modem/soundcard/WsprSlot.h"
+
 #include <cmath>
 #include <cstdint>
 #include <string>
@@ -78,6 +80,77 @@ TEST_SUITE("WsprDecode") {
                 && std::string(decodes[i].pwr) == "37") {
                 found = true;
                 CHECK(std::fabs(decodes[i].freq - 14.0971) < 0.00001);
+            }
+        }
+        CHECK(found);
+    }
+
+    TEST_CASE("slot accumulates across pushes") {
+        WsprSlot slot;
+        std::vector<float> zeros(15000, 0.0f);
+        CHECK(slot.samplesAccumulated() == 0);
+        CHECK(!slot.slotComplete());
+        slot.pushIQ(zeros.data(), zeros.data(), 0);
+        CHECK(slot.samplesAccumulated() == 0);
+        slot.pushIQ(zeros.data(), zeros.data(), zeros.size());
+        CHECK(slot.samplesAccumulated() == 15000);
+        CHECK(!slot.slotComplete());
+        slot.pushIQ(zeros.data(), zeros.data(), zeros.size());
+        slot.pushIQ(zeros.data(), zeros.data(), zeros.size());
+        CHECK(slot.samplesAccumulated() == (size_t)WSPR_SAMPLES);
+        CHECK(slot.slotComplete());
+        WsprSlotData data;
+        CHECK(slot.takeSlot(data));
+        CHECK(data.idat.size() == (size_t)WSPR_SAMPLES);
+        CHECK(data.qdat.size() == (size_t)WSPR_SAMPLES);
+        CHECK(slot.samplesAccumulated() == 0);
+        CHECK(!slot.slotComplete());
+        CHECK(!slot.takeSlot(data));
+    }
+
+    TEST_CASE("slot caps overfill") {
+        WsprSlot slot;
+        std::vector<float> zeros(50000, 0.0f);
+        slot.pushIQ(zeros.data(), zeros.data(), zeros.size());
+        CHECK(slot.samplesAccumulated() == (size_t)WSPR_SAMPLES);
+        CHECK(slot.slotComplete());
+        slot.reset();
+        CHECK(slot.samplesAccumulated() == 0);
+        CHECK(!slot.slotComplete());
+    }
+
+    TEST_CASE("decodeSlot rejects partial") {
+        WsprSlot slot;
+        WsprSlotData data;
+        data.idat.assign(1000, 0.0f);
+        data.qdat.assign(1000, 0.0f);
+        std::vector<WsprMessage> messages;
+        slot.decodeSlot(data, messages);
+        CHECK(messages.empty());
+    }
+
+    TEST_CASE("engine round trip decodes") {
+        std::vector<unsigned char> symbols = encodeSymbols("K1JT FN42 37");
+        std::vector<float> idat;
+        std::vector<float> qdat;
+        synthSignal(symbols, 1500.0, idat, qdat);
+        WsprSlot slot;
+        size_t ofs = 0;
+        while (ofs < idat.size()) {
+            size_t chunk = idat.size() - ofs > 4096 ? 4096 : idat.size() - ofs;
+            slot.pushIQ(idat.data() + ofs, qdat.data() + ofs, chunk);
+            ofs += chunk;
+        }
+        CHECK(slot.slotComplete());
+        WsprSlotData data;
+        CHECK(slot.takeSlot(data));
+        std::vector<WsprMessage> messages;
+        slot.decodeSlot(data, messages);
+        bool found = false;
+        for (auto &message : messages) {
+            if (message.text == "K1JT FN42 37") {
+                found = true;
+                CHECK(std::fabs(message.freqHz - 1500.0) < 10.0);
             }
         }
         CHECK(found);

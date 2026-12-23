@@ -3,8 +3,13 @@
 
 #pragma once
 #include "ModemAnalog.h"
+#include "WsprSlot.h"
+#include "ThreadBlockingQueue.h"
 
 #include <atomic>
+#include <memory>
+#include <mutex>
+#include <thread>
 #include <vector>
 
 class ModemWSPR : public ModemAnalog {
@@ -29,6 +34,7 @@ public:
 
 private:
     void rebuildFeed(int rate);
+    void decodeWorker();
 
     iirfilt_crcf ssbFilt;
     firhilbf c2rFilt;
@@ -37,7 +43,19 @@ private:
     msresamp_crcf feedResamp;
     int feedRate;
     double feedRatio;
+    bool feedValid;
     std::vector<liquid_float_complex> feedBuf;
     std::vector<liquid_float_complex> feedOut;
+    std::vector<float> feedI;
+    std::vector<float> feedQ;
     std::atomic_bool mDecode;
+    WsprSlot slot;
+    ThreadBlockingQueue<std::shared_ptr<WsprSlotData>> slotQueue;
+    std::thread worker;
+    std::atomic_bool workerStop;
+    std::once_flag workerOnce;
+    long long lastSlot;
+    int lastRate;
+    bool decodeIdle;
+    unsigned long long mSinkGen;
 };
