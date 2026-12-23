@@ -499,6 +499,12 @@ SET (cubicsdr_sources
     external/ft8lib/common/monitor.c
     external/ft8lib/fft/kiss_fft.c
     external/ft8lib/fft/kiss_fftr.c
+    external/wsprd/wsprd/fano.c
+    external/wsprd/wsprd/nhash.c
+    external/wsprd/wsprd/tab.c
+    external/wsprd/wsprd/wsprd.c
+    external/wsprd/wsprd/wsprd_utils.c
+    external/wsprd/wsprd/wsprsim_utils.c
     src/audio/AudioThread.cpp
     src/audio/AudioMixer.cpp
     src/audio/AudioSinkThread.cpp
@@ -718,6 +724,7 @@ list(APPEND CUBICSDR_INCLUDE_DIRS
     ${PROJECT_SOURCE_DIR}/src/rig
     ${PROJECT_SOURCE_DIR}/src
     ${PROJECT_SOURCE_DIR}/external/ft8lib
+    ${PROJECT_SOURCE_DIR}/external/wsprd
     ${tinyxml2_SOURCE_DIR}
 )
 
