@@ -59,4 +59,7 @@ private:
     bool pulseMode;
     float pulsePhase;
     bool disabled;
+    int firstRow;
+    float wheelAccum;
+    bool pendingEnsureVisible;
 };

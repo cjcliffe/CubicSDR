@@ -10,6 +10,7 @@
 #include "ModeSelector.h"
 #include "CubicSDR.h"
 #include "AppFrame.h"
+#include "FontScale.h"
 
 
 #include <chrono>
@@ -19,7 +20,8 @@
 ModeSelectorCanvas::ModeSelectorCanvas(const std::string &windowName)
     : PanelView(), viewName(windowName), numChoices(0), currentSelection(-1), toggleMode(false),
       inputChanged(false), highlightColor(1, 1, 1), highlightOverride(false),
-      pulseMode(false), pulsePhase(0), disabled(false) {
+      pulseMode(false), pulsePhase(0), disabled(false),
+      firstRow(0), wheelAccum(0), pendingEnsureVisible(false) {
     requestCursor(SHELL_CURSOR_HAND);
 }
 
@@ -66,11 +68,38 @@ void ModeSelectorCanvas::drawView(const BgfxEdges &/*edges*/, float /*mx*/, floa
     dl->AddRectFilled(ImVec2(ox, oy), ImVec2(ox + w, oy + h), bgCol);
 
     float fontPx = (w < 30.0f || h < 200.0f) ? 16.0f : 18.0f;
+    float fs = (float)FontScale::getScaleFactor();
+    float arrowH = 24.0f * fs;
     int n = numChoices;
+    float minH = ModeSelector::minRowHeight(fontPx, h);
+    bool crowded = ModeSelector::needsScroll(n, minH, h, arrowH);
+    int visCount = crowded ? ModeSelector::scrollVisibleCount(h, arrowH, minH) : n;
+    firstRow = ModeSelector::clampFirstRow(firstRow, n, visCount);
+    if (pendingEnsureVisible) {
+        pendingEnsureVisible = false;
+        firstRow = ModeSelector::ensureFirstVisible(firstRow, currentSelection, n, visCount);
+    }
+    if (crowded && !disabled && ImGui::IsWindowHovered()) {
+        float wheel = ImGui::GetIO().MouseWheel;
+        if (wheel != 0.0f) {
+            ModeSelector::WheelSteps taken = ModeSelector::consumeWheel(wheelAccum + wheel);
+            wheelAccum = taken.rest;
+            firstRow = ModeSelector::clampFirstRow(firstRow - taken.steps, n, visCount);
+        }
+    }
+    ModeSelector::ScrollRange vis = ModeSelector::visibleScrollRows(firstRow, n, visCount);
+    float listTop = crowded ? arrowH : 0.0f;
+    float listBottom = crowded ? h - arrowH : h;
     float rowH = n > 0 ? h / (float)n : h;
-    for (int i = 0; i < n; i++) {
-        float y0 = (float)i * rowH;
-        float y1 = (float)(i + 1) * rowH;
+    if (crowded) {
+        rowH = (listBottom - listTop) / (float)visCount;
+    }
+    if (crowded) {
+        dl->PushClipRect(ImVec2(ox, oy + listTop), ImVec2(ox + w, oy + listBottom), true);
+    }
+    for (int i = vis.first; i < vis.last; i++) {
+        float y0 = listTop + (float)(i - vis.first) * rowH;
+        float y1 = y0 + rowH;
         if (y1 <= y0 || w <= 0.0f) {
             continue;
         }
@@ -114,16 +143,55 @@ void ModeSelectorCanvas::drawView(const BgfxEdges &/*edges*/, float /*mx*/, floa
             ink = (hov && !highlightOverride) ? foreCol : packColor(offHue.r, offHue.g, offHue.b);
         }
         drawProportionalText(
-            dl, label, (rmin.x + rmax.x) * 0.5f, (rmin.y + rmax.y) * 0.5f, fontPx, ink, TextAlign::Center);
+            dl, label, (rmin.x + rmax.x) * 0.5f, oy + y0 + rowH * 0.5f, fontPx, ink, TextAlign::Center);
         if (pulsing) {
             float blend = ModeSelector::pulseBlend(pulsePhase);
             ImU32 fill = packColor(offHue.r, offHue.g, offHue.b, blend);
             ImU32 over = packColor(0.0f, 0.0f, 0.0f, blend);
             dl->AddRectFilled(rmin, rmax, fill, 0.0f);
-            drawProportionalText(dl, label, (rmin.x + rmax.x) * 0.5f, (rmin.y + rmax.y) * 0.5f,
+            drawProportionalText(dl, label, (rmin.x + rmax.x) * 0.5f, oy + y0 + rowH * 0.5f,
                 fontPx, over, TextAlign::Center);
         }
         ImGui::PopID();
+    }
+    if (crowded) {
+        dl->PopClipRect();
+        int maxFirst = ModeSelector::maxFirstRow(n, visCount);
+        for (int a = 0; a < 2; a++) {
+            bool up = (a == 0);
+            float ay0 = up ? 0.0f : h - arrowH;
+            bool atLimit = up ? vis.first <= 0 : vis.first >= maxFirst;
+            ImGui::PushID(up ? "msup" : "msdown");
+            ImGui::SetCursorPos(ImVec2(0.0f, ay0));
+            bool clicked = ImGui::InvisibleButton("##msarrow", ImVec2(w, arrowH));
+            bool hov = ImGui::IsItemHovered();
+            ImVec2 rmin = ImGui::GetItemRectMin();
+            ImVec2 rmax = ImGui::GetItemRectMax();
+            if (!disabled && !atLimit && hov) {
+                dl->AddRectFilled(rmin, rmax, packColor(uiHov.r, uiHov.g, uiHov.b), 0.0f);
+            }
+            if (!disabled && clicked && !atLimit) {
+                firstRow = ModeSelector::stepFirstRow(firstRow, up ? -1 : 1, n, visCount);
+            }
+            ImU32 chev;
+            if (disabled || atLimit) {
+                chev = packColor(offHue.r, offHue.g, offHue.b, 0.3f);
+            } else if (hov) {
+                chev = foreCol;
+            } else {
+                chev = packColor(offHue.r, offHue.g, offHue.b);
+            }
+            float cx = (rmin.x + rmax.x) * 0.5f;
+            float cyy = (rmin.y + rmax.y) * 0.5f;
+            float chw = 5.0f * fs;
+            float chh = 3.5f * fs;
+            if (up) {
+                dl->AddTriangleFilled(ImVec2(cx, cyy - chh), ImVec2(cx - chw, cyy + chh), ImVec2(cx + chw, cyy + chh), chev);
+            } else {
+                dl->AddTriangleFilled(ImVec2(cx, cyy + chh), ImVec2(cx - chw, cyy - chh), ImVec2(cx + chw, cyy - chh), chev);
+            }
+            ImGui::PopID();
+        }
     }
     if (n > 0 && w > 1.0f && h > 1.0f) {
         float dimA = disabled ? 0.3f : 1.0f;
@@ -134,26 +202,38 @@ void ModeSelectorCanvas::drawView(const BgfxEdges &/*edges*/, float /*mx*/, floa
         };
         float xa = ox + 0.5f;
         float xb = ox + w - 0.5f;
-        auto yb = [&](int k) { return oy + roundf((float)k * rowH) + 0.5f; };
-        if (need(0)) {
-            dl->AddLine(ImVec2(xa, oy + 0.5f), ImVec2(xb, oy + 0.5f), line);
+        float edgeTop = oy + listTop + 0.5f;
+        float edgeBot = oy + listBottom - 0.5f;
+        auto yb = [&](int k) { return oy + listTop + roundf((float)(k - vis.first) * rowH) + 0.5f; };
+        int first = vis.first;
+        int last = vis.last - 1;
+        if (crowded) {
+            dl->PushClipRect(ImVec2(ox, oy + listTop), ImVec2(ox + w, oy + listBottom), true);
         }
-        if (need(n - 1)) {
-            dl->AddLine(ImVec2(xa, oy + h - 0.5f), ImVec2(xb, oy + h - 0.5f), line);
-        }
-        for (int i = 1; i < n; i++) {
-            if (need(i - 1) || need(i)) {
-                dl->AddLine(ImVec2(xa, yb(i)), ImVec2(xb, yb(i)), line);
+        if (last >= first) {
+            if (need(first) || crowded) {
+                dl->AddLine(ImVec2(xa, edgeTop), ImVec2(xb, edgeTop), line);
+            }
+            if (need(last) || crowded) {
+                dl->AddLine(ImVec2(xa, edgeBot), ImVec2(xb, edgeBot), line);
+            }
+            for (int i = first + 1; i <= last; i++) {
+                if (need(i - 1) || need(i)) {
+                    dl->AddLine(ImVec2(xa, yb(i)), ImVec2(xb, yb(i)), line);
+                }
+            }
+            for (int i = first; i <= last; i++) {
+                if (!need(i)) {
+                    continue;
+                }
+                float ya = (i == first) ? edgeTop : yb(i);
+                float yb2 = (i == last) ? edgeBot : yb(i + 1);
+                dl->AddLine(ImVec2(xa, ya), ImVec2(xa, yb2), line);
+                dl->AddLine(ImVec2(xb, ya), ImVec2(xb, yb2), line);
             }
         }
-        for (int i = 0; i < n; i++) {
-            if (!need(i)) {
-                continue;
-            }
-            float ya = (i == 0) ? oy + 0.5f : yb(i);
-            float yb2 = (i == n - 1) ? oy + h - 0.5f : yb(i + 1);
-            dl->AddLine(ImVec2(xa, ya), ImVec2(xa, yb2), line);
-            dl->AddLine(ImVec2(xb, ya), ImVec2(xb, yb2), line);
+        if (crowded) {
+            dl->PopClipRect();
         }
     }
     endPanelView();
@@ -172,6 +252,7 @@ void ModeSelectorCanvas::setSelection(const std::string& label) {
     for (size_t i = 0; i < selections.size(); i++) {
         if (selections[i].label == label) {
             currentSelection = (int)i;
+            pendingEnsureVisible = true;
             return;
         }
     }
@@ -189,6 +270,7 @@ void ModeSelectorCanvas::setSelection(int value) {
     for (size_t i = 0; i < selections.size(); i++) {
         if (selections[i].value == value) {
             currentSelection = (int)i;
+            pendingEnsureVisible = true;
             return;
         }
     }
