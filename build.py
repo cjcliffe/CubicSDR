@@ -115,6 +115,13 @@ def vs_generator():
     return "Visual Studio 18 2026"
 
 
+def vs_platform_toolset():
+    """MSBuild platform toolset of the selected Visual Studio version."""
+    if VS_VERSION == 17:
+        return "v143"
+    return "v145"
+
+
 def vs_install_root(what):
     """Newest Visual Studio installation path via vswhere."""
     vswhere = os.path.join(os.environ.get("ProgramFiles(x86)", ""),
@@ -228,10 +235,12 @@ def devenv_exe(dry_run=False):
 
 def msbuild_sln(sln, config, arch, dry_run=False, upgrade=False):
     """Build a vendored Visual Studio solution in place."""
+    cmd = [msbuild_exe(dry_run), sln, "/p:Configuration=%s" % config,
+           "/p:Platform=%s" % arch]
     if upgrade:
         run([devenv_exe(dry_run), "/Upgrade", sln], dry_run=dry_run)
-    run([msbuild_exe(dry_run), sln, "/p:Configuration=%s" % config,
-         "/p:Platform=%s" % arch], dry_run=dry_run)
+        cmd.append("/p:PlatformToolset=%s" % vs_platform_toolset())
+    run(cmd, dry_run=dry_run)
 
 
 def unzip_staged(tarball, dest, dry_run=False):
@@ -1407,13 +1416,18 @@ def build_modules_windows(prefix, config, arch, jobs, selected, dry_run=False):
              "-DLIBXML2_WITH_LZMA=OFF", "-DLIBXML2_WITH_PYTHON=OFF",
              "-DLIBXML2_WITH_PROGRAMS=OFF"],
             dry_run=dry_run)
+        iio_opts = ["-DCMAKE_PREFIX_PATH=%s" % prefix,
+                    "-DLIBUSB_INCLUDE_DIR:PATH=%s" % usb_inc,
+                    "-DLIBUSB_LIBRARIES:PATH=%s" % usb_lib,
+                    "-DWITH_IIOD=OFF"]
+        if config == "Debug":
+            # libiio guards disabled backends with if (WITH_*_BACKEND) and
+            # relies on the optimizer to drop the calls, so /Od fails to link.
+            # Optimize but keep the debug runtime the rest of the build uses.
+            iio_opts.append("-DCMAKE_C_FLAGS_DEBUG=/MDd /Zi /O1")
         build_clib_windows(
             "libiio", "https://github.com/analogdevicesinc/libiio",
-            prefix, config, arch, jobs,
-            ["-DCMAKE_PREFIX_PATH=%s" % prefix,
-             "-DLIBUSB_INCLUDE_DIR:PATH=%s" % usb_inc,
-             "-DLIBUSB_LIBRARIES:PATH=%s" % usb_lib,
-             "-DWITH_IIOD=OFF"],
+            prefix, config, arch, jobs, iio_opts,
             branch="v0.26", dry_run=dry_run)
         normalize_iio_headers(prefix, dry_run)
         build_clib_windows(
@@ -2971,8 +2985,8 @@ def clean(target, dry_run=False):
     """Remove the whole build tree, including the dependency prefix."""
     path = os.path.join(ROOT, "build")
     log("would remove %s" % path if dry_run else "removing %s" % path)
-    if not dry_run:
-        shutil.rmtree(path, ignore_errors=True)
+    if not dry_run and os.path.isdir(path):
+        _rmtree(path)
 
 
 def main(argv=None):
