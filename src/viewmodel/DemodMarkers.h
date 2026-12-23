@@ -85,7 +85,7 @@ inline std::string demodTypeLabel(const std::string &type, bool locked) {
 }
 
 inline const std::vector<std::string> &demodTypeList() {
-    static const std::vector<std::string> types = {"FM", "FMS", "NBFM", "AM", "CW", "FT8", "WSPR", "LSB", "USB", "DSB", "I/Q"};
+    static const std::vector<std::string> types = {"FM", "FMS", "NBFM", "AM", "CW", "LSB", "USB", "DSB", "FT8", "WSPR", "I/Q"};
     return types;
 }
 

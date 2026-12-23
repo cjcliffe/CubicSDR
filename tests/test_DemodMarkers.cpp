@@ -178,12 +178,14 @@ TEST_SUITE("DemodMarkers") {
             if (types[i] == "FT8") {
                 foundFt8 = true;
                 REQUIRE(i > 0);
-                CHECK(types[i - 1] == "CW");
+                CHECK(types[i - 1] == "DSB");
             }
             if (types[i] == "WSPR") {
                 foundWspr = true;
                 REQUIRE(i > 0);
                 CHECK(types[i - 1] == "FT8");
+                REQUIRE(i + 1 < types.size());
+                CHECK(types[i + 1] == "I/Q");
             }
         }
         CHECK(foundFt8);
