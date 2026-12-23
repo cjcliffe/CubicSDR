@@ -89,3 +89,6 @@ off-switch without rebuilding.
 - CW streaming display shape for running text.
 - Default settings follow the amateur narrow
   convention.
+- Signal autodetect (shift, baud, and reverse trial
+  over the confidence metric) follows the manual engine
+  as a separate unit; carrier detect ships in Unit 3.
