@@ -40,6 +40,7 @@
 #include "ModemIQ.h"
 #include "ModemFT8.h"
 #include "ModemWSPR.h"
+#include "ModemRTTY.h"
 
 #ifdef ENABLE_DIGITAL_LAB
 #include "ModemAPSK.h"
