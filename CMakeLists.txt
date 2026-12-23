@@ -507,6 +507,9 @@ SET (cubicsdr_sources
     external/wsprd/wsprd/wsprd.c
     external/wsprd/wsprd/wsprd_utils.c
     external/wsprd/wsprd/wsprsim_utils.c
+    external/minimodem/minimodem/fsk.c
+    external/minimodem/minimodem/baudot.c
+    external/minimodem/minimodem/databits_baudot.c
     src/audio/AudioThread.cpp
     src/audio/AudioMixer.cpp
     src/audio/AudioSinkThread.cpp
@@ -729,6 +732,7 @@ list(APPEND CUBICSDR_INCLUDE_DIRS
     ${PROJECT_SOURCE_DIR}/src
     ${PROJECT_SOURCE_DIR}/external/ft8lib
     ${PROJECT_SOURCE_DIR}/external/wsprd
+    ${PROJECT_SOURCE_DIR}/external/minimodem
     ${tinyxml2_SOURCE_DIR}
 )
 

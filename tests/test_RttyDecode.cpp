@@ -1,0 +1,149 @@
+// Copyright (c) Charles J. Cliffe
+// SPDX-License-Identifier: GPL-2.0+
+
+#include "doctest.h"
+
+#include <minimodem/fsk.h>
+#include <minimodem/baudot.h>
+#include <minimodem/databits.h>
+
+#include <cmath>
+#include <cstdint>
+#include <string>
+#include <vector>
+
+namespace {
+const float RTTY_BAUD = 45.45f;
+const float RTTY_MARK = 1585.0f;
+const float RTTY_SPACE = 1415.0f;
+const float RTTY_BW = 10.0f;
+const float TEST_RATE = 8000.0f;
+
+std::vector<unsigned char> encodeText(const std::string &text) {
+    struct baudot_state enc;
+    baudot_state_reset(&enc);
+    enc.usos = 1;
+    std::vector<unsigned char> codes;
+    for (size_t i = 0; i < text.size(); i++) {
+        unsigned int words[2] = {0, 0};
+        int n = baudot_encode_st(&enc, words, text[i]);
+        for (int k = 0; k < n; k++) {
+            codes.push_back((unsigned char)(words[k] & 0x1F));
+        }
+    }
+    return codes;
+}
+
+std::vector<float> synthRtty(const std::vector<unsigned char> &codes) {
+    float spb = TEST_RATE / RTTY_BAUD;
+    struct Seg {
+        float start;
+        float len;
+        int bit;
+    };
+    std::vector<Seg> segs;
+    segs.push_back(Seg{0.0f, 1.0f, 1});
+    float cur = 1.0f;
+    for (size_t i = 0; i < codes.size(); i++) {
+        segs.push_back(Seg{cur, 1.0f, 0});
+        cur += 1.0f;
+        for (int b = 0; b < 5; b++) {
+            segs.push_back(Seg{cur, 1.0f, (codes[i] >> b) & 1});
+            cur += 1.0f;
+        }
+        segs.push_back(Seg{cur, 1.5f, 1});
+        cur += 1.5f;
+    }
+    segs.push_back(Seg{cur, 2.0f, 1});
+    cur += 2.0f;
+    std::vector<float> out((size_t)(cur * spb + 0.5f), 0.0f);
+    double phase = 0.0;
+    uint32_t lcg = 777;
+    size_t segIdx = 0;
+    for (size_t n = 0; n < out.size(); n++) {
+        float t = (float)n / spb;
+        while (segIdx + 1 < segs.size() && t >= segs[segIdx].start + segs[segIdx].len) {
+            segIdx++;
+        }
+        double freq = segs[segIdx].bit ? RTTY_MARK : RTTY_SPACE;
+        phase += 2.0 * 3.141592653589793 * freq / TEST_RATE;
+        lcg = lcg * 1664525u + 1013904223u;
+        float noise = ((float)(lcg >> 8) / 8388608.0f - 1.0f) * 0.02f;
+        out[n] = (float)(0.5 * sin(phase)) + noise;
+    }
+    return out;
+}
+}
+
+TEST_SUITE("RttyDecode") {
+    TEST_CASE("plan rejects out-of-range tones") {
+        fsk_plan *bad = fsk_plan_new(TEST_RATE, RTTY_MARK, 9000.0f, RTTY_BW);
+        CHECK(bad == nullptr);
+        fsk_plan *plan = fsk_plan_new(TEST_RATE, RTTY_MARK, RTTY_SPACE, RTTY_BW);
+        REQUIRE(plan != nullptr);
+        CHECK(plan->nbands == 401);
+        CHECK(plan->b_mark == 159);
+        CHECK(plan->b_space == 142);
+        fsk_plan_destroy(plan);
+    }
+
+    TEST_CASE("baudot state keeps independent shift") {
+        struct baudot_state a;
+        baudot_state_reset(&a);
+        a.usos = 1;
+        struct baudot_state b;
+        baudot_state_reset(&b);
+        b.usos = 1;
+        char ch = 0;
+        CHECK(baudot_decode_st(&a, &ch, 0x0A) == 1);
+        CHECK(ch == 'R');
+        CHECK(baudot_decode_st(&a, &ch, 0x1B) == 0);
+        CHECK(baudot_decode_st(&a, &ch, 0x17) == 1);
+        CHECK(ch == '1');
+        CHECK(baudot_decode_st(&b, &ch, 0x17) == 1);
+        CHECK(ch == 'Q');
+    }
+
+    TEST_CASE("legacy baudot api still works") {
+        databits_decode_baudot(nullptr, 0, 0, 0);
+        char out[2] = {0, 0};
+        CHECK(databits_decode_baudot(out, sizeof(out), 0x0A, 5) == 1);
+        CHECK(out[0] == 'R');
+    }
+
+    TEST_CASE("rtty round trip is exact") {
+        std::vector<unsigned char> codes = encodeText("RYRY 123");
+        REQUIRE(codes.size() > 0);
+        std::vector<float> samples = synthRtty(codes);
+        fsk_plan *plan = fsk_plan_new(TEST_RATE, RTTY_MARK, RTTY_SPACE, RTTY_BW);
+        REQUIRE(plan != nullptr);
+        struct baudot_state st;
+        baudot_state_reset(&st);
+        st.usos = 1;
+        float spb = TEST_RATE / RTTY_BAUD;
+        unsigned int frameN = (unsigned int)(8.0f * spb + 0.5f);
+        unsigned int tryMax = (unsigned int)(spb + 0.5f);
+        unsigned int tryStep = (unsigned int)(spb / 4.0f + 0.5f);
+        std::string text;
+        for (size_t i = 0; i < codes.size(); i++) {
+            size_t start = (size_t)((float)i * 7.5f * spb + 0.5f);
+            REQUIRE(start + frameN + tryMax < samples.size());
+            unsigned long long bits = 0;
+            float ampl = 0.0f;
+            unsigned int frameStart = 0;
+            float conf = fsk_find_frame(plan, samples.data() + start, frameN, 0, tryMax, tryStep, 2.0f,
+                "10ddddd1", &bits, &ampl, &frameStart);
+            CHECK(conf > 0.0f);
+            CHECK(frameStart == 0);
+            CHECK(ampl > 0.2f);
+            unsigned char code = (unsigned char)((bits >> 2) & 0x1F);
+            CHECK(code == codes[i]);
+            char ch = 0;
+            if (baudot_decode_st(&st, &ch, code)) {
+                text += ch;
+            }
+        }
+        fsk_plan_destroy(plan);
+        CHECK(text == "RYRY 123");
+    }
+}

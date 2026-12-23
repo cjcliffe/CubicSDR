@@ -59,6 +59,7 @@ add_executable(cubicsdr_tests
     test_CwDecoder.cpp
     test_Ft8Decode.cpp
     test_WsprDecode.cpp
+    test_RttyDecode.cpp
     ${PROJECT_SOURCE_DIR}/external/ft8lib/ft8/constants.c
     ${PROJECT_SOURCE_DIR}/external/ft8lib/ft8/crc.c
     ${PROJECT_SOURCE_DIR}/external/ft8lib/ft8/decode.c
@@ -75,6 +76,9 @@ add_executable(cubicsdr_tests
     ${PROJECT_SOURCE_DIR}/external/wsprd/wsprd/wsprd.c
     ${PROJECT_SOURCE_DIR}/external/wsprd/wsprd/wsprd_utils.c
     ${PROJECT_SOURCE_DIR}/external/wsprd/wsprd/wsprsim_utils.c
+    ${PROJECT_SOURCE_DIR}/external/minimodem/minimodem/fsk.c
+    ${PROJECT_SOURCE_DIR}/external/minimodem/minimodem/baudot.c
+    ${PROJECT_SOURCE_DIR}/external/minimodem/minimodem/databits_baudot.c
     ${PROJECT_SOURCE_DIR}/src/modules/modem/soundcard/Ft8Slot.cpp
     ${PROJECT_SOURCE_DIR}/src/modules/modem/soundcard/WsprSlot.cpp
     ${PROJECT_SOURCE_DIR}/src/util/Gradient.cpp
@@ -98,6 +102,7 @@ target_include_directories(cubicsdr_tests PRIVATE
     ${PROJECT_SOURCE_DIR}/external/doctest
     ${PROJECT_SOURCE_DIR}/external/ft8lib
     ${PROJECT_SOURCE_DIR}/external/wsprd
+    ${PROJECT_SOURCE_DIR}/external/minimodem
     ${PROJECT_SOURCE_DIR}/src/util
     ${PROJECT_SOURCE_DIR}/src/viewmodel
     ${tinyxml2_SOURCE_DIR}
