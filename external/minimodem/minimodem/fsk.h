@@ -78,6 +78,14 @@ int
 fsk_detect_carrier(fsk_plan *fskp, float *samples, unsigned int nsamples,
 	float min_mag_threshold );
 
+/*
+ * Analyze one bit window, reporting the mark and space
+ * tone magnitudes the bit decision compares.
+ */
+void
+fsk_bit_mags( fsk_plan *fskp, float *samples, unsigned int bit_nsamples,
+	float *mag_mark_outp, float *mag_space_outp );
+
 void
 fsk_set_tones_by_bandshift( fsk_plan *fskp, unsigned int b_mark, int b_shift );
 

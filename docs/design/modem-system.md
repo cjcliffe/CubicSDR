@@ -199,6 +199,7 @@ Settings that change the liquid-dsp constellation size take effect in place via 
 | AM | `ModemAM` | `src/modules/modem/analog/ModemAM.cpp` | 6000 |
 | CW | `ModemCW` | `src/modules/modem/analog/ModemCW.cpp` | 500 |
 | FT8 | `ModemFT8` | `src/modules/modem/soundcard/ModemFT8.cpp` | 12000 |
+| RTTY | `ModemRTTY` | `src/modules/modem/soundcard/ModemRTTY.cpp` | 1200 |
 | LSB | `ModemLSB` | `src/modules/modem/analog/ModemLSB.cpp` | 5400 |
 | USB | `ModemUSB` | `src/modules/modem/analog/ModemUSB.cpp` | 5400 |
 | DSB | `ModemDSB` | `src/modules/modem/analog/ModemDSB.cpp` | 5400 |

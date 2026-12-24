@@ -21,6 +21,15 @@ Patches on top of upstream:
 - `minimodem/fsk.c`: `bzero` calls use `memset`, which
   MSVC requires. Allocation failures now return NULL
   with `errno` set instead of dereferencing NULL.
+- `minimodem/fsk.c`: `fsk_bit_mags` zeroes the FFT
+  input on every call. Upstream skips this and assumes
+  the window size never changes; the baud trial loop
+  varies it, so a shorter window would otherwise FFT
+  stale samples from a longer one.
+- `minimodem/fsk.h`, `minimodem/fsk.c`: new exported
+  `fsk_bit_mags` helper reporting both tone magnitudes
+  for one bit window; the file-static bit analyzer now
+  shares it with no behavior change.
 - `minimodem/baudot.h`, `minimodem/baudot.c`: decode
   and encode take a caller-owned `baudot_state` so
   concurrent demodulators keep separate shift state;

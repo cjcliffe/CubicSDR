@@ -87,9 +87,29 @@ off-switch without rebuilding.
 - Extract the FSK core; reimplement the receive loop in
   the engine rather than driving the program shape.
 - CW streaming display shape for running text.
-- Default settings follow the amateur narrow
-  convention.
-- Signal autodetect (shift, baud, and reverse trial
-  over the confidence metric, covering values beyond
-  the dropdowns) follows the manual engine as a
-  separate unit; carrier detect ships in Unit 3.
+- Decode requires both tones alive in the frame, a
+  liveness gate beyond upstream confidence; it keeps
+  wrong-setting decode silent and lets auto-trial
+  discriminate.
+- Default settings are all automatic; manual
+  values pin their dimension of the trial search.
+- The front end follows the CW shape, not USB: a
+  narrow channel centered on the pair, interpolated
+  to a fixed engine rate, shifted so the pair lands
+  on fixed tones. The default channel fits the
+  widest shift; tuning is center-of-pair.
+- Signal autodetect is per-setting: each of baud,
+  shift, mark tone, and reverse offers Auto, and the
+  engine trials the cross product of the automatic
+  dimensions while pinning the manual ones, covering
+  values beyond the dropdowns. A manual mark anchors
+  the trial tones; an automatic mark scans for the
+  carrier first. Trial search runs at quarter-bit
+  steps, and the winner must repeat frames at its own
+  grid twice more before locking, which rejects
+  noise-driven flukes without biasing any baud.
+  Unverified windows carrying energy slide forward
+  for a prompt retry while dead air skips ahead.
+- The vendored bit analyzer zeroes its FFT input on
+  every call; upstream skips this and assumes a fixed
+  window size, which the baud trial loop violates.

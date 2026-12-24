@@ -22,22 +22,34 @@ public:
     void setShiftHz(double shiftHz);
     void setMarkHz(double markHz);
     void setReverse(bool reverse);
+    void setReverseAuto(bool enabled);
     void setUsos(bool usos);
 
     void process(const float *samples, size_t count, std::string &out);
     void reset();
     bool carrier() const;
+    double lockedBaud() const;
+    double lockedShiftHz() const;
+    bool lockedReverse() const;
 
 private:
     void rebuild();
     void dropCarrier();
     void consume(size_t count);
+    bool acquire();
+    bool confirmLock(unsigned int frameStart0, float spb);
+    bool frameTonesAlive(unsigned int frameStart, float spb);
 
     double mRate;
     double mBaud;
     double mShift;
     double mMark;
     bool mReverse;
+    bool mReverseAuto;
+    int mSlideCount;
+    double mLockBaud;
+    double mLockShift;
+    bool mLockReverse;
     fsk_plan *mPlan;
     struct baudot_state mBaudot;
     std::vector<float> mFifo;

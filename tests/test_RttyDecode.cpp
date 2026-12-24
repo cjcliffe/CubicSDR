@@ -36,7 +36,7 @@ std::vector<unsigned char> encodeText(const std::string &text) {
     return codes;
 }
 
-std::vector<float> synthRttyEx(const std::vector<unsigned char> &codes, float rate, float baud, float mark, float space) {
+std::vector<float> synthRttyEx(const std::vector<unsigned char> &codes, float rate, float baud, float mark, float space, float noiseAmp = 0.02f, bool fade = false, float fadeHz = 1.7f) {
     float spb = rate / baud;
     struct Seg {
         float start;
@@ -70,8 +70,9 @@ std::vector<float> synthRttyEx(const std::vector<unsigned char> &codes, float ra
         double freq = segs[segIdx].bit ? mark : space;
         phase += 2.0 * 3.141592653589793 * freq / rate;
         lcg = lcg * 1664525u + 1013904223u;
-        float noise = ((float)(lcg >> 8) / 8388608.0f - 1.0f) * 0.02f;
-        out[n] = (float)(0.5 * sin(phase)) + noise;
+        float noise = ((float)(lcg >> 8) / 8388608.0f - 1.0f) * noiseAmp;
+        float gain = fade ? (0.65f + 0.35f * (float)sin(2.0 * 3.141592653589793 * (double)fadeHz * (double)n / rate)) : 1.0f;
+        out[n] = (float)(0.5 * gain * sin(phase)) + noise;
     }
     return out;
 }
@@ -103,6 +104,30 @@ TEST_SUITE("RttyDecode") {
         CHECK(plan->b_mark == 159);
         CHECK(plan->b_space == 142);
         fsk_plan_destroy(plan);
+    }
+
+    TEST_CASE("bit mags ignore previous longer windows") {
+        fsk_plan *plan = fsk_plan_new(12000.0f, 1275.0f, 1105.0f, RTTY_BW);
+        REQUIRE(plan != nullptr);
+        fsk_plan *fresh = fsk_plan_new(12000.0f, 1275.0f, 1105.0f, RTTY_BW);
+        REQUIRE(fresh != nullptr);
+        std::vector<float> markTone(264);
+        std::vector<float> spaceTone(264);
+        for (size_t n = 0; n < markTone.size(); n++) {
+            markTone[n] = (float)(0.5 * sin(2.0 * 3.141592653589793 * 1275.0 * (double)n / 12000.0));
+            spaceTone[n] = (float)(0.5 * sin(2.0 * 3.141592653589793 * 1105.0 * (double)n / 12000.0));
+        }
+        float mm = 0.0f;
+        float ms = 0.0f;
+        float fm = 0.0f;
+        float fs = 0.0f;
+        fsk_bit_mags(plan, spaceTone.data(), 264, &mm, &ms);
+        fsk_bit_mags(plan, markTone.data(), 160, &mm, &ms);
+        fsk_bit_mags(fresh, markTone.data(), 160, &fm, &fs);
+        CHECK(mm == doctest::Approx(fm));
+        CHECK(ms == doctest::Approx(fs));
+        fsk_plan_destroy(plan);
+        fsk_plan_destroy(fresh);
     }
 
     TEST_CASE("baudot state keeps independent shift") {
@@ -238,6 +263,187 @@ TEST_SUITE("RttyEngine") {
         engineWide.setShiftHz(1000.0);
         engineWide.setMarkHz(RTTY_MARK);
         CHECK(runEngine(engineWide, wide, 1000) == "RYRY");
+    }
+
+    TEST_CASE("auto locks standard signal") {
+        std::vector<float> samples = synthRtty(encodeText("RYRY 123"));
+        RttyEngine engine;
+        engine.setSampleRate(TEST_RATE);
+        engine.setBaud(0.0);
+        engine.setShiftHz(0.0);
+        engine.setMarkHz(0.0);
+        engine.setReverseAuto(true);
+        std::string out = runEngine(engine, samples, 1000);
+        CHECK(out == "RYRY 123");
+        CHECK(engine.lockedBaud() == doctest::Approx(RTTY_BAUD));
+        CHECK(engine.lockedShiftHz() == doctest::Approx(170.0));
+        CHECK(!engine.lockedReverse());
+    }
+
+    TEST_CASE("auto locks oddball reversed signal") {
+        std::vector<unsigned char> codes = encodeText("HELLO WORLD");
+        std::vector<float> samples = synthRttyEx(codes, TEST_RATE, 75.0f, 735.0f, 1585.0f);
+        RttyEngine engine;
+        engine.setSampleRate(TEST_RATE);
+        engine.setBaud(0.0);
+        engine.setShiftHz(0.0);
+        engine.setMarkHz(0.0);
+        engine.setReverseAuto(true);
+        std::string out = runEngine(engine, samples, 1000);
+        CHECK(out == "HELLO WORLD");
+        CHECK(engine.lockedBaud() == doctest::Approx(75.0));
+        CHECK(engine.lockedShiftHz() == doctest::Approx(850.0));
+        CHECK(engine.lockedReverse());
+    }
+
+    TEST_CASE("baud auto pins shift mark and polarity") {
+        std::vector<float> samples = synthRttyEx(encodeText("RYRY 1234"), TEST_RATE, 75.0f, RTTY_MARK, RTTY_SPACE);
+        RttyEngine engine;
+        engine.setSampleRate(TEST_RATE);
+        engine.setBaud(0.0);
+        engine.setShiftHz(170.0);
+        engine.setMarkHz(RTTY_MARK);
+        engine.setReverseAuto(false);
+        std::string out = runEngine(engine, samples, 1000);
+        CHECK(out == "RYRY 1234");
+        CHECK(engine.lockedBaud() == doctest::Approx(75.0));
+        CHECK(engine.lockedShiftHz() == doctest::Approx(170.0));
+        CHECK(!engine.lockedReverse());
+    }
+
+    TEST_CASE("shift auto pins baud mark and polarity") {
+        std::vector<float> samples = synthRttyEx(encodeText("RYRY 1234"), TEST_RATE, RTTY_BAUD, RTTY_MARK, 1160.0f);
+        RttyEngine engine;
+        engine.setSampleRate(TEST_RATE);
+        engine.setBaud(RTTY_BAUD);
+        engine.setShiftHz(0.0);
+        engine.setMarkHz(RTTY_MARK);
+        engine.setReverseAuto(false);
+        std::string out = runEngine(engine, samples, 1000);
+        CHECK(out == "RYRY 1234");
+        CHECK(engine.lockedBaud() == doctest::Approx(RTTY_BAUD));
+        CHECK(engine.lockedShiftHz() == doctest::Approx(425.0));
+        CHECK(!engine.lockedReverse());
+    }
+
+    TEST_CASE("reverse auto pins baud shift and mark") {
+        std::vector<float> samples = synthRttyEx(encodeText("RYRY 1234"), TEST_RATE, RTTY_BAUD, RTTY_SPACE, RTTY_MARK);
+        RttyEngine engine;
+        engine.setSampleRate(TEST_RATE);
+        engine.setBaud(RTTY_BAUD);
+        engine.setShiftHz(170.0);
+        engine.setMarkHz(RTTY_MARK);
+        engine.setReverseAuto(true);
+        std::string out = runEngine(engine, samples, 1000);
+        CHECK(out == "RYRY 1234");
+        CHECK(engine.lockedReverse());
+    }
+
+    TEST_CASE("manual mark anchors auto baud shift and polarity") {
+        std::vector<unsigned char> codes = encodeText("HELLO WORLD");
+        std::vector<float> samples = synthRttyEx(codes, TEST_RATE, 75.0f, 425.0f, 1275.0f);
+        RttyEngine engine;
+        engine.setSampleRate(TEST_RATE);
+        engine.setBaud(0.0);
+        engine.setShiftHz(0.0);
+        engine.setMarkHz(1275.0);
+        engine.setReverseAuto(true);
+        std::string out = runEngine(engine, samples, 1000);
+        CHECK(out == "HELLO WORLD");
+        CHECK(engine.lockedBaud() == doctest::Approx(75.0));
+        CHECK(engine.lockedShiftHz() == doctest::Approx(850.0));
+        CHECK(engine.lockedReverse());
+    }
+
+    TEST_CASE("auto locks every candidate baud at 12 kHz") {
+        const double bauds[] = {45.45, 50.0, 75.0, 100.0, 135.0};
+        for (size_t i = 0; i < sizeof(bauds) / sizeof(bauds[0]); i++) {
+            SUBCASE(("baud " + std::to_string(bauds[i])).c_str()) {
+                std::vector<float> samples = synthRttyEx(encodeText("RYRY 1234 TEST"), 12000.0f, (float)bauds[i], 1275.0f, 1105.0f);
+                RttyEngine engine;
+                engine.setSampleRate(12000.0);
+                engine.setBaud(0.0);
+                engine.setShiftHz(0.0);
+                engine.setMarkHz(0.0);
+                engine.setReverseAuto(true);
+                std::string out = runEngine(engine, samples, 1000);
+                CHECK(out == "RYRY 1234 TEST");
+                CHECK(engine.lockedBaud() == doctest::Approx(bauds[i]));
+                CHECK(engine.lockedShiftHz() == doctest::Approx(170.0));
+                CHECK(!engine.lockedReverse());
+            }
+        }
+    }
+
+    TEST_CASE("auto tells 45.45 from 50 in noise and fading") {
+        const double bauds[] = {45.45, 50.0};
+        for (size_t i = 0; i < sizeof(bauds) / sizeof(bauds[0]); i++) {
+            SUBCASE(("baud " + std::to_string(bauds[i])).c_str()) {
+                std::vector<float> samples = synthRttyEx(encodeText("RYRY 1234"), 12000.0f, (float)bauds[i], 1275.0f, 1105.0f, 0.15f, true);
+                RttyEngine engine;
+                engine.setSampleRate(12000.0);
+                engine.setBaud(0.0);
+                engine.setShiftHz(0.0);
+                engine.setMarkHz(0.0);
+                engine.setReverseAuto(true);
+                std::string out = runEngine(engine, samples, 1000);
+                CHECK(engine.lockedBaud() == doctest::Approx(bauds[i]));
+                CHECK(engine.lockedShiftHz() == doctest::Approx(170.0));
+                CHECK(!engine.lockedReverse());
+                REQUIRE(out.size() >= 4);
+                CHECK(out.substr(0, 4) == "RYRY");
+            }
+        }
+    }
+
+    TEST_CASE("auto locks fluttered 50 baud stream") {
+        std::vector<float> samples = synthRttyEx(encodeText("RYRY 1234"), 12000.0f, 50.0f, 1275.0f, 1105.0f, 0.15f, true, 9.0f);
+        RttyEngine engine;
+        engine.setSampleRate(12000.0);
+        engine.setBaud(0.0);
+        engine.setShiftHz(0.0);
+        engine.setMarkHz(0.0);
+        engine.setReverseAuto(true);
+        std::string out = runEngine(engine, samples, 1000);
+        CHECK(engine.lockedBaud() == doctest::Approx(50.0));
+        CHECK(engine.lockedShiftHz() == doctest::Approx(170.0));
+        CHECK(!engine.lockedReverse());
+        CHECK(!out.empty());
+    }
+
+    TEST_CASE("auto locks one of two signals without stalling") {
+        std::vector<float> a = synthRttyEx(encodeText("RYRY 1234"), 12000.0f, 45.45f, 1275.0f, 1105.0f);
+        std::vector<float> b = synthRttyEx(encodeText("HELLO WORLD"), 12000.0f, 50.0f, 2170.0f, 2000.0f);
+        if (b.size() < a.size()) {
+            b.resize(a.size(), 0.0f);
+        } else {
+            a.resize(b.size(), 0.0f);
+        }
+        for (size_t n = 0; n < a.size(); n++) {
+            a[n] += 0.5f * b[n];
+        }
+        RttyEngine engine;
+        engine.setSampleRate(12000.0);
+        engine.setBaud(0.0);
+        engine.setShiftHz(0.0);
+        engine.setMarkHz(0.0);
+        engine.setReverseAuto(true);
+        std::string out = runEngine(engine, a, 1000);
+        CHECK(engine.carrier());
+        CHECK(engine.lockedBaud() == doctest::Approx(45.45));
+        CHECK(out == "RYRY 1234");
+    }
+
+    TEST_CASE("wrong shift stays silent instead of garbage") {
+        std::vector<float> samples = synthRtty(encodeText("RYRYRYRYRY"));
+        RttyEngine engine;
+        engine.setSampleRate(TEST_RATE);
+        engine.setBaud(RTTY_BAUD);
+        engine.setShiftHz(850.0);
+        engine.setMarkHz(RTTY_MARK);
+        std::string out = runEngine(engine, samples, 1000);
+        CHECK(out.empty());
+        CHECK(!engine.carrier());
     }
 
     TEST_CASE("silence and invalid tones stay silent") {

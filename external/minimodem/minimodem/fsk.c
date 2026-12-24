@@ -118,18 +118,12 @@ band_mag( kiss_fft_cpx * const cplx, unsigned int band, float scalar )
 }
 
 
-static void
-fsk_bit_analyze( fsk_plan *fskp, float *samples, unsigned int bit_nsamples,
-	unsigned int *bit_outp,
-	float *bit_signal_mag_outp,
-	float *bit_noise_mag_outp
-	)
+void
+fsk_bit_mags( fsk_plan *fskp, float *samples, unsigned int bit_nsamples,
+	float *mag_mark_outp, float *mag_space_outp )
 {
-    // FIXME: Fast and loose ... don't bzero fftin, just assume its only ever
-    // been used for bit_nsamples so the remainder is still zeroed.  Sketchy.
-    //
-    // unsigned int pa_nchannels = 1;	// FIXME
-    // bzero(fskp->fftin, (fskp->fftsize * sizeof(float) * pa_nchannels));
+    unsigned int pa_nchannels = 1;
+    memset(fskp->fftin, 0, (fskp->fftsize * sizeof(kiss_fft_cpx) * pa_nchannels));
 
     {
 	unsigned int i;
@@ -159,14 +153,27 @@ fsk_bit_analyze( fsk_plan *fskp, float *samples, unsigned int bit_nsamples,
 	unsigned int z = bit_nsamples /* not -1  ... explain */;
 	float w = a0
 		- a1 * cosf((2.0*M_PI*((float)i+zoff)) / z);
-	fskp->fftin[i] *= w;
+	fskp->fftin[i].r *= w;
     }
 #endif
 
 
     kiss_fft(fskp->fftplan, fskp->fftin, fskp->fftout);
-    float mag_mark  = band_mag(fskp->fftout, fskp->b_mark,  magscalar);
-    float mag_space = band_mag(fskp->fftout, fskp->b_space, magscalar);
+    *mag_mark_outp  = band_mag(fskp->fftout, fskp->b_mark,  magscalar);
+    *mag_space_outp = band_mag(fskp->fftout, fskp->b_space, magscalar);
+}
+
+
+static void
+fsk_bit_analyze( fsk_plan *fskp, float *samples, unsigned int bit_nsamples,
+	unsigned int *bit_outp,
+	float *bit_signal_mag_outp,
+	float *bit_noise_mag_outp
+	)
+{
+    float mag_mark;
+    float mag_space;
+    fsk_bit_mags(fskp, samples, bit_nsamples, &mag_mark, &mag_space);
     // mark==1, space==0
     if ( mag_mark > mag_space ) {
 	*bit_outp = 1;
