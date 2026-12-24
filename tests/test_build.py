@@ -188,6 +188,27 @@ class SystemWaylandTests(unittest.TestCase):
             self.assertTrue(build.system_wayland_found())
 
 
+class LinuxSystemLibraryTests(unittest.TestCase):
+    def check(self, builder, header, library):
+        from unittest import mock
+        with mock.patch.object(build.os.path, "isfile",
+                               side_effect=lambda path: path == header), \
+                mock.patch.object(build.glob, "glob",
+                                  side_effect=lambda path:
+                                  [path] if path == library else []):
+            result = builder("/prefix", 2, False, dry_run=True)
+        self.assertEqual(result, ("/usr/include", library))
+
+    def test_system_libusb_is_used(self):
+        self.check(build.build_libusb_linux,
+                   "/usr/include/libusb-1.0/libusb.h",
+                   "/usr/lib/libusb-1.0.so")
+
+    def test_system_fftw_is_used(self):
+        self.check(build.build_fftw_linux, "/usr/include/fftw3.h",
+                   "/usr/lib/x86_64-linux-gnu/libfftw3f.so")
+
+
 class LinuxdeployAssetTests(unittest.TestCase):
     def test_x86_64_asset(self):
         self.assertEqual(build.linuxdeploy_asset("x86_64"),
