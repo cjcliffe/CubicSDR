@@ -15,6 +15,8 @@ ModemBase (empty base)
         |     +-- ModemFM, ModemNBFM, ModemAM, ModemCW
         |     +-- ModemLSB, ModemUSB, ModemDSB
         |     +-- ModemFT8 (soundcard category)
+        |     +-- ModemWSPR (soundcard category)
+        |     +-- ModemRTTY (soundcard category)
         |
         +-- ModemDigital (digital base, symbol output)
         |     +-- ModemAPSK, ModemASK, ModemBPSK, ModemDPSK
@@ -146,6 +148,8 @@ Squelch is computed within `DemodulatorThread`, with one exception: FM, FMS, and
 - Only ModemFMStereo and ModemIQ produce stereo output (`channels = 2`); all others are mono
 - DSP approaches vary significantly: FM uses `freqdem_demodulate_block`, AM uses manual envelope detection (`sqrt(I*I+Q*Q)` + DC blocker, not `ampmodem`), DSB uses `ampmodem`, SSB uses NCO frequency shift + IIR lowpass + Hilbert transform, CW uses complex input resampling + NCO + Hilbert, FM Stereo has a full PLL-based MPX stereo decoder
 - FT8 reuses the USB SSB chain for audio while a slot engine decodes messages from pre-gain channel audio on a worker thread
+- WSPR reuses the USB SSB chain for audio while a worker thread Fano-decodes slots from a shifted and decimated feed
+- RTTY resamples narrow channel IQ to a fixed engine rate, shifts the pair onto fixed tones with NCO plus Hilbert, and decodes streaming Baudot from pre-gain audio
 
 ### FM Stereo Decoder
 
@@ -181,7 +185,7 @@ Re-clicking the active type in the demod selector resets it: the saved per-type 
 
 Most modems expose no configurable parameters. The following override `getSettings()`:
 
-**Analog:** ModemCW (offset, sideband, auto gain, gain), ModemFMStereo (de-emphasis time constant, 75us default), ModemFT8 (decode toggle, FT8/FT4 mode).
+**Analog:** ModemCW (offset, sideband, auto gain, gain), ModemFMStereo (de-emphasis time constant, 75us default), ModemFT8 (decode toggle, FT8/FT4 mode), ModemWSPR (decode toggle), ModemRTTY (decode toggle, baud, shift, mark tone, reverse, unshift-on-space).
 
 **Digital:** ModemAPSK, ModemASK, ModemDPSK, ModemPSK, ModemQAM, ModemSQAM (constellation size); ModemFSK (bits/symbol, symbols/second, bandwidth); ModemGMSK (filter delay, samples/symbol, excess bandwidth).
 
@@ -199,6 +203,7 @@ Settings that change the liquid-dsp constellation size take effect in place via 
 | AM | `ModemAM` | `src/modules/modem/analog/ModemAM.cpp` | 6000 |
 | CW | `ModemCW` | `src/modules/modem/analog/ModemCW.cpp` | 500 |
 | FT8 | `ModemFT8` | `src/modules/modem/soundcard/ModemFT8.cpp` | 12000 |
+| WSPR | `ModemWSPR` | `src/modules/modem/soundcard/ModemWSPR.cpp` | 6000 |
 | RTTY | `ModemRTTY` | `src/modules/modem/soundcard/ModemRTTY.cpp` | 1200 |
 | LSB | `ModemLSB` | `src/modules/modem/analog/ModemLSB.cpp` | 5400 |
 | USB | `ModemUSB` | `src/modules/modem/analog/ModemUSB.cpp` | 5400 |

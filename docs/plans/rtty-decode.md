@@ -17,8 +17,9 @@ A spike of the vendoring candidate (minimodem's FSK
 core, GPL-3.0) confirmed the fit: plain C frame-search
 and carrier-detect primitives plus Baudot tables, with
 a small extraction surface and libc-only includes.
-Vendoring needs one documented patch: swapping the FFTW
-usage for the vendored FFT. The stdio main loop and
+Vendoring needs documented patches, starting with
+swapping the FFTW usage for the vendored FFT. The
+stdio main loop and
 audio backends stay upstream as reference; the engine
 reimplements the receive loop against the primitives.
 

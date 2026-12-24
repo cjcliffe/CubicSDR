@@ -27,13 +27,13 @@ contents, API shape, and exact license terms are dive work.
 | [libm17](https://github.com/M17-Project/libm17) | M17 voice and data | VHF/UHF | C library, GPL-2.0, active | Sparse | Metadata only |
 | [dsdcc](https://github.com/f4exb/dsdcc) | D-STAR, DMR, YSF, P25, NXDN voice | VHF/UHF | C++ library, active; license file unchecked | Strong in metro areas | Metadata only |
 | [libacars](https://github.com/szpajder/libacars) | ACARS message payloads | VHF aviation | C library, MIT, active | Near airports | Metadata only; needs an MSK demod front end |
-| [minimodem](https://github.com/kamalmostafa/minimodem) | Bell 103/202, RTTY, TTY/TDD, SAME, Caller-ID | HF, telco | C program, stdio and file driven, GPL-3.0 | RTTY contests and met; SAME scheduled | FSK core plus Baudot inspected; extraction shape confirmed; RTTY selected |
+| [minimodem](https://github.com/kamalmostafa/minimodem) | Bell 103/202, RTTY, TTY/TDD, SAME, Caller-ID | HF, telco | C program, stdio and file driven, GPL-3.0 | RTTY contests and met; SAME scheduled | RTTY engine landed and live-verified |
 | [libsstv](https://github.com/rimio/libsstv) | SSTV | HF | C++ library, MIT | Sporadic | Metadata only; needs image display |
 | [isobar](https://github.com/skgsara/isobar) | WEFAX | HF | C++ decoder with FLTK UI, GPL-3.0 | Round-the-clock schedules | Metadata only; separability and image display open |
 | [spandsp](https://github.com/freeswitch/spandsp) | Telco tones, fax, DTMF | Telco | C library, active; license file unchecked | None; wireline only | Metadata only |
 | [libfec](https://github.com/ka9q/libfec) | FEC primitives, not a mode | Enabler | C; license file unchecked; quiet fork builds x86-64 | N/A | Metadata only |
 | [ardop](https://github.com/pflarue/ardop) | ARDOP data | HF | C implementation, active; license file unchecked | Session-based Winlink traffic | Metadata only |
-| [wsprd](https://github.com/Guenael/rtlsdr-wsprd) | WSPR | HF | Pure-C Fano decoder with header API, GPL-3.0; needs FFTW-to-kissfft swap | Beacons round the clock; slow slots | API verified; OSD deep decoder stays Fortran-only upstream |
+| [wsprd](https://github.com/Guenael/rtlsdr-wsprd) | WSPR | HF | Pure-C Fano decoder with header API, GPL-3.0; needs FFTW-to-kissfft swap | Beacons round the clock; slow slots | Fano engine landed, live check pending; OSD deep decoder stays Fortran-only upstream |
 
 ## Narrowband IQ
 
@@ -105,8 +105,6 @@ demodulator channel the device can deliver.
 - SSTV and WEFAX need an image display path the text sink
   does not provide; scope that separately before selecting
   either.
-- After the second engine lands, check whether the modem
-  interface generalizes or needs revision.
 - The interface assumes real audio input; narrowband-IQ
   engines need a complex-input variant carrying sample rate.
 - Wideband engines need a channel-IQ tap at device rate with
@@ -158,3 +156,5 @@ notes reflect what the spikes taught.
 - Vendor snapshots carry a pinned version plus patch notes.
 - minimodem: extract the FSK core and reimplement the
   receive loop in the engine.
+- The FT8, WSPR, and RTTY engines share the modem
+  interface with no interface changes.
