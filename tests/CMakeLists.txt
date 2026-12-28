@@ -37,6 +37,7 @@ add_executable(cubicsdr_tests
     test_RateGate.cpp
     test_SpectrumDsp.cpp
     test_AudioDeviceMatch.cpp
+    test_SoundCardIQ.cpp
     test_TuneRange.cpp
     test_StringUtil.cpp
     test_FileUtil.cpp
