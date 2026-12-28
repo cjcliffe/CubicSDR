@@ -101,13 +101,13 @@ TEST_SUITE("SerialIQ") {
     }
 
     TEST_CASE("format names round trip and unknown ones are refused") {
-        for (const char *name : {"CS16", "CS8", "CU8"}) {
+        for (const char *name : {"CF32", "CS16", "CS8", "CU8"}) {
             SerialIQFormat format;
             REQUIRE(parseSerialIQFormat(name, format));
             CHECK(serialIQFormatName(format) == name);
         }
         SerialIQFormat format;
-        CHECK_FALSE(parseSerialIQFormat("CF32", format));
+        CHECK_FALSE(parseSerialIQFormat("CS32", format));
     }
 
     TEST_CASE("a missing port is reported") {
