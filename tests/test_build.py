@@ -6,11 +6,13 @@ These run anywhere with a stock Python 3: they exercise pure planning
 helpers and filesystem helpers against temporary directories, never the
 network or a compiler. Run with: python -m unittest discover -s tests
 """
+import io
 import os
 import platform
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -207,6 +209,28 @@ class LinuxSystemLibraryTests(unittest.TestCase):
     def test_system_fftw_is_used(self):
         self.check(build.build_fftw_linux, "/usr/include/fftw3.h",
                    "/usr/lib/x86_64-linux-gnu/libfftw3f.so")
+
+
+class PortableBinaryTests(unittest.TestCase):
+    """Build-host CPU features must not leak into packaged binaries."""
+
+    def dry_run_output(self, func, *args, **kwargs):
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            func(*args, dry_run=True, **kwargs)
+        return buf.getvalue()
+
+    def test_liquid_ignores_host_avx(self):
+        with tempfile.TemporaryDirectory() as prefix:
+            out = self.dry_run_output(build.build_liquid, prefix, 2)
+        for ext in ("avx", "avx2", "avx512f"):
+            self.assertIn("ax_cv_have_%s_ext=no" % ext, out)
+
+    def test_linux_limesuite_disables_native_simd(self):
+        with tempfile.TemporaryDirectory() as prefix:
+            out = self.dry_run_output(build.build_modules_linux, prefix,
+                                      "Release", 2, ["limesuite"], True)
+        self.assertIn("-DENABLE_SIMD_FLAGS=none", out)
 
 
 class LinuxdeployAssetTests(unittest.TestCase):
