@@ -14,15 +14,14 @@ two-minute slots and decode near -31 dB SNR in SSB
 bandwidth, far below audibility. The beacon network runs
 near-continuously on dedicated dial frequencies per band.
 
-A spike of the vendored candidate (Guenael Jouchet's
-rtlsdr-wsprd `wsprd/`, GPL-3.0) confirmed the fit: pure C
-with a header API, Fano sequential decoding with candidate
-search and callsign-hash resolution, complex baseband input
-at 375 samples per second, sub-second decode bursts on a
-desktop, plus a signal simulator and test harness upstream.
-The OSD deep-search pass stays Fortran-only upstream and is
-deferred. Vendoring needs one documented patch: swapping the
-512-point FFTW usage for the vendored FFT.
+The engine first shipped on a vendored snapshot
+(Guenael Jouchet's rtlsdr-wsprd `wsprd/`, GPL-3.0); it
+now decodes through libwsjtx, which absorbs that same C
+decoder nearly verbatim plus a ported OSD retry, built
+from source by `build.py` into the dependency prefix
+and linked statically. The engine feeds the same
+375-sample-per-second complex baseband and runs
+Fano-only; the OSD retry is a follow-up.
 
 ## Units
 
@@ -56,7 +55,8 @@ dropouts.
 
 ## Files
 
-- `external/wsprd`: vendored decoder plus patch notes.
+- libwsjtx built into the prefix by `build.py`
+  (`WSJTX_TAG` pins the release).
 - Soundcard modem, slot engine, worker, settings.
 - Mode picker registration; test registration.
 - Upstream tests and sample signals stay reference
@@ -73,8 +73,7 @@ dropouts.
   vectors and recorded fixtures carry development.
 - Slot alignment wants a roughly accurate system clock;
   the decoder's lag search tolerates moderate drift.
-- The FFT swap must validate bit-identical against the
-  upstream vectors before and after.
+- Tag bumps rebuild the prefix copy automatically.
 
 ## Rollback
 
@@ -86,7 +85,10 @@ off-switch without rebuilding.
 
 - Guenael fork over the Fortran-carrying extraction.
 - Vendor route over clean-room implementation.
-- Fano-only first, OSD port deferred.
+- Fano-only first, OSD available in libwsjtx as a
+  follow-up.
+- libwsjtx over the wsprd snapshot: one maintained
+  decoder backend for every K1JT mode.
 - WSPRnet upload out of scope.
 - GPL-3.0 accepted with per-file audit.
 - `soundcard/` placement: the shared sink, display, and

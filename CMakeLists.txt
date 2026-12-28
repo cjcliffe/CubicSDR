@@ -198,6 +198,10 @@ ENDIF()
 list(APPEND CUBICSDR_INCLUDE_DIRS ${LIQUID_INCLUDES})
 SET(OTHER_LIBRARIES ${OTHER_LIBRARIES} ${LIQUID_LIBRARIES})
 
+find_package(Wsjtx REQUIRED)
+list(APPEND CUBICSDR_INCLUDE_DIRS ${WSJTX_INCLUDES})
+SET(OTHER_LIBRARIES ${OTHER_LIBRARIES} ${WSJTX_LIBRARIES})
+
 find_package(SoapySDR "0.4.0" NO_MODULE REQUIRED)
 list(APPEND CUBICSDR_INCLUDE_DIRS ${SOAPY_SDR_INCLUDE_DIR})
 SET(OTHER_LIBRARIES ${SOAPY_SDR_LIBRARY} ${OTHER_LIBRARIES})
@@ -494,21 +498,6 @@ SET (cubicsdr_sources
     src/modules/modem/soundcard/WsprSlot.cpp
     src/modules/modem/soundcard/ModemRTTY.cpp
     src/modules/modem/soundcard/RttyEngine.cpp
-    external/ft8lib/ft8/constants.c
-    external/ft8lib/ft8/crc.c
-    external/ft8lib/ft8/decode.c
-    external/ft8lib/ft8/ldpc.c
-    external/ft8lib/ft8/message.c
-    external/ft8lib/ft8/text.c
-    external/ft8lib/common/monitor.c
-    external/ft8lib/fft/kiss_fft.c
-    external/ft8lib/fft/kiss_fftr.c
-    external/wsprd/wsprd/fano.c
-    external/wsprd/wsprd/nhash.c
-    external/wsprd/wsprd/tab.c
-    external/wsprd/wsprd/wsprd.c
-    external/wsprd/wsprd/wsprd_utils.c
-    external/wsprd/wsprd/wsprsim_utils.c
     external/minimodem/minimodem/fsk.c
     external/minimodem/minimodem/baudot.c
     external/minimodem/minimodem/databits_baudot.c
@@ -734,8 +723,6 @@ list(APPEND CUBICSDR_INCLUDE_DIRS
     ${PROJECT_SOURCE_DIR}/src/ui
     ${PROJECT_SOURCE_DIR}/src/rig
     ${PROJECT_SOURCE_DIR}/src
-    ${PROJECT_SOURCE_DIR}/external/ft8lib
-    ${PROJECT_SOURCE_DIR}/external/wsprd
     ${PROJECT_SOURCE_DIR}/external/minimodem
     ${tinyxml2_SOURCE_DIR}
 )

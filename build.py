@@ -32,6 +32,8 @@ LIQUID_TAG = "v1.8.3"
 # SIGILL on other machines. Cap x86 at SSE4.1; other targets ignore these.
 LIQUID_PORTABLE_FLAGS = ["ax_cv_have_avx_ext=no", "ax_cv_have_avx2_ext=no",
                          "ax_cv_have_avx512f_ext=no"]
+WSJTX_URL = "https://github.com/cjcliffe/libwsjtx.git"
+WSJTX_TAG = "v0.1.0"
 HAMLIB_VERSION = "4.7.2"
 HAMLIB_URL = (
     "https://github.com/Hamlib/Hamlib/releases/download/"
@@ -901,6 +903,21 @@ def build_liquid_windows(prefix, config, arch, jobs, dry_run=False):
         shutil.copy(clang_builtins_lib(llvm, arch),
                     os.path.join(dest, "clang_rt.builtins.lib"))
     mark_done(prefix, stamp, dry_run, key)
+
+
+def build_libwsjtx(prefix, config, jobs, arch=None, dry_run=False,
+                   env=None):
+    """Build libwsjtx (K1JT weak-signal decoders) into the prefix.
+
+    Static only, like liquid-dsp: the app links it and bundles
+    nothing. Tests stay off; libwsjtx verifies itself in its own CI.
+    """
+    build_clib_windows(
+        "libwsjtx", WSJTX_URL, prefix, config, arch, jobs,
+        ["-DCMAKE_PREFIX_PATH=%s" % prefix,
+         "-DCMAKE_INSTALL_LIBDIR=lib",
+         "-DWSJTX_BUILD_TESTS=OFF"],
+        branch=WSJTX_TAG, dry_run=dry_run, env=env)
 
 
 def soapy_build_dir(prefix):
@@ -2086,11 +2103,16 @@ def build_tests(args, target, dry_run=False):
         liquid_lib = os.path.join(prefix, "lib", "liquid.lib")
         if not os.path.exists(liquid_lib) and not dry_run:
             sys.exit("error: liquid-dsp is not built; rerun without --skip-deps")
+        wsjtx_lib = os.path.join(prefix, "lib", "wsjtx.lib")
+        if not os.path.exists(wsjtx_lib) and not dry_run:
+            sys.exit("error: libwsjtx is not built; rerun without --skip-deps")
         cmd += ["-G", vs_generator(), "-A", args.arch,
                 "-DSOAPY_SDR_ROOT=%s" % prefix,
                 "-DLIQUID_INCLUDES=%s" % os.path.join(prefix, "include"),
                 "-DLIQUID_LIBRARIES=%s" % liquid_lib,
-                "-DLIQUID_BUILTINS_LIB=%s" % os.path.join(prefix, "lib", "clang_rt.builtins.lib")]
+                "-DLIQUID_BUILTINS_LIB=%s" % os.path.join(prefix, "lib", "clang_rt.builtins.lib"),
+                "-DWSJTX_INCLUDES=%s" % os.path.join(prefix, "include"),
+                "-DWSJTX_LIBRARIES=%s" % wsjtx_lib]
     else:
         cmd += ["-DCMAKE_BUILD_TYPE=%s" % args.config]
     if target == "macos":
@@ -2132,6 +2154,7 @@ def build_linux(args, dry_run=False, preset=None):
     if not args.skip_deps:
         if args.build_deps:
             build_liquid(prefix, args.jobs, dry_run)
+            build_libwsjtx(prefix, args.config, args.jobs, dry_run=dry_run)
             build_soapy(prefix, args.config, args.jobs, dry_run=dry_run)
         else:
             if dry_run:
@@ -2143,6 +2166,7 @@ def build_linux(args, dry_run=False, preset=None):
                              ".circleci/config.yml) or pass --build-deps")
                 log("using system SoapySDR")
             build_liquid(prefix, args.jobs, dry_run)
+            build_libwsjtx(prefix, args.config, args.jobs, dry_run=dry_run)
         build_modules_linux(prefix, args.config, args.jobs,
                             selected_modules(args.modules), args.build_deps,
                             dry_run)
@@ -2176,6 +2200,8 @@ def build_windows(args, dry_run=False):
         hamlib_lib, hamlib_include = fetch_hamlib_windows(prefix, args.arch, dry_run)
         build_pthreads_windows(prefix, args.config, args.arch, dry_run)
         build_liquid_windows(prefix, args.config, args.arch, args.jobs, dry_run)
+        build_libwsjtx(prefix, args.config, args.jobs, arch=args.arch,
+                        dry_run=dry_run)
     else:
         hamlib_lib = ""
         hamlib_include = ""
@@ -2194,9 +2220,14 @@ def build_windows(args, dry_run=False):
     liquid_lib = os.path.join(prefix, "lib", "liquid.lib")
     if not os.path.exists(liquid_lib) and not dry_run:
         sys.exit("error: liquid-dsp is not built; rerun without --skip-deps")
+    wsjtx_lib = os.path.join(prefix, "lib", "wsjtx.lib")
+    if not os.path.exists(wsjtx_lib) and not dry_run:
+        sys.exit("error: libwsjtx is not built; rerun without --skip-deps")
     extra += ["-DLIQUID_INCLUDES=%s" % os.path.join(prefix, "include"),
               "-DLIQUID_LIBRARIES=%s" % liquid_lib,
-              "-DLIQUID_BUILTINS_LIB=%s" % os.path.join(prefix, "lib", "clang_rt.builtins.lib")]
+              "-DLIQUID_BUILTINS_LIB=%s" % os.path.join(prefix, "lib", "clang_rt.builtins.lib"),
+              "-DWSJTX_INCLUDES=%s" % os.path.join(prefix, "include"),
+              "-DWSJTX_LIBRARIES=%s" % wsjtx_lib]
     build_modules_windows(prefix, args.config, args.arch, args.jobs,
                           selected_modules(args.modules), args.dry_run)
     if VS_VERSION == 17:
@@ -2847,6 +2878,8 @@ def build_macos(args, dry_run=False):
             dry_run=dry_run)
         require("cmake", dry_run)
         build_liquid(prefix, args.jobs, dry_run, arch_env, host=host)
+        build_libwsjtx(prefix, args.config, args.jobs, dry_run=dry_run,
+                        env=arch_env)
         build_soapy(prefix, args.config, args.jobs, dry_run=dry_run,
                     env=arch_env, host=host)
         build_modules_macos(prefix, args.config, args.jobs,

@@ -3,7 +3,9 @@
 
 #pragma once
 
-#include <wsprd/wsprd.h>
+extern "C" {
+#include <wsjtx/wsprslot.h>
+}
 
 #include <string>
 #include <vector>
@@ -36,8 +38,7 @@ public:
     void reset();
 
 private:
+    wsjtx_wsprslot_t *ws = nullptr;
     std::vector<float> fifoI;
     std::vector<float> fifoQ;
-    std::vector<char> hashtab;
-    std::vector<char> loctab;
 };

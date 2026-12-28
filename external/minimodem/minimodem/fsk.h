@@ -21,12 +21,12 @@
 
 #define USE_FFT		// leave this enabled; its presently the only choice
 
-#ifdef USE_FFT
-#include <fft/kiss_fft.h>
-#endif
-
 #ifdef __cplusplus
 extern "C" {
+#endif
+
+#ifdef USE_FFT
+#include <wsjtx/fft.h>
 #endif
 
 typedef struct fsk_plan fsk_plan;
@@ -43,9 +43,9 @@ struct fsk_plan {
 	float		band_width;
 	unsigned int	b_mark;
 	unsigned int	b_space;
-	kiss_fft_cfg	fftplan;
-	kiss_fft_cpx	*fftin;
-	kiss_fft_cpx	*fftout;
+	wsjtx_fft_cc_t	*fftplan;
+	wsjtx_complex_f	*fftin;
+	wsjtx_complex_f	*fftout;
 #endif
 };
 

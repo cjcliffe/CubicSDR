@@ -92,11 +92,9 @@ void ModemFT8::demodulate(ModemKit *kit, ModemIQData *input, AudioThreadInput *a
         long long nowMs = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
         long long slotIdx = nowMs / (long long)(slotLen * 1000.0);
         if (lastSlot >= 0 && slotIdx != lastSlot) {
-            Ft8Waterfall wf;
-            if (slot.takeWaterfall(wf)) {
+            auto data = std::make_shared<Ft8SlotData>();
+            if (slot.takeSlot(*data)) {
                 std::call_once(workerOnce, [this]() { worker = std::thread(&ModemFT8::decodeWorker, this); });
-                auto data = std::make_shared<Ft8SlotData>();
-                data->wf = std::move(wf);
                 data->slotUnix = lastSlot * (long long)slotLen;
                 slotQueue.try_push(data);
             } else {
@@ -119,7 +117,7 @@ void ModemFT8::decodeWorker() {
             continue;
         }
         std::vector<Ft8Message> messages;
-        slot.decodeWaterfall(&data->wf.wf, messages);
+        slot.decodeSlot(*data, messages);
         if (textSink == nullptr || messages.empty()) {
             continue;
         }

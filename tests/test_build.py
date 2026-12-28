@@ -233,6 +233,22 @@ class PortableBinaryTests(unittest.TestCase):
         self.assertIn("-DENABLE_SIMD_FLAGS=none", out)
 
 
+class BuildWsjtxTests(unittest.TestCase):
+    def dry_run_output(self, func, *args, **kwargs):
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            func(*args, dry_run=True, **kwargs)
+        return buf.getvalue()
+
+    def test_pinned_tag_and_no_tests(self):
+        with tempfile.TemporaryDirectory() as prefix:
+            out = self.dry_run_output(build.build_libwsjtx, prefix,
+                                      "Release", 2)
+        self.assertIn("-b %s" % build.WSJTX_TAG, out)
+        self.assertIn("-DWSJTX_BUILD_TESTS=OFF", out)
+        self.assertIn("-DCMAKE_INSTALL_LIBDIR=lib", out)
+
+
 class LinuxdeployAssetTests(unittest.TestCase):
     def test_x86_64_asset(self):
         self.assertEqual(build.linuxdeploy_asset("x86_64"),

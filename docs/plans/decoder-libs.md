@@ -1,10 +1,11 @@
 # Decoder Library Survey
 
 Survey decoder libraries for future demodulator modems,
-following the ft8lib pattern: vendor a snapshot with a pinned
-version plus patch notes, and hang each engine behind one
-modem interface (demodulator output in, text and events out,
-settings, slot lifecycle).
+following the soundcard-engine pattern: pin the decoder
+source with a version plus patch notes, and hang each
+engine behind one modem interface (demodulator output in,
+text and events out, settings, slot lifecycle). K1JT modes
+decode through libwsjtx from the dependency prefix.
 
 ## Scope
 

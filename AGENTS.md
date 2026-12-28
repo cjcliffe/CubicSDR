@@ -29,7 +29,7 @@ Built via `python build.py`, which drives the CMake presets, dependency builds, 
 ## Conventions
 
 - Follow existing code style in each file
-- Do not add comments unless asked
+- Write code comments where relevant; keep them concise
 - SPDX license headers on source files: `// Copyright (c) Charles J. Cliffe // SPDX-License-Identifier: GPL-2.0+`
 
 ## Documentation Guidelines
@@ -42,6 +42,7 @@ When creating or updating documentation in `docs/`, avoid brittle content that w
 - **No redundant preambles** — Don't repeat "CubicSDR is a cross-platform..." in every doc when PLAN.md already links everything
 - **No theoretical discussions** — Keep design considerations in code comments, not implementation plans
 - **No editorial commentary** — Describe what the code does, not what it doesn't do. Avoid negative framing ("X is not handled by Y") and notes about what was corrected during editing. The spec should reflect the current state of the code, not the reverse-engineering process
+- **No session commentary** — Specs and technical docs describe the code, never the work session: no narratives of what was tried, no "we changed X" notes, no references to intermediate states or session artifacts. The doc should read the same to someone who never saw the session
 - **Reference functions, not lines** — "In the `OnInit()` method" is durable; "on line 390" is not
 - **Keep actionable content only** — File lists, verification criteria, and rollback strategies are durable; inventories of current state go stale
 

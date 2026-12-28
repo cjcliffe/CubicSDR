@@ -70,9 +70,9 @@ fsk_plan_new(
     unsigned int pa_nchannels = 1;
 
     // FIXME check these:
-    fskp->fftin  = malloc(fskp->fftsize * sizeof(kiss_fft_cpx) * pa_nchannels);
-    memset(fskp->fftin, 0, (fskp->fftsize * sizeof(kiss_fft_cpx) * pa_nchannels));
-    fskp->fftout = malloc(fskp->fftsize * sizeof(kiss_fft_cpx) * pa_nchannels);
+    fskp->fftin  = malloc(fskp->fftsize * sizeof(wsjtx_complex_f) * pa_nchannels);
+    memset(fskp->fftin, 0, (fskp->fftsize * sizeof(wsjtx_complex_f) * pa_nchannels));
+    fskp->fftout = malloc(fskp->fftsize * sizeof(wsjtx_complex_f) * pa_nchannels);
 
     if ( !fskp->fftin || !fskp->fftout ) {
 	free(fskp->fftin);
@@ -82,11 +82,11 @@ fsk_plan_new(
         return NULL;
     }
 
-    /* complex kiss FFT plan, works for N channels: */
-    fskp->fftplan = kiss_fft_alloc(fskp->fftsize, 0, NULL, NULL);
+    /* complex FFT plan from libwsjtx, works for N channels: */
+    fskp->fftplan = wsjtx_fft_cc_alloc(fskp->fftsize);
 
     if ( !fskp->fftplan ) {
-        fprintf(stderr, "kiss_fft_alloc() failed\n");
+        fprintf(stderr, "wsjtx_fft_cc_alloc() failed\n");
 	free(fskp->fftin);
 	free(fskp->fftout);
 	free(fskp);
@@ -103,16 +103,16 @@ fsk_plan_destroy( fsk_plan *fskp )
 {
     free(fskp->fftin);
     free(fskp->fftout);
-    free(fskp->fftplan);
+    wsjtx_fft_cc_free(fskp->fftplan);
     free(fskp);
 }
 
 
 static inline float
-band_mag( kiss_fft_cpx * const cplx, unsigned int band, float scalar )
+band_mag( wsjtx_complex_f * const cplx, unsigned int band, float scalar )
 {
-    float re = cplx[band].r;
-    float im = cplx[band].i;
+    float re = cplx[band].re;
+    float im = cplx[band].im;
     float mag = hypotf(re, im) * scalar;
     return mag;
 }
@@ -123,13 +123,13 @@ fsk_bit_mags( fsk_plan *fskp, float *samples, unsigned int bit_nsamples,
 	float *mag_mark_outp, float *mag_space_outp )
 {
     unsigned int pa_nchannels = 1;
-    memset(fskp->fftin, 0, (fskp->fftsize * sizeof(kiss_fft_cpx) * pa_nchannels));
+    memset(fskp->fftin, 0, (fskp->fftsize * sizeof(wsjtx_complex_f) * pa_nchannels));
 
     {
 	unsigned int i;
 	for ( i=0; i<bit_nsamples; i++ ) {
-	    fskp->fftin[i].r = samples[i];
-	    fskp->fftin[i].i = 0.0f;
+	    fskp->fftin[i].re = samples[i];
+	    fskp->fftin[i].im = 0.0f;
 	}
     }
 
@@ -153,12 +153,12 @@ fsk_bit_mags( fsk_plan *fskp, float *samples, unsigned int bit_nsamples,
 	unsigned int z = bit_nsamples /* not -1  ... explain */;
 	float w = a0
 		- a1 * cosf((2.0*M_PI*((float)i+zoff)) / z);
-	fskp->fftin[i].r *= w;
+	fskp->fftin[i].re *= w;
     }
 #endif
 
 
-    kiss_fft(fskp->fftplan, fskp->fftin, fskp->fftout);
+    wsjtx_fft_cc_forward(fskp->fftplan, fskp->fftin, fskp->fftout);
     *mag_mark_outp  = band_mag(fskp->fftout, fskp->b_mark,  magscalar);
     *mag_space_outp = band_mag(fskp->fftout, fskp->b_space, magscalar);
 }
@@ -564,15 +564,15 @@ fsk_detect_carrier(fsk_plan *fskp, float *samples, unsigned int nsamples,
     assert( nsamples <= fskp->fftsize );
 
     unsigned int pa_nchannels = 1;	// FIXME
-    memset(fskp->fftin, 0, (fskp->fftsize * sizeof(kiss_fft_cpx) * pa_nchannels));
+    memset(fskp->fftin, 0, (fskp->fftsize * sizeof(wsjtx_complex_f) * pa_nchannels));
     {
 	unsigned int i;
 	for ( i=0; i<nsamples; i++ ) {
-	    fskp->fftin[i].r = samples[i];
-	    fskp->fftin[i].i = 0.0f;
+	    fskp->fftin[i].re = samples[i];
+	    fskp->fftin[i].im = 0.0f;
 	}
     }
-    kiss_fft(fskp->fftplan, fskp->fftin, fskp->fftout);
+    wsjtx_fft_cc_forward(fskp->fftplan, fskp->fftin, fskp->fftout);
     float magscalar = 1.0f / ((float)nsamples/2.0f);
     float max_mag = 0.0;
     int max_mag_band = -1;

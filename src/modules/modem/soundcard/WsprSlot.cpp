@@ -3,18 +3,34 @@
 
 #include "WsprSlot.h"
 
+#include <cstring>
+
 namespace {
 const int WSPR_SLOT_SECONDS = 120;
 const int WSPR_SLOT_RATE = 375;
 const int WSPR_SLOT_SAMPLES = WSPR_SLOT_SECONDS * WSPR_SLOT_RATE;
+
+struct DecodeSink {
+    std::vector<WsprMessage> *out;
+};
+
+void onDecode(void *ctx, float /* sync */, float snr, float /* dt */, double freq, const char *message, float /* drift */,
+    int /* ipass */, int /* blocksize */, int /* jitter */, int /* decodetype */, int /* nhardmin */, unsigned int /* cycles */,
+    unsigned int /* metric */) {
+    auto *sink = (DecodeSink *)ctx;
+    WsprMessage decoded;
+    decoded.text = message;
+    decoded.freqHz = freq * 1e6;
+    decoded.snr = snr;
+    sink->out->push_back(decoded);
+}
 }
 
 WsprSlot::WsprSlot() {
-    hashtab.assign(HASHTAB_SIZE * HASHTAB_ENTRY_LEN, 0);
-    loctab.assign(HASHTAB_SIZE * LOCTAB_ENTRY_LEN, 0);
 }
 
 WsprSlot::~WsprSlot() {
+    wsjtx_wsprslot_free(ws);
 }
 
 void WsprSlot::pushIQ(const float *i, const float *q, size_t count) {
@@ -53,24 +69,24 @@ void WsprSlot::decodeSlot(WsprSlotData &data, std::vector<WsprMessage> &out) {
     if (data.idat.size() < (size_t)WSPR_SLOT_SAMPLES || data.qdat.size() < (size_t)WSPR_SLOT_SAMPLES) {
         return;
     }
-    struct decoder_options options = {};
-    options.freq = 0;
-    options.npasses = 2;
-    options.subtraction = 1;
-    std::vector<decoder_results> decodes(MAX_UNIQUES);
-    int nResults = 0;
-    int rc = wspr_decode_with_tables(data.idat.data(), data.qdat.data(), WSPR_SLOT_SAMPLES, options,
-        decodes.data(), &nResults, hashtab.data(), loctab.data());
-    if (rc != 0) {
-        return;
+    if (ws == nullptr) {
+        ws = wsjtx_wsprslot_alloc();
+        if (ws == nullptr) {
+            return;
+        }
     }
-    for (int i = 0; i < nResults; i++) {
-        WsprMessage decoded;
-        decoded.text = decodes[i].message;
-        decoded.freqHz = decodes[i].freq * 1e6;
-        decoded.snr = decodes[i].snr;
-        out.push_back(decoded);
-    }
+    DecodeSink sink;
+    sink.out = &out;
+    wsjtx_wsprslot_opts_t opts;
+    memset(&opts, 0, sizeof(opts));
+    opts.fmin = -110.0f;
+    opts.fmax = 110.0f;
+    opts.npasses = 2;
+    opts.subtraction = 1;
+    opts.ndepth = -1;
+    opts.maxcycles = 10000;
+    opts.bias = 0.45f;
+    wsjtx_wsprslot_decode(ws, data.idat.data(), data.qdat.data(), (int)data.idat.size(), &opts, onDecode, &sink);
 }
 
 void WsprSlot::reset() {

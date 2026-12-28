@@ -13,11 +13,10 @@ Baudot tables and codec (baudot), Baudot databits framer.
 Patches on top of upstream:
 
 - `minimodem/fsk.h`, `minimodem/fsk.c`: replaced FFTW
-  with the kissfft copy vendored alongside ft8lib
-  (shared `fft/` sources, no duplication). The real FFT
-  became a complex kiss FFT with zeroed imaginary
-  input, matching the wsprd precedent; magnitude math
-  is untouched.
+  with the complex FFT from libwsjtx
+  (`wsjtx_fft_cc_*`, linked from the dependency
+  prefix). The real FFT became a complex FFT with
+  zeroed imaginary input; magnitude math is untouched.
 - `minimodem/fsk.c`: `bzero` calls use `memset`, which
   MSVC requires. Allocation failures now return NULL
   with `errno` set instead of dereferencing NULL.

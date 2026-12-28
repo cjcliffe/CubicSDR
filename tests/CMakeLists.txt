@@ -2,7 +2,8 @@
 #
 # Configured only when BUILD_TESTING=ON. This target compiles just the
 # sources under test plus the doctest entry point; it never links
-# wxWidgets, OpenGL, SoapySDR, or liquid-dsp.
+# wxWidgets, OpenGL, SoapySDR, or liquid-dsp. The FT8/WSPR engines
+# link libwsjtx from the dependency prefix.
 
 enable_testing()
 
@@ -60,22 +61,6 @@ add_executable(cubicsdr_tests
     test_Ft8Decode.cpp
     test_WsprDecode.cpp
     test_RttyDecode.cpp
-    ${PROJECT_SOURCE_DIR}/external/ft8lib/ft8/constants.c
-    ${PROJECT_SOURCE_DIR}/external/ft8lib/ft8/crc.c
-    ${PROJECT_SOURCE_DIR}/external/ft8lib/ft8/decode.c
-    ${PROJECT_SOURCE_DIR}/external/ft8lib/ft8/encode.c
-    ${PROJECT_SOURCE_DIR}/external/ft8lib/ft8/ldpc.c
-    ${PROJECT_SOURCE_DIR}/external/ft8lib/ft8/message.c
-    ${PROJECT_SOURCE_DIR}/external/ft8lib/ft8/text.c
-    ${PROJECT_SOURCE_DIR}/external/ft8lib/common/monitor.c
-    ${PROJECT_SOURCE_DIR}/external/ft8lib/fft/kiss_fft.c
-    ${PROJECT_SOURCE_DIR}/external/ft8lib/fft/kiss_fftr.c
-    ${PROJECT_SOURCE_DIR}/external/wsprd/wsprd/fano.c
-    ${PROJECT_SOURCE_DIR}/external/wsprd/wsprd/nhash.c
-    ${PROJECT_SOURCE_DIR}/external/wsprd/wsprd/tab.c
-    ${PROJECT_SOURCE_DIR}/external/wsprd/wsprd/wsprd.c
-    ${PROJECT_SOURCE_DIR}/external/wsprd/wsprd/wsprd_utils.c
-    ${PROJECT_SOURCE_DIR}/external/wsprd/wsprd/wsprsim_utils.c
     ${PROJECT_SOURCE_DIR}/external/minimodem/minimodem/fsk.c
     ${PROJECT_SOURCE_DIR}/external/minimodem/minimodem/baudot.c
     ${PROJECT_SOURCE_DIR}/external/minimodem/minimodem/databits_baudot.c
@@ -101,16 +86,15 @@ add_executable(cubicsdr_tests
 target_include_directories(cubicsdr_tests PRIVATE
     ${PROJECT_SOURCE_DIR}/src
     ${PROJECT_SOURCE_DIR}/external/doctest
-    ${PROJECT_SOURCE_DIR}/external/ft8lib
-    ${PROJECT_SOURCE_DIR}/external/wsprd
     ${PROJECT_SOURCE_DIR}/external/minimodem
+    ${WSJTX_INCLUDES}
     ${PROJECT_SOURCE_DIR}/src/util
     ${PROJECT_SOURCE_DIR}/src/viewmodel
     ${tinyxml2_SOURCE_DIR}
 )
 
 target_compile_features(cubicsdr_tests PRIVATE cxx_std_14)
-target_link_libraries(cubicsdr_tests PRIVATE Threads::Threads)
+target_link_libraries(cubicsdr_tests PRIVATE Threads::Threads ${WSJTX_LIBRARIES})
 
 IF(WIN32)
     # windows.h min/max macros break std::max.

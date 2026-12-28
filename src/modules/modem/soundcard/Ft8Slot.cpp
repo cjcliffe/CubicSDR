@@ -3,145 +3,185 @@
 
 #include "Ft8Slot.h"
 
-#include <cmath>
 #include <cstring>
 
 namespace {
-thread_local Ft8Slot *currentSlot = nullptr;
+const int WSJTX_RATE = 12000;
+const float PCM_SCALE = 32768.0f;
 
-bool hashLookup(ftx_callsign_hash_type_t type, uint32_t hash, char *callsign) {
-    return currentSlot != nullptr && currentSlot->lookupHash(type, hash, callsign);
+void trimRight(std::string &text) {
+    size_t end = text.find_last_not_of(' ');
+    if (end == std::string::npos) {
+        text.clear();
+    } else {
+        text.resize(end + 1);
+    }
 }
 
-void hashSave(const char *callsign, uint32_t n22) {
-    if (currentSlot != nullptr) {
-        currentSlot->saveHash(callsign, n22);
-    }
+struct DecodeSink {
+    std::vector<Ft8Message> *out;
+};
+
+void pushDecode(DecodeSink *sink, float f1, const char *msg) {
+    Ft8Message decoded;
+    decoded.text.assign(msg, strnlen(msg, 37));
+    trimRight(decoded.text);
+    decoded.freqHz = (double)f1;
+    sink->out->push_back(decoded);
+}
+
+void onDecode8(void *ctx, float /* sync */, int /* nsnr */, float /* xdt */, float f1, const char msg[38], int /* nap */,
+    float /* qual */) {
+    pushDecode((DecodeSink *)ctx, f1, msg);
+}
+
+void onDecode4(void *ctx, float /* sync */, int /* nsnr */, float /* xdt */, float f1, const char msg37[38], int /* nap */,
+    float /* qual */) {
+    pushDecode((DecodeSink *)ctx, f1, msg37);
 }
 }
 
 Ft8Slot::Ft8Slot() {
-    hashIf.lookup_hash = hashLookup;
-    hashIf.save_hash = hashSave;
 }
 
 Ft8Slot::~Ft8Slot() {
-    if (haveMon) {
-        monitor_free(&mon);
-    }
+    wsjtx_resample_free(resamp);
+    wsjtx_ft8slot_free(ws8);
+    wsjtx_ft4slot_free(ws4);
+}
+
+size_t Ft8Slot::slotSamples(bool ft4) {
+    return ft4 ? (size_t)WSJTX_FT4SLOT_NMAX : (size_t)WSJTX_FT8SLOT_NMAX;
 }
 
 void Ft8Slot::configure(int sampleRate, bool ft4) {
-    if (haveMon && sampleRate == monRate && ft4 == monFt4) {
+    if (haveConfig && sampleRate == rate && ft4 == isFt4) {
         return;
     }
-    if (haveMon) {
-        monitor_free(&mon);
-        haveMon = false;
+    reset();
+    wsjtx_resample_free(resamp);
+    resamp = nullptr;
+    if (sampleRate > 0 && sampleRate != WSJTX_RATE) {
+        resamp = wsjtx_resample_alloc(sampleRate, WSJTX_RATE);
     }
-    monitor_config_t cfg;
-    cfg.f_min = 200.0f;
-    cfg.f_max = 3000.0f;
-    cfg.sample_rate = sampleRate;
-    cfg.time_osr = 2;
-    cfg.freq_osr = 2;
-    cfg.protocol = ft4 ? FTX_PROTOCOL_FT4 : FTX_PROTOCOL_FT8;
-    monitor_init(&mon, &cfg);
-    fifo.clear();
-    monRate = sampleRate;
-    monFt4 = ft4;
-    haveMon = true;
+    rate = sampleRate;
+    isFt4 = ft4;
+    haveConfig = true;
 }
 
 void Ft8Slot::pushAudio(const float *samples, size_t count) {
-    if (!haveMon) {
+    if (!haveConfig || samples == nullptr || count == 0) {
         return;
     }
-    fifo.insert(fifo.end(), samples, samples + count);
-    size_t done = 0;
-    while (fifo.size() - done >= (size_t)mon.block_size) {
-        monitor_process(&mon, fifo.data() + done);
-        done += (size_t)mon.block_size;
+    size_t want = slotSamples(isFt4);
+    if (fifo.size() >= want) {
+        return;
     }
-    if (done > 0) {
-        fifo.erase(fifo.begin(), fifo.begin() + done);
+    if (resamp == nullptr) {
+        if (rate != WSJTX_RATE) {
+            return;
+        }
+        size_t room = want - fifo.size();
+        if (count > room) {
+            count = room;
+        }
+        fifo.insert(fifo.end(), samples, samples + count);
+        return;
+    }
+    while (count > 0) {
+        int step = count > 32768 ? 32768 : (int)count;
+        int maxout = wsjtx_resample_max_out(resamp, step);
+        if ((size_t)maxout > rsBuf.size()) {
+            rsBuf.resize((size_t)maxout);
+        }
+        int nout = wsjtx_resample_process(resamp, samples, step, rsBuf.data(), maxout);
+        if (nout <= 0) {
+            return;
+        }
+        size_t room = want - fifo.size();
+        size_t take = (size_t)nout > room ? room : (size_t)nout;
+        fifo.insert(fifo.end(), rsBuf.data(), rsBuf.data() + take);
+        samples += step;
+        count -= (size_t)step;
+        if (take < (size_t)nout) {
+            return;
+        }
     }
 }
 
 bool Ft8Slot::slotComplete() const {
-    return haveMon && mon.wf.num_blocks >= mon.wf.max_blocks;
+    return haveConfig && fifo.size() >= slotSamples(isFt4);
 }
 
-size_t Ft8Slot::blocksAccumulated() const {
-    return haveMon ? (size_t)mon.wf.num_blocks : 0;
+size_t Ft8Slot::samplesAccumulated() const {
+    return fifo.size();
 }
 
-bool Ft8Slot::takeWaterfall(Ft8Waterfall &out) {
+bool Ft8Slot::takeSlot(Ft8SlotData &out) {
     if (!slotComplete()) {
         return false;
     }
-    out.mag.assign(mon.wf.mag, mon.wf.mag + (size_t)mon.wf.max_blocks * (size_t)mon.wf.block_stride);
-    out.wf = mon.wf;
-    out.wf.mag = out.mag.data();
-    monitor_reset(&mon);
+    size_t want = slotSamples(isFt4);
+    out.pcm.resize(want);
+    for (size_t i = 0; i < want; i++) {
+        float v = fifo[i] * PCM_SCALE;
+        if (v > 32767.0f) {
+            v = 32767.0f;
+        } else if (v < -32768.0f) {
+            v = -32768.0f;
+        }
+        out.pcm[i] = (int16_t)(v > 0.0f ? v + 0.5f : v - 0.5f);
+    }
+    out.ft4 = isFt4;
+    fifo.erase(fifo.begin(), fifo.begin() + want);
     return true;
 }
 
-void Ft8Slot::decodeWaterfall(const ftx_waterfall_t *wf, std::vector<Ft8Message> &out) {
+void Ft8Slot::decodeSlot(const Ft8SlotData &data, std::vector<Ft8Message> &out) {
     out.clear();
-    if (wf == nullptr || wf->mag == nullptr || wf->num_blocks == 0) {
-        return;
+    DecodeSink sink;
+    sink.out = &out;
+    if (data.ft4) {
+        if (data.pcm.size() < (size_t)WSJTX_FT4SLOT_NMAX) {
+            return;
+        }
+        if (ws4 == nullptr) {
+            ws4 = wsjtx_ft4slot_alloc();
+            if (ws4 == nullptr) {
+                return;
+            }
+        }
+        wsjtx_ft4slot_opts_t opts;
+        memset(&opts, 0, sizeof(opts));
+        opts.nfqso = 1500;
+        opts.nfa = 200;
+        opts.nfb = 4000;
+        opts.ndepth = 3;
+        wsjtx_ft4slot_decode(ws4, data.pcm.data(), &opts, onDecode4, nullptr, &sink);
+    } else {
+        if (data.pcm.size() < (size_t)WSJTX_FT8SLOT_NMAX) {
+            return;
+        }
+        if (ws8 == nullptr) {
+            ws8 = wsjtx_ft8slot_alloc();
+            if (ws8 == nullptr) {
+                return;
+            }
+        }
+        wsjtx_ft8slot_opts_t opts;
+        memset(&opts, 0, sizeof(opts));
+        opts.nfqso = 1500;
+        opts.nfa = 200;
+        opts.nfb = 3000;
+        opts.ndepth = 3;
+        opts.napwid = 20;
+        wsjtx_ft8slot_decode(ws8, data.pcm.data(), &opts, onDecode8, nullptr, &sink);
     }
-    currentSlot = this;
-    float period = wf->protocol == FTX_PROTOCOL_FT4 ? FT4_SYMBOL_PERIOD : FT8_SYMBOL_PERIOD;
-    ftx_candidate_t heap[50];
-    int numCandidates = ftx_find_candidates(wf, 50, heap, 10);
-    std::map<std::string, bool> seen;
-    for (int i = 0; i < numCandidates; i++) {
-        ftx_message_t message;
-        ftx_decode_status_t status;
-        if (!ftx_decode_candidate(wf, &heap[i], 25, &message, &status)) {
-            continue;
-        }
-        char text[FTX_MAX_MESSAGE_LENGTH];
-        ftx_message_offsets_t offsets;
-        if (ftx_message_decode(&message, &hashIf, text, &offsets) != FTX_MESSAGE_RC_OK) {
-            continue;
-        }
-        if (seen.count(text) > 0) {
-            continue;
-        }
-        seen[text] = true;
-        Ft8Message decoded;
-        decoded.text = text;
-        decoded.freqHz = (double)(mon.min_bin + heap[i].freq_offset + (float)heap[i].freq_sub / (float)wf->freq_osr) / (double)period;
-        out.push_back(decoded);
-    }
-    currentSlot = nullptr;
 }
 
 void Ft8Slot::reset() {
     fifo.clear();
-    if (haveMon) {
-        monitor_reset(&mon);
+    if (resamp != nullptr) {
+        wsjtx_resample_reset(resamp);
     }
-}
-
-bool Ft8Slot::lookupHash(ftx_callsign_hash_type_t type, uint32_t hash, char *callsign) {
-    uint32_t shift = type == FTX_CALLSIGN_HASH_10_BITS ? 12 : (type == FTX_CALLSIGN_HASH_12_BITS ? 10 : 0);
-    for (auto &entry : hashes) {
-        if ((entry.first >> shift) == hash) {
-            strcpy(callsign, entry.second.c_str());
-            return true;
-        }
-    }
-    callsign[0] = '\0';
-    return false;
-}
-
-void Ft8Slot::saveHash(const char *callsign, uint32_t n22) {
-    if (hashes.size() >= 512) {
-        hashes.clear();
-    }
-    hashes[n22 & 0x3FFFFFu] = callsign;
 }

@@ -3,10 +3,14 @@
 
 #include "doctest.h"
 
-#include <common/monitor.h>
-#include <ft8/decode.h>
-#include <ft8/encode.h>
-#include <ft8/message.h>
+extern "C" {
+#include <wsjtx/ft4code.h>
+#include <wsjtx/ft4slot.h>
+#include <wsjtx/ft8code.h>
+#include <wsjtx/ft8slot.h>
+#include <wsjtx/jt77code.h>
+#include <wsjtx/mod.h>
+}
 
 #include "modules/modem/soundcard/Ft8Slot.h"
 
@@ -16,42 +20,68 @@
 #include <vector>
 
 namespace {
-bool testLookup(ftx_callsign_hash_type_t /* type */, uint32_t /* hash */, char *callsign) {
-    callsign[0] = '\0';
-    return false;
-}
+const int SLOT_RATE = 12000;
+const int HEAD_SAMPLES = 6000;
 
-void testSave(const char * /* callsign */, uint32_t /* n22 */) {
-}
+struct TxChain {
+    wsjtx_jt77code_t *jc = nullptr;
+    wsjtx_ft8code_t *c8 = nullptr;
+    wsjtx_ft4code_t *c4 = nullptr;
+    wsjtx_mod_t *mod = nullptr;
 
-std::vector<uint8_t> encodeTones(const std::string &text, bool ft4) {
-    ftx_callsign_hash_interface_t hashIf = { testLookup, testSave };
-    ftx_message_t message;
-    CHECK(ftx_message_encode(&message, &hashIf, text.c_str()) == FTX_MESSAGE_RC_OK);
-    std::vector<uint8_t> tones(ft4 ? FT4_NN : FT8_NN);
-    if (ft4) {
-        ft4_encode(message.payload, tones.data());
-    } else {
-        ft8_encode(message.payload, tones.data());
+    TxChain() {
+        jc = wsjtx_jt77code_alloc();
+        c8 = wsjtx_ft8code_alloc();
+        c4 = wsjtx_ft4code_alloc();
+        mod = wsjtx_mod_alloc();
     }
-    return tones;
+
+    ~TxChain() {
+        wsjtx_jt77code_free(jc);
+        wsjtx_ft8code_free(c8);
+        wsjtx_ft4code_free(c4);
+        wsjtx_mod_free(mod);
+    }
+};
+
+float nextNoise(uint32_t &lcg, float amp) {
+    lcg = lcg * 1664525u + 1013904223u;
+    return ((float)(lcg >> 8) / 8388608.0f - 1.0f) * amp;
 }
 
-std::vector<float> synthSignal(const std::vector<uint8_t> &tones, double baseHz, int rate, double period, float amp, float noiseAmp,
+std::vector<float> synthSlot(TxChain &tx, const std::string &text, double baseHz, bool ft4, float sigAmp, float noiseAmp,
     uint32_t seed) {
-    size_t perSymbol = (size_t)(rate * period + 0.5);
-    std::vector<float> audio(tones.size() * perSymbol);
-    double spacing = 1.0 / period;
-    double phase = 0.0;
+    REQUIRE(tx.jc != nullptr);
+    REQUIRE(tx.mod != nullptr);
+    char c77[77];
+    int i3 = -1;
+    int n3 = -1;
+    wsjtx_jt77code_pack77(tx.jc, text.c_str(), &i3, &n3, c77);
+    size_t slotSamples = ft4 ? (size_t)WSJTX_FT4SLOT_NMAX : (size_t)WSJTX_FT8SLOT_NMAX;
+    std::vector<float> audio(slotSamples);
     uint32_t lcg = seed;
-    for (size_t s = 0; s < tones.size(); s++) {
-        double freq = baseHz + tones[s] * spacing;
-        double step = 2.0 * 3.141592653589793 * freq / rate;
-        for (size_t i = 0; i < perSymbol; i++) {
-            phase += step;
-            lcg = lcg * 1664525u + 1013904223u;
-            float noise = ((float)(lcg >> 8) / 8388608.0f - 1.0f) * noiseAmp;
-            audio[s * perSymbol + i] = (float)(amp * sin(phase)) + noise;
+    for (size_t i = 0; i < audio.size(); i++) {
+        audio[i] = nextNoise(lcg, noiseAmp);
+    }
+    if (ft4) {
+        REQUIRE(tx.c4 != nullptr);
+        int tones[103];
+        int codeword[174];
+        wsjtx_ft4code_encode(tx.c4, c77, tones, codeword);
+        std::vector<float> wave((103 + 2) * 576);
+        wsjtx_mod_ft4wave(tx.mod, tones, 103, 576, 12000.0f, (float)baseHz, nullptr, wave.data());
+        for (size_t i = 0; i < wave.size() && HEAD_SAMPLES + (int)i < (int)audio.size(); i++) {
+            audio[HEAD_SAMPLES + i] += wave[i] * sigAmp;
+        }
+    } else {
+        REQUIRE(tx.c8 != nullptr);
+        int tones[79];
+        int codeword[174];
+        wsjtx_ft8code_encode(tx.c8, c77, tones, codeword);
+        std::vector<float> wave(79 * 1920);
+        wsjtx_mod_ft8wave(tx.mod, tones, 79, 1920, 12000.0f, (float)baseHz, nullptr, wave.data(), 79 * 1920);
+        for (size_t i = 0; i < wave.size() && HEAD_SAMPLES + (int)i < (int)audio.size(); i++) {
+            audio[HEAD_SAMPLES + i] += wave[i] * sigAmp;
         }
     }
     return audio;
@@ -65,67 +95,62 @@ std::vector<Ft8Message> decodeAudio(Ft8Slot &slot, const std::vector<float> &aud
         slot.pushAudio(audio.data() + pos, chunk);
         pos += chunk;
     }
-    std::vector<float> pad(4096);
-    uint32_t lcg = 4242;
-    while (!slot.slotComplete()) {
-        for (size_t i = 0; i < pad.size(); i++) {
-            lcg = lcg * 1664525u + 1013904223u;
-            pad[i] = ((float)(lcg >> 8) / 8388608.0f - 1.0f) * 0.02f;
-        }
-        slot.pushAudio(pad.data(), pad.size());
-    }
     CHECK(slot.slotComplete());
-    Ft8Waterfall wf;
-    CHECK(slot.takeWaterfall(wf));
+    Ft8SlotData data;
+    CHECK(slot.takeSlot(data));
     std::vector<Ft8Message> messages;
-    slot.decodeWaterfall(&wf.wf, messages);
+    slot.decodeSlot(data, messages);
     return messages;
 }
 }
 
 TEST_SUITE("Ft8Decode") {
-    TEST_CASE("monitor lifecycle links from C++") {
-        monitor_t mon;
-        monitor_config_t cfg;
-        cfg.f_min = 200.0f;
-        cfg.f_max = 3000.0f;
-        cfg.sample_rate = 12000;
-        cfg.time_osr = 2;
-        cfg.freq_osr = 2;
-        cfg.protocol = FTX_PROTOCOL_FT8;
-        monitor_init(&mon, &cfg);
-        CHECK(mon.wf.max_blocks > 0);
-        std::vector<float> frame(mon.block_size, 0.0f);
-        monitor_process(&mon, frame.data());
-        CHECK(mon.wf.num_blocks == 1);
-        ftx_candidate_t heap[4];
-        CHECK(ftx_find_candidates(&mon.wf, 4, heap, 10) == 0);
-        monitor_reset(&mon);
-        CHECK(mon.wf.num_blocks == 0);
-        monitor_free(&mon);
+    TEST_CASE("slot lifecycle accumulates and resets") {
+        Ft8Slot slot;
+        CHECK(!slot.slotComplete());
+        CHECK(slot.samplesAccumulated() == 0);
+        Ft8SlotData data;
+        CHECK(!slot.takeSlot(data));
+        slot.configure(SLOT_RATE, false);
+        std::vector<float> audio((size_t)WSJTX_FT8SLOT_NMAX / 2, 0.0f);
+        slot.pushAudio(audio.data(), audio.size());
+        CHECK(!slot.slotComplete());
+        CHECK(slot.samplesAccumulated() == audio.size());
+        CHECK(!slot.takeSlot(data));
+        slot.reset();
+        CHECK(slot.samplesAccumulated() == 0);
+        CHECK(!slot.slotComplete());
+    }
+
+    TEST_CASE("rate change resets accumulation") {
+        Ft8Slot slot;
+        slot.configure(SLOT_RATE, false);
+        std::vector<float> audio(4096, 0.0f);
+        slot.pushAudio(audio.data(), audio.size());
+        CHECK(slot.samplesAccumulated() == audio.size());
+        slot.configure(48000, false);
+        CHECK(slot.samplesAccumulated() == 0);
     }
 
     TEST_CASE("ft8 round trip is exact") {
+        TxChain tx;
         Ft8Slot slot;
-        std::vector<uint8_t> tones = encodeTones("CQ OE2FOX FN42", false);
-        std::vector<float> audio = synthSignal(tones, 1000.0, 12000, FT8_SYMBOL_PERIOD, 0.5f, 0.02f, 1234);
-        std::vector<Ft8Message> messages = decodeAudio(slot, audio, 12000, false);
+        std::vector<float> audio = synthSlot(tx, "CQ OE2FOX FN42", 1000.0, false, 0.5f, 0.02f, 1234);
+        std::vector<Ft8Message> messages = decodeAudio(slot, audio, SLOT_RATE, false);
         REQUIRE(messages.size() == 1);
         CHECK(messages[0].text == "CQ OE2FOX FN42");
         CHECK(std::fabs(messages[0].freqHz - 1000.0) < 15.0);
     }
 
     TEST_CASE("two offset signals both decode") {
-        std::vector<uint8_t> tonesA = encodeTones("CQ OE2FOX FN42", false);
-        std::vector<uint8_t> tonesB = encodeTones("W1AW OE2FOX -05", false);
-        std::vector<float> sigA = synthSignal(tonesA, 800.0, 12000, FT8_SYMBOL_PERIOD, 0.35f, 0.0f, 11);
-        std::vector<float> sigB = synthSignal(tonesB, 1800.0, 12000, FT8_SYMBOL_PERIOD, 0.35f, 0.0f, 22);
+        TxChain tx;
+        std::vector<float> sigA = synthSlot(tx, "CQ OE2FOX FN42", 800.0, false, 0.35f, 0.0f, 11);
+        std::vector<float> sigB = synthSlot(tx, "W1AW OE2FOX -05", 1800.0, false, 0.35f, 0.0f, 22);
         size_t offset = 200;
         std::vector<float> audio(sigA.size() + offset, 0.0f);
         uint32_t lcg = 33;
         for (size_t i = 0; i < audio.size(); i++) {
-            lcg = lcg * 1664525u + 1013904223u;
-            audio[i] = ((float)(lcg >> 8) / 8388608.0f - 1.0f) * 0.02f;
+            audio[i] = nextNoise(lcg, 0.02f);
         }
         for (size_t i = 0; i < sigA.size(); i++) {
             audio[i] += sigA[i];
@@ -134,7 +159,7 @@ TEST_SUITE("Ft8Decode") {
             audio[i + offset] += sigB[i];
         }
         Ft8Slot slot;
-        std::vector<Ft8Message> messages = decodeAudio(slot, audio, 12000, false);
+        std::vector<Ft8Message> messages = decodeAudio(slot, audio, SLOT_RATE, false);
         bool foundA = false;
         bool foundB = false;
         for (auto &message : messages) {
@@ -147,59 +172,54 @@ TEST_SUITE("Ft8Decode") {
 
     TEST_CASE("noise only decodes nothing") {
         Ft8Slot slot;
-        slot.configure(12000, false);
+        slot.configure(SLOT_RATE, false);
         std::vector<float> pad(4096);
         uint32_t lcg = 99;
         while (!slot.slotComplete()) {
             for (size_t i = 0; i < pad.size(); i++) {
-                lcg = lcg * 1664525u + 1013904223u;
-                pad[i] = ((float)(lcg >> 8) / 8388608.0f - 1.0f) * 0.3f;
+                pad[i] = nextNoise(lcg, 0.3f);
             }
             slot.pushAudio(pad.data(), pad.size());
         }
         CHECK(slot.slotComplete());
-        Ft8Waterfall wf;
-        CHECK(slot.takeWaterfall(wf));
+        Ft8SlotData data;
+        CHECK(slot.takeSlot(data));
         std::vector<Ft8Message> messages;
-        slot.decodeWaterfall(&wf.wf, messages);
+        slot.decodeSlot(data, messages);
         CHECK(messages.empty());
     }
 
     TEST_CASE("ft4 round trip is exact") {
+        TxChain tx;
         Ft8Slot slot;
-        std::vector<uint8_t> tones = encodeTones("CQ OE2FOX FN42", true);
-        std::vector<float> audio = synthSignal(tones, 1000.0, 12000, FT4_SYMBOL_PERIOD, 0.5f, 0.02f, 1234);
-        std::vector<Ft8Message> messages = decodeAudio(slot, audio, 12000, true);
+        std::vector<float> audio = synthSlot(tx, "CQ OE2FOX FN42", 1000.0, true, 0.5f, 0.02f, 1234);
+        std::vector<Ft8Message> messages = decodeAudio(slot, audio, SLOT_RATE, true);
         REQUIRE(messages.size() == 1);
         CHECK(messages[0].text == "CQ OE2FOX FN42");
         CHECK(std::fabs(messages[0].freqHz - 1000.0) < 25.0);
     }
 
-    TEST_CASE("partial slot is not complete") {
-        Ft8Slot slot;
-        slot.configure(12000, false);
-        std::vector<float> audio((size_t)FT8_NN * 1920 / 2, 0.0f);
-        slot.pushAudio(audio.data(), audio.size());
-        CHECK(!slot.slotComplete());
-        Ft8Waterfall wf;
-        CHECK(!slot.takeWaterfall(wf));
-        CHECK(slot.blocksAccumulated() == audio.size() / 1920);
-    }
-
     TEST_CASE("native 48k rate round trip is exact") {
+        TxChain tx;
+        std::vector<float> narrow = synthSlot(tx, "CQ OE2FOX FN42", 1000.0, false, 0.5f, 0.02f, 1234);
+        std::vector<float> audio(narrow.size() * 4);
+        for (size_t i = 0; i < narrow.size(); i++) {
+            float next = narrow[i + 1 < narrow.size() ? i + 1 : i];
+            for (int k = 0; k < 4; k++) {
+                audio[i * 4 + k] = narrow[i] + (next - narrow[i]) * (float)k / 4.0f;
+            }
+        }
         Ft8Slot slot;
-        std::vector<uint8_t> tones = encodeTones("CQ OE2FOX FN42", false);
-        std::vector<float> audio = synthSignal(tones, 1000.0, 48000, FT8_SYMBOL_PERIOD, 0.5f, 0.02f, 1234);
         std::vector<Ft8Message> messages = decodeAudio(slot, audio, 48000, false);
         REQUIRE(messages.size() == 1);
         CHECK(messages[0].text == "CQ OE2FOX FN42");
     }
 
     TEST_CASE("weak signal decodes") {
+        TxChain tx;
         Ft8Slot slot;
-        std::vector<uint8_t> tones = encodeTones("CQ OE2FOX FN42", false);
-        std::vector<float> audio = synthSignal(tones, 1000.0, 12000, FT8_SYMBOL_PERIOD, 0.3f, 0.3f, 777);
-        std::vector<Ft8Message> messages = decodeAudio(slot, audio, 12000, false);
+        std::vector<float> audio = synthSlot(tx, "CQ OE2FOX FN42", 1000.0, false, 0.3f, 0.3f, 777);
+        std::vector<Ft8Message> messages = decodeAudio(slot, audio, SLOT_RATE, false);
         bool found = false;
         for (auto &message : messages) {
             found = found || message.text == "CQ OE2FOX FN42";

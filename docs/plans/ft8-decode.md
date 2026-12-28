@@ -22,15 +22,13 @@ and packed 77-bit message payloads. Decoding needs slot
 accumulation, multi-candidate sync search, per-candidate LDPC
 plus CRC, and payload unpacking with callsign-hash resolution.
 
-A spike of the vendored candidate (Karlis Goba's ft8lib, MIT)
-confirmed the fit: pure C with C++ linkage, reentrant across
-instances, no dependencies beyond libc and math, modest memory
-per slot, and a streaming waterfall API feeding a top-N candidate
-finder plus LDPC/unpack with message field offsets. FT4 shares
-the same engine behind a protocol flag. Vendoring needs two
-small documented patches: heap buffers for a pair of variable
-length arrays MSVC rejects, and silencing the forced stderr
-logging.
+The engine first shipped on a vendored snapshot (Karlis
+Goba's ft8lib, MIT) behind a streaming waterfall API; it
+now decodes through libwsjtx, built from source by
+`build.py` into the dependency prefix and linked
+statically. FT8 and FT4 share the same engine behind a
+protocol flag, with channel audio resampled to the
+library rate inside the slot engine.
 
 ## Units
 
@@ -65,7 +63,8 @@ dropouts.
 
 ## Files
 
-- `external/ft8lib`: vendored decoder plus patch notes.
+- libwsjtx built into the prefix by `build.py`
+  (`WSJTX_TAG` pins the release).
 - `soundcard/ModemFT8`: modem, slot engine, worker, settings.
 - Mode picker registration; test registration.
 - `ModemTextSink.h`: explicit history writes plus batch
@@ -73,14 +72,14 @@ dropouts.
 
 ## Risks
 
-- Upstream API drift; the pin plus patch notes contain it.
+- Upstream API drift; the release tag contains it.
 - LDPC burst CPU on weak machines; candidate count and
   iteration caps tune it.
 - Slot alignment wants a roughly accurate system clock for QSO
   rhythm, though correlation tolerates drift for passive decode.
 - Message bursts may fit the prose display poorly; the panel
   fallback is scoped but not scheduled.
-- Vendored-code patches need re-application on version bumps.
+- Tag bumps rebuild the prefix copy automatically.
 
 ## Rollback
 
@@ -92,6 +91,8 @@ off-switch without rebuilding.
 
 - New `soundcard/` modem category for audio-carried modes.
 - Vendor route over clean-room implementation.
+- libwsjtx over the ft8lib snapshot: one maintained
+  decoder backend for every K1JT mode.
 - Native channel rate into the library with no resampling.
 - Wall-clock-aligned slots decoded on a worker thread.
 - Existing sink, popup, and history for display first.

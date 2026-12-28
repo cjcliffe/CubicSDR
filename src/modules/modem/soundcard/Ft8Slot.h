@@ -3,11 +3,14 @@
 
 #pragma once
 
-#include <common/monitor.h>
-#include <ft8/decode.h>
-#include <ft8/message.h>
+extern "C" {
+#include <wsjtx/ft4slot.h>
+#include <wsjtx/ft8slot.h>
+#include <wsjtx/resample.h>
+}
 
-#include <map>
+#include <cstddef>
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -16,14 +19,10 @@ struct Ft8Message {
     double freqHz = 0.0;
 };
 
-struct Ft8Waterfall {
-    ftx_waterfall_t wf{};
-    std::vector<uint8_t> mag;
-};
-
 struct Ft8SlotData {
-    Ft8Waterfall wf;
+    std::vector<int16_t> pcm;
     long long slotUnix = 0;
+    bool ft4 = false;
 };
 
 class Ft8Slot {
@@ -37,20 +36,20 @@ public:
     void configure(int sampleRate, bool ft4);
     void pushAudio(const float *samples, size_t count);
     bool slotComplete() const;
-    size_t blocksAccumulated() const;
-    bool takeWaterfall(Ft8Waterfall &out);
-    void decodeWaterfall(const ftx_waterfall_t *wf, std::vector<Ft8Message> &out);
+    size_t samplesAccumulated() const;
+    bool takeSlot(Ft8SlotData &out);
+    void decodeSlot(const Ft8SlotData &data, std::vector<Ft8Message> &out);
     void reset();
 
-    bool lookupHash(ftx_callsign_hash_type_t type, uint32_t hash, char *callsign);
-    void saveHash(const char *callsign, uint32_t n22);
-
 private:
-    monitor_t mon;
-    bool haveMon = false;
-    int monRate = 0;
-    bool monFt4 = false;
+    static size_t slotSamples(bool ft4);
+
+    wsjtx_resample_t *resamp = nullptr;
+    wsjtx_ft8slot_t *ws8 = nullptr;
+    wsjtx_ft4slot_t *ws4 = nullptr;
+    int rate = 0;
+    bool isFt4 = false;
+    bool haveConfig = false;
     std::vector<float> fifo;
-    ftx_callsign_hash_interface_t hashIf;
-    std::map<uint32_t, std::string> hashes;
+    std::vector<float> rsBuf;
 };
