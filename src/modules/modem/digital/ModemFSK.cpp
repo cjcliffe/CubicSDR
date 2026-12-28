@@ -58,7 +58,6 @@ ModemArgInfoList ModemFSK::getSettings() {
     spsArg.description = "Modem symbols-per-second";
     spsArg.type = ModemArgInfo::Type::INT;
     spsArg.range = ModemRange(10,115200);
-    std::vector<std::string> spsOpts;
     
     args.push_back(spsArg);
     
