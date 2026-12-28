@@ -6,11 +6,13 @@ These run anywhere with a stock Python 3: they exercise pure planning
 helpers and filesystem helpers against temporary directories, never the
 network or a compiler. Run with: python -m unittest discover -s tests
 """
+import io
 import os
 import platform
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -213,8 +215,6 @@ class PortableBinaryTests(unittest.TestCase):
     """Build-host CPU features must not leak into packaged binaries."""
 
     def dry_run_output(self, func, *args, **kwargs):
-        import io
-        from contextlib import redirect_stdout
         buf = io.StringIO()
         with redirect_stdout(buf):
             func(*args, dry_run=True, **kwargs)
