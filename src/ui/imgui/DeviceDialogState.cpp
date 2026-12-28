@@ -258,7 +258,7 @@ void probeDevice(DeviceDialogState &ds, SDRDeviceInfo *selDev) {
         if (!deviceSampleRate) {
             deviceSampleRate = selDev->getSampleRateNear(SOAPY_SDR_RX, 0,
                 defaultDeviceSampleRate(selDev->getDriver(), (long)GetCubicSDR().getSampleRate()));
-            if (isSoundCardDriver(selDev->getDriver())) {
+            if (isRadioRateDriver(selDev->getDriver())) {
                 devConfig->setSampleRate(deviceSampleRate);
             }
         }

@@ -39,6 +39,7 @@ add_executable(cubicsdr_tests
     test_AudioDeviceMatch.cpp
     test_SoundCardIQ.cpp
     test_IQRecorder.cpp
+    test_SerialIQ.cpp
     test_TuneRange.cpp
     test_StringUtil.cpp
     test_FileUtil.cpp
@@ -77,6 +78,7 @@ add_executable(cubicsdr_tests
     ${PROJECT_SOURCE_DIR}/src/util/Frequency.cpp
     ${PROJECT_SOURCE_DIR}/src/util/StringUtil.cpp
     ${PROJECT_SOURCE_DIR}/src/util/FileUtil.cpp
+    ${PROJECT_SOURCE_DIR}/src/util/SerialStream.cpp
     ${PROJECT_SOURCE_DIR}/src/visual/ColorTheme.cpp
     ${PROJECT_SOURCE_DIR}/src/util/Gradient.cpp
     ${PROJECT_SOURCE_DIR}/src/visual/WaterfallRing.cpp

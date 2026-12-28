@@ -473,6 +473,9 @@ SET (cubicsdr_sources
     src/sdr/SDRPacerThread.cpp
     src/sdr/SigMFRecorder.cpp
     src/sdr/IQRecorderThread.cpp
+    src/sdr/SerialIQDevice.cpp
+    src/util/SerialPorts.cpp
+    src/util/SerialStream.cpp
     src/demod/DemodulatorPreThread.cpp
     src/demod/DemodulatorThread.cpp
     src/demod/DemodulatorWorkerThread.cpp
@@ -666,17 +669,15 @@ IF (USE_HAMLIB)
     SET (cubicsdr_headers
         ${cubicsdr_headers}
         src/rig/RigThread.h
-        src/util/SerialPorts.h
     )
     SET (cubicsdr_sources
         ${cubicsdr_sources}
         src/rig/RigThread.cpp
-        src/util/SerialPorts.cpp
     )
+ENDIF()
 
-    IF(WIN32)
-        SET(OTHER_LIBRARIES ${OTHER_LIBRARIES} setupapi)
-    ENDIF()
+IF(WIN32)
+    SET(OTHER_LIBRARIES ${OTHER_LIBRARIES} setupapi)
 ENDIF()
 
 

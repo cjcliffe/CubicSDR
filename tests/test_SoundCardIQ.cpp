@@ -9,6 +9,10 @@ TEST_SUITE("SoundCardIQ") {
         CHECK(defaultDeviceSampleRate("audio", 2500000) == 48000);
     }
 
+    TEST_CASE("serial radios default to the common radio I/Q rate") {
+        CHECK(defaultDeviceSampleRate(SERIAL_IQ_DRIVER, 2500000) == 48000);
+    }
+
     TEST_CASE("other drivers keep the preferred rate") {
         CHECK(defaultDeviceSampleRate("rtlsdr", 2500000) == 2500000);
         CHECK(defaultDeviceSampleRate("remote", 2500000) == 2500000);

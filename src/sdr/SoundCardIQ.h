@@ -11,12 +11,19 @@
 // highest rate the sound system will resample to.
 #define SOUND_CARD_IQ_SAMPLE_RATE 48000
 
+#define SERIAL_IQ_DRIVER "serial"
+
 inline bool isSoundCardDriver(const std::string &driver) {
     return driver == "audio";
 }
 
+// These radios set their own rate; the app only has to match it.
+inline bool isRadioRateDriver(const std::string &driver) {
+    return isSoundCardDriver(driver) || driver == SERIAL_IQ_DRIVER;
+}
+
 inline long defaultDeviceSampleRate(const std::string &driver, long preferredRate) {
-    return isSoundCardDriver(driver) ? SOUND_CARD_IQ_SAMPLE_RATE : preferredRate;
+    return isRadioRateDriver(driver) ? SOUND_CARD_IQ_SAMPLE_RATE : preferredRate;
 }
 
 // Opening a mono input in stereo fails, so only inputs known to be stereo
