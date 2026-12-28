@@ -1,4 +1,5 @@
 // Copyright (c) Charles J. Cliffe
+// Copyright (c) 2026 Lukas Kohlfürst
 // SPDX-License-Identifier: GPL-2.0+
 
 #include <cstdint>
