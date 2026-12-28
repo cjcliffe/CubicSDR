@@ -209,6 +209,30 @@ class LinuxSystemLibraryTests(unittest.TestCase):
                    "/usr/lib/x86_64-linux-gnu/libfftw3f.so")
 
 
+class PortableBinaryTests(unittest.TestCase):
+    """Build-host CPU features must not leak into packaged binaries."""
+
+    def dry_run_output(self, func, *args, **kwargs):
+        import io
+        from contextlib import redirect_stdout
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            func(*args, dry_run=True, **kwargs)
+        return buf.getvalue()
+
+    def test_liquid_ignores_host_avx(self):
+        with tempfile.TemporaryDirectory() as prefix:
+            out = self.dry_run_output(build.build_liquid, prefix, 2)
+        for ext in ("avx", "avx2", "avx512f"):
+            self.assertIn("ax_cv_have_%s_ext=no" % ext, out)
+
+    def test_linux_limesuite_disables_native_simd(self):
+        with tempfile.TemporaryDirectory() as prefix:
+            out = self.dry_run_output(build.build_modules_linux, prefix,
+                                      "Release", 2, ["limesuite"], True)
+        self.assertIn("-DENABLE_SIMD_FLAGS=none", out)
+
+
 class LinuxdeployAssetTests(unittest.TestCase):
     def test_x86_64_asset(self):
         self.assertEqual(build.linuxdeploy_asset("x86_64"),
