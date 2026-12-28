@@ -76,6 +76,8 @@ public:
     void setFrequency(long long freq);
     long long getFrequency();
     bool getDeviceFrequencyRange(long long &minHz, long long &maxHz);
+    // For devices whose range changes while they run.
+    void refreshDeviceFrequencyRange();
 
     void lockFrequency(long long freq);
     bool isFrequencyLocked();

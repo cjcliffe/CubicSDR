@@ -431,6 +431,9 @@ void drawMenuStrip(float x, float y, float w, float h,
             menuItemCheck("Record I/Q", nullptr, MenuAction{Kind::IQRecord},
                 GetCubicSDR().getIQRecorder() != nullptr, defer);
             menuHelp("Record the full device bandwidth as 16-bit I/Q in a SigMF file.");
+            menuItem(GetCubicSDR().isPlayingIQ() ? "Stop I/Q Playback" : "Play I/Q Recording...", nullptr,
+                MenuAction{Kind::IQPlay}, defer);
+            menuHelp("Play a SigMF recording as if it were a live device.");
             ImGui::Separator();
             int squelchOpt = GetCubicSDR().getConfig()->getRecordingSquelchOption();
             std::string squelchWord = "Record Silence";

@@ -21,6 +21,7 @@
 #include "CubicSDRDefs.h"
 #include "Frequency.h"
 #include "SDREnumerator.h"
+#include "SigMFDevice.h"
 #include "SoundCardIQ.h"
 
 namespace {
@@ -1074,7 +1075,7 @@ void drawDeviceOverlay(DeviceDialogState &ds, float ww, float wh, const DeferSin
                 ds.addModules.clear();
                 ds.addModules.push_back("SoapyRemote");
                 for (const std::string &factory : SDREnumerator::getFactories()) {
-                    if (factory != "remote" && factory != "null") {
+                    if (factory != "remote" && factory != "null" && factory != SIGMF_DRIVER) {
                         ds.addModules.push_back(factory);
                     }
                 }

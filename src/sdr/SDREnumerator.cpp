@@ -4,6 +4,7 @@
 #include "SDREnumerator.h"
 #include <vector>
 #include "AppServices.h"
+#include "SigMFDevice.h"
 #include "SoundCardIQ.h"
 #include <string>
 
@@ -167,8 +168,8 @@ std::vector<SDRDeviceInfo *> *SDREnumerator::enumerate_devices(const std::string
         if (factoryList.empty()) {
             std::cout << "No factoryList found!" << std::endl;
         }
-        // The serial driver is part of the app, so it says nothing about modules.
-        if ((factoryList.size() == 1 + factoryList.count(SERIAL_IQ_DRIVER)) && factoryList.find("null") != factoryList.end()) {
+        // The serial and playback drivers are part of the app, so they say nothing about modules.
+        if ((factoryList.size() == 1 + factoryList.count(SERIAL_IQ_DRIVER) + factoryList.count(SIGMF_DRIVER)) && factoryList.find("null") != factoryList.end()) {
             std::cout << "Just built-in factories found." << std::endl;
             GetAppServices().sdrEnumThreadNotify(SDREnumerator::SDR_ENUM_FAILED, std::string("No modules available."));
         }

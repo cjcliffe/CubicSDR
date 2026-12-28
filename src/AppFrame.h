@@ -71,6 +71,7 @@ enum class MenuActionKind {
     AudioRate,
     RecordingPath,
     IQRecord,
+    IQPlay,
     SquelchSilence,
     SquelchSkip,
     SquelchAlways,

@@ -40,6 +40,7 @@ add_executable(cubicsdr_tests
     test_SoundCardIQ.cpp
     test_IQRecorder.cpp
     test_SerialIQ.cpp
+    test_SigMFReader.cpp
     test_TuneRange.cpp
     test_StringUtil.cpp
     test_FileUtil.cpp
@@ -85,6 +86,7 @@ add_executable(cubicsdr_tests
     ${PROJECT_SOURCE_DIR}/src/visual/WaterfallPacer.cpp
     ${PROJECT_SOURCE_DIR}/src/sdr/SDRPacer.cpp
     ${PROJECT_SOURCE_DIR}/src/sdr/SigMFRecorder.cpp
+    ${PROJECT_SOURCE_DIR}/src/sdr/SigMFReader.cpp
     ${PROJECT_SOURCE_DIR}/src/sdr/IQRecorderThread.cpp
     ${PROJECT_SOURCE_DIR}/src/audio/AudioMixer.cpp
     ${PROJECT_SOURCE_DIR}/src/IOThread.cpp
@@ -106,6 +108,9 @@ target_link_libraries(cubicsdr_tests PRIVATE Threads::Threads)
 IF(WIN32)
     # windows.h min/max macros break std::max.
     target_compile_definitions(cubicsdr_tests PRIVATE NOMINMAX)
+ENDIF()
+IF(MSVC)
+    target_sources(cubicsdr_tests PRIVATE ${PROJECT_SOURCE_DIR}/cmake/CubicSDR.manifest)
 ENDIF()
 
 add_test(NAME cubicsdr_tests COMMAND cubicsdr_tests)

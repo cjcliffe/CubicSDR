@@ -827,16 +827,20 @@ void SDRThread::setDevice(SDRDeviceInfo *dev) {
     deviceInfo.store(dev);
     if (dev) {
         deviceConfig.store(GetAppServices().getConfig()->getDevice(dev->getDeviceId()));
-        long long rangeMin, rangeMax;
-        if (dev->getFrequencyRange(rangeMin, rangeMax)) {
-            deviceFreqMin.store(rangeMin);
-            deviceFreqMax.store(rangeMax);
-            deviceFreqRangeValid.store(true);
-        } else {
-            deviceFreqRangeValid.store(false);
-        }
     } else {
         deviceConfig.store(nullptr);
+    }
+    refreshDeviceFrequencyRange();
+}
+
+void SDRThread::refreshDeviceFrequencyRange() {
+    SDRDeviceInfo *dev = deviceInfo.load();
+    long long rangeMin, rangeMax;
+    if (dev && dev->getFrequencyRange(rangeMin, rangeMax)) {
+        deviceFreqMin.store(rangeMin);
+        deviceFreqMax.store(rangeMax);
+        deviceFreqRangeValid.store(true);
+    } else {
         deviceFreqRangeValid.store(false);
     }
 }
@@ -872,7 +876,7 @@ int SDRThread::getOptimalChannelCount(long long sampleRate_in) {
 void SDRThread::setFrequency(long long freq) {
     long long rangeMin, rangeMax;
     if (getDeviceFrequencyRange(rangeMin, rangeMax)) {
-        freq = clampTuneFrequency(freq, offset.load(), deviceTuneFloor(rangeMin, sampleRate.load()), rangeMax);
+        freq = clampDeviceTune(freq, offset.load(), rangeMin, rangeMax, sampleRate.load());
     } else if (freq < sampleRate.load() / 2) {
         freq = sampleRate.load() / 2;
     }

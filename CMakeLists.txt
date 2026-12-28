@@ -472,6 +472,8 @@ SET (cubicsdr_sources
     src/sdr/SDRPacer.cpp
     src/sdr/SDRPacerThread.cpp
     src/sdr/SigMFRecorder.cpp
+    src/sdr/SigMFReader.cpp
+    src/sdr/SigMFDevice.cpp
     src/sdr/IQRecorderThread.cpp
     src/sdr/SerialIQDevice.cpp
     src/util/SerialPorts.cpp
@@ -742,6 +744,9 @@ if(MINGW OR MSVC)
 
  SET(CMAKE_RC_COMPILE_OBJECT "<CMAKE_RC_COMPILER> -O coff <DEFINES> -i <SOURCE> -o <OBJECT>")
 endif(MINGW OR MSVC)
+if(MSVC)
+ list(APPEND RES_FILES ${PROJECT_SOURCE_DIR}/cmake/CubicSDR.manifest)
+endif()
 
 macro(cubicsdr_apply_target_settings target)
     if(CUBICSDR_COMPILE_DEFINITIONS)

@@ -108,6 +108,15 @@ public:
     // nullptr when not recording.
     std::shared_ptr<IQRecorderThread> getIQRecorder();
 
+    // Plays a SigMF recording in place of a device. Shows a message and keeps
+    // the current device when the file cannot be played.
+    void startIQPlayback(const std::string &path);
+    void stopIQPlayback();
+    bool isPlayingIQ();
+    std::string getIQPlaybackName();
+    // Follows the frequency changes stored in the recording.
+    void updateIQPlayback();
+
     SDRDeviceInfo * getDevice();
     // Display name for the active device: custom settings name, hardware id fallback.
     std::string getDeviceName();
@@ -247,6 +256,9 @@ private:
     std::unique_ptr<std::thread> t_PostSDR;
     std::shared_ptr<IQRecorderThread> iqRecorder;
     std::unique_ptr<std::thread> t_IQRecorder;
+    std::unique_ptr<SDRDeviceInfo> playbackDevice;
+    std::string playbackName;
+    long long playbackFrequency = 0;
     std::unique_ptr<std::thread> t_PacerSDR;
     std::unique_ptr<std::thread> t_SpectrumVisual;
     std::unique_ptr<std::thread> t_DemodVisual;

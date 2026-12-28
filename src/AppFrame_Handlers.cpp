@@ -208,6 +208,7 @@ void AppFrame::processFrame() {
     handleBookmarkPanel();
     handlePeakHold();
     handleIQRecording();
+    GetCubicSDR().updateIQPlayback();
 
 #if USE_HAMLIB
     handleRigMenu();
@@ -665,6 +666,9 @@ void AppFrame::updateTitle() {
     std::string deviceName = GetCubicSDR().getDeviceName();
     if (!deviceName.empty()) {
         titleBar += " - " + deviceName;
+    }
+    if (GetCubicSDR().isPlayingIQ()) {
+        titleBar += " [" + GetCubicSDR().getIQPlaybackName() + "]";
     }
     if (!currentSessionFile.empty()) {
         std::string filePart = currentSessionFile.substr(currentSessionFile.find_last_of(filePathSeparator) + 1);
