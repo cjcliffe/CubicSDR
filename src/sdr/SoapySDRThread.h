@@ -45,6 +45,8 @@ typedef std::shared_ptr<SDRThreadIQData> SDRThreadIQDataPtr;
 typedef ThreadBlockingQueue<SDRThreadIQDataPtr> SDRThreadIQDataQueue;
 typedef std::shared_ptr<SDRThreadIQDataQueue> SDRThreadIQDataQueuePtr;
 
+class IQRecorderThread;
+
 class SDRThread : public IOThread {
 private:
     bool init();
@@ -104,6 +106,9 @@ public:
     std::string readSetting(const std::string& name);
     
     void setStreamArgs(SoapySDR::Kwargs streamArgs);
+
+    // Receives every block read from the device; nullptr stops recording.
+    void setIQRecorder(const std::shared_ptr<IQRecorderThread> &recorder);
     
 protected:
     void updateGains();
@@ -142,6 +147,10 @@ protected:
     
     SoapySDR::Kwargs streamArgs;
 
+    std::mutex iqRecorder_busy;
+    std::shared_ptr<IQRecorderThread> iqRecorder;
+
 private:
+    std::shared_ptr<IQRecorderThread> getIQRecorder();
 	void assureBufferMinSize(SDRThreadIQData * dataOut, size_t minSize);
 };

@@ -471,6 +471,8 @@ SET (cubicsdr_sources
     src/sdr/SoapySDRThread.cpp
     src/sdr/SDRPacer.cpp
     src/sdr/SDRPacerThread.cpp
+    src/sdr/SigMFRecorder.cpp
+    src/sdr/IQRecorderThread.cpp
     src/demod/DemodulatorPreThread.cpp
     src/demod/DemodulatorThread.cpp
     src/demod/DemodulatorWorkerThread.cpp

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0+
 
 #include "SoapySDRThread.h"
+#include "IQRecorderThread.h"
 #include "CubicSDRDefs.h"
 #include "TuneRange.h"
 #include <vector>
@@ -275,6 +276,8 @@ int SDRThread::readStream(const SDRThreadIQDataQueuePtr& iqDataOutQueue) {
     int n_read = 0;
     int nElems = numElems.load();
     int mtElems = mtuElems.load();
+    std::shared_ptr<IQRecorderThread> recorder = getIQRecorder();
+    bool deviceOverflowed = false;
 
     // Reads below are sliced to the frame size, so a large device MTU only
     // bounds the request instead of setting the cadence: each read fills in
@@ -336,6 +339,11 @@ int SDRThread::readStream(const SDRThreadIQDataQueuePtr& iqDataOutQueue) {
                 break;
             case SOAPY_SDR_STREAM_ERROR:
                 std::cout << "SDRThread::readStream(): 2. SoapySDR read failed with code SOAPY_SDR_STREAM_ERROR";
+                break;
+
+            case SOAPY_SDR_OVERFLOW:
+                std::cout << "SDRThread::readStream(): 2. SoapySDR read failed with code SOAPY_SDR_OVERFLOW" << std::endl;
+                deviceOverflowed = true;
                 break;
 
             case SOAPY_SDR_CORRUPTION:
@@ -438,7 +446,8 @@ int SDRThread::readStream(const SDRThreadIQDataQueuePtr& iqDataOutQueue) {
     } //end while
     
     //3. At that point, dataOut contains nElems (or less if a read has return an error), try to post in queue, else discard.
-    if (n_read > 0 && !stopping && !iqDataOutQueue->full()) {
+    bool hasData = n_read > 0 && !stopping;
+    if (hasData) {
         
         //clamp result to the actual read size:
         dataOut->data.resize(n_read);
@@ -448,7 +457,18 @@ int SDRThread::readStream(const SDRThreadIQDataQueuePtr& iqDataOutQueue) {
         dataOut->sampleRate = sampleRate.load();
         dataOut->dcCorrected = hasHardwareDC.load();
         dataOut->numChannels = numChannels.load();
-        
+
+        //record ahead of the queue: everything after it may drop blocks to keep the display live.
+        if (recorder) {
+            recorder->record(dataOut, &dataOut->data[0].real, dataOut->data.size(), dataOut->sampleRate, dataOut->frequency);
+        }
+    }
+    //the samples were lost after the ones in this block, so flag the next one.
+    if (recorder && deviceOverflowed) {
+        recorder->noteDeviceOverflow();
+    }
+
+    if (hasData && !iqDataOutQueue->full()) {
         if (!iqDataOutQueue->try_push(dataOut)) {
             //The rest of the system saturates,
             //finally the push didn't succeeded.
@@ -1020,4 +1040,14 @@ std::string SDRThread::readSetting(const std::string& name) {
 
 void SDRThread::setStreamArgs(SoapySDR::Kwargs streamArgs_in) {
     streamArgs = streamArgs_in;
+}
+
+void SDRThread::setIQRecorder(const std::shared_ptr<IQRecorderThread> &recorder) {
+    std::lock_guard < std::mutex > lock(iqRecorder_busy);
+    iqRecorder = recorder;
+}
+
+std::shared_ptr<IQRecorderThread> SDRThread::getIQRecorder() {
+    std::lock_guard < std::mutex > lock(iqRecorder_busy);
+    return iqRecorder;
 }

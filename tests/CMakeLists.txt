@@ -38,6 +38,7 @@ add_executable(cubicsdr_tests
     test_SpectrumDsp.cpp
     test_AudioDeviceMatch.cpp
     test_SoundCardIQ.cpp
+    test_IQRecorder.cpp
     test_TuneRange.cpp
     test_StringUtil.cpp
     test_FileUtil.cpp
@@ -81,6 +82,8 @@ add_executable(cubicsdr_tests
     ${PROJECT_SOURCE_DIR}/src/visual/WaterfallRing.cpp
     ${PROJECT_SOURCE_DIR}/src/visual/WaterfallPacer.cpp
     ${PROJECT_SOURCE_DIR}/src/sdr/SDRPacer.cpp
+    ${PROJECT_SOURCE_DIR}/src/sdr/SigMFRecorder.cpp
+    ${PROJECT_SOURCE_DIR}/src/sdr/IQRecorderThread.cpp
     ${PROJECT_SOURCE_DIR}/src/audio/AudioMixer.cpp
     ${PROJECT_SOURCE_DIR}/src/IOThread.cpp
     ${tinyxml2_SOURCE_DIR}/tinyxml2.cpp

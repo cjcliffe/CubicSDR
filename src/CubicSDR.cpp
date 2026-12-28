@@ -386,6 +386,8 @@ void CubicSDR::shutdown() {
         ::exit(11);
     }
 
+    stopIQRecording();
+
     std::cout << "Terminating SDR pacer thread.." << std::endl << std::flush;
     sdrPacerThread->terminate();
     terminationSequenceOK = terminationSequenceOK && sdrPacerThread->isTerminated(3000);
@@ -692,6 +694,7 @@ void CubicSDR::stopDevice(bool store, int waitMsForTermination) {
         t_SDR->join();
         t_SDR.reset();
     }
+    stopIQRecording();
 
     // Discard unprocessed backlog so downstream stops with the device
     // instead of spooling stale frames.
@@ -713,6 +716,48 @@ void CubicSDR::stopDevice(bool store, int waitMsForTermination) {
     }
 
     sdrThread->setDevice(nullptr);
+}
+
+bool CubicSDR::isDeviceRunning() {
+    return t_SDR != nullptr && !sdrThread->isTerminated();
+}
+
+bool CubicSDR::startIQRecording() {
+    if (iqRecorder) {
+        return true;
+    }
+    if (!isDeviceRunning()) {
+        showMessage("I/Q Recording", "Start an SDR device before recording I/Q.");
+        return false;
+    }
+    if (!config.verifyRecordingPath()) {
+        return false;
+    }
+    iqRecorder = std::make_shared<IQRecorderThread>(config.getRecordingPath(), getDeviceName(),
+        "CubicSDR " CUBICSDR_VERSION, config.getRecordingFileTimeLimit());
+    t_IQRecorder = std::make_unique<std::thread>(&IQRecorderThread::threadMain, iqRecorder.get());
+    sdrThread->setIQRecorder(iqRecorder);
+    return true;
+}
+
+void CubicSDR::stopIQRecording() {
+    if (!iqRecorder) {
+        return;
+    }
+    sdrThread->setIQRecorder(nullptr);
+    iqRecorder->terminate();
+    t_IQRecorder->join();
+    t_IQRecorder.reset();
+    bool failed = iqRecorder->hasFailed();
+    iqRecorder.reset();
+    if (failed && !shuttingDown.load()) {
+        showMessage("I/Q Recording",
+            "The recording is incomplete because the file could not be written. Check the free space and the recording path.");
+    }
+}
+
+std::shared_ptr<IQRecorderThread> CubicSDR::getIQRecorder() {
+    return iqRecorder;
 }
 
 void CubicSDR::reEnumerateDevices() {
@@ -737,6 +782,7 @@ void CubicSDR::setDevice(SDRDeviceInfo *dev, int waitMsForTermination) {
        t_SDR->join();
        t_SDR.reset();
     }
+    stopIQRecording();
     
     if (sdrPacerThread && !sdrPacerThread->isTerminated()) {
         sdrPacerThread->requestFlush();

@@ -132,6 +132,7 @@ void AppFrame::dispatchMenuAction(MenuAction action) {
         actionOnMenuAudioSampleRate(action);
         break;
     case Kind::RecordingPath:
+    case Kind::IQRecord:
     case Kind::SquelchSilence:
     case Kind::SquelchSkip:
     case Kind::SquelchAlways:
@@ -459,6 +460,9 @@ void AppFrame::actionOnMenuRecording(const MenuAction &action) {
             GetCubicSDR().getConfig()->setRecordingPath(picked);
             updateRecordButtonState(demodRecordButton);
         });
+    }
+    else if (action.kind == MenuActionKind::IQRecord) {
+        toggleIQRecording();
     }
     else if (action.kind == MenuActionKind::SquelchSilence) {
         GetCubicSDR().getConfig()->setRecordingSquelchOption(AudioSinkFileThread::SQUELCH_RECORD_SILENCE);

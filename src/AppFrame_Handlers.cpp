@@ -207,6 +207,7 @@ void AppFrame::processFrame() {
     handleModemProperties();
     handleBookmarkPanel();
     handlePeakHold();
+    handleIQRecording();
 
 #if USE_HAMLIB
     handleRigMenu();
@@ -222,6 +223,39 @@ void AppFrame::handlePeakHold() {
         if (GetCubicSDR().getDemodSpectrumProcessor()) {
             GetCubicSDR().getDemodSpectrumProcessor()->setPeakHold(peakHoldMode == 1);
         }
+    }
+}
+
+void AppFrame::toggleIQRecording() {
+    if (GetCubicSDR().getIQRecorder()) {
+        GetCubicSDR().stopIQRecording();
+    } else {
+        GetCubicSDR().startIQRecording();
+    }
+}
+
+void AppFrame::handleIQRecording() {
+    int buttonMode = iqRecordButton->getSelection();
+    if (pollToggleButton(iqRecordButton, buttonMode)) {
+        toggleIQRecording();
+    }
+
+    auto recorder = GetCubicSDR().getIQRecorder();
+    if (recorder && (recorder->hasFailed() || !GetCubicSDR().isDeviceRunning())) {
+        GetCubicSDR().stopIQRecording();
+    }
+
+    bool recording = GetCubicSDR().getIQRecorder() != nullptr;
+    int wantedSelection = recording ? 1 : -1;
+    bool changed = lastIQStatusMs != 0 ? !recording : recording;
+    if (iqRecordButton->getSelection() != wantedSelection) {
+        iqRecordButton->setSelection(wantedSelection);
+        iqRecordButton->clearModeChanged();
+    }
+    unsigned long long now = SDL_GetTicks();
+    if (changed || (recording && now - lastIQStatusMs >= 1000)) {
+        lastIQStatusMs = recording ? now : 0;
+        updateTitle();
     }
 }
 
@@ -635,6 +669,13 @@ void AppFrame::updateTitle() {
     if (!currentSessionFile.empty()) {
         std::string filePart = currentSessionFile.substr(currentSessionFile.find_last_of(filePathSeparator) + 1);
         titleBar += ": " + filePart;
+    }
+    if (auto recorder = GetCubicSDR().getIQRecorder()) {
+        char status[128];
+        std::snprintf(status, sizeof(status), " [I/Q REC %.1f MB, %lld samples dropped, %lld device overflows]",
+            (double)recorder->getBytesWritten() / 1e6, recorder->getDroppedSamples(),
+            recorder->getDeviceOverflows());
+        titleBar += status;
     }
     if (window != nullptr) {
         SDL_SetWindowTitle(window, titleBar.c_str());
