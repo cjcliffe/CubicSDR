@@ -107,14 +107,14 @@ void JttySlot::pump(std::vector<JttyMessage> &out) {
     if (!haveConfig || rx == nullptr || fifo.empty()) {
         return;
     }
-    long long required = wsjtx_jttyrx_next_required(rx);
+    int64_t required = wsjtx_jttyrx_next_required(rx);
     if (required > fifoBase) {
         size_t drop = (size_t)(required - fifoBase);
         if (drop > fifo.size()) {
             drop = fifo.size();
         }
         fifo.erase(fifo.begin(), fifo.begin() + drop);
-        fifoBase += (long long)drop;
+        fifoBase += (int64_t)drop;
     }
     if (fifo.empty()) {
         return;
@@ -129,10 +129,10 @@ void JttySlot::pump(std::vector<JttyMessage> &out) {
             drop = fifo.size();
         }
         fifo.erase(fifo.begin(), fifo.begin() + drop);
-        fifoBase += (long long)drop;
+        fifoBase += (int64_t)drop;
     }
     char text[TAKE_CAP * 80];
-    long long ids[TAKE_CAP];
+    int64_t ids[TAKE_CAP];
     float freqs[TAKE_CAP];
     double starts[TAKE_CAP];
     double latest[TAKE_CAP];

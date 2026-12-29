@@ -46,6 +46,6 @@ private:
     int speed = 384;
     bool haveConfig = false;
     std::vector<int16_t> fifo;
-    long long fifoBase = 1;
+    int64_t fifoBase = 1;
     std::vector<float> rsBuf;
 };
