@@ -70,6 +70,8 @@ enum class MenuActionKind {
     SampleRateManualDialog,
     AudioRate,
     RecordingPath,
+    IQRecord,
+    IQPlay,
     SquelchSilence,
     SquelchSkip,
     SquelchAlways,
@@ -125,6 +127,7 @@ enum ShellPanels {
     SP_MUTE,
     SP_SPECTRUM,
     SP_PEAK,
+    SP_IQ_RECORD,
     SP_AVG,
     SP_WATERFALL,
     SP_SPEED,
@@ -218,7 +221,7 @@ private:
     WaterfallCanvas *waterfallCanvas, *demodWaterfallCanvas;
     TuningCanvas *demodTuner;
     MeterCanvas *demodSignalMeter, *demodGainMeter, *spectrumAvgMeter, *waterfallSpeedMeter;
-    ModeSelectorCanvas *demodModeSelector, *demodMuteButton, *peakHoldButton, *soloModeButton, *deltaLockButton, *demodRecordButton;
+    ModeSelectorCanvas *demodModeSelector, *demodMuteButton, *peakHoldButton, *soloModeButton, *deltaLockButton, *demodRecordButton, *iqRecordButton;
     GainCanvas *gainCanvas;
     BookmarkCanvas *bookmarkView;
 
@@ -238,6 +241,7 @@ private:
     // few dozen ticks, and the button only updates when the verdict flips.
     int lastRecordPathState = -1;
     unsigned recordPathCheckTick = 0;
+    unsigned long long lastIQStatusMs = 0;
 
     struct FilePickState {
         std::mutex mutex;
@@ -337,6 +341,7 @@ private:
 	ModeSelectorCanvas *makeSoloModeButton();
 	ModeSelectorCanvas *makeModemMuteButton();
 	ModeSelectorCanvas *makePeakHoldButton();
+	ModeSelectorCanvas *makeIQRecordButton();
 	SpectrumCanvas *makeSpectrumCanvas();
 	MeterCanvas *makeSpectrumAvgMeter();
 	WaterfallCanvas *makeWaterfall();
@@ -396,6 +401,8 @@ private:
     void handleModemProperties();
     void handleBookmarkPanel();
     void handlePeakHold();
+    void toggleIQRecording();
+    void handleIQRecording();
 
 
     /**

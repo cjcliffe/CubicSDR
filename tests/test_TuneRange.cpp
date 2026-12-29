@@ -26,6 +26,12 @@ TEST_SUITE("TuneRange") {
         CHECK(deviceTuneFloor(500000LL, 2400000L) == 500000LL);
     }
 
+    TEST_CASE("a single-frequency device cannot be tuned") {
+        CHECK(clampDeviceTune(7000000LL, 0, 14074000LL, 14074000LL, 48000LL) == 14074000LL);
+        CHECK(clampDeviceTune(28000000LL, 0, 14074000LL, 14074000LL, 48000LL) == 14074000LL);
+        CHECK(clampDeviceTune(7000000LL, 0, 24000000LL, 1766000000LL, 2400000LL) == 7000000LL);
+    }
+
     TEST_CASE("clamp applies to the offset-adjusted driver frequency") {
         CHECK(clampTuneFrequency(150000000LL, 125000000LL, 24000000LL, 1766000000LL) == 150000000LL);
         CHECK(clampTuneFrequency(140000000LL, 125000000LL, 24000000LL, 1766000000LL) == 149000000LL);

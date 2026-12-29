@@ -132,6 +132,8 @@ void AppFrame::dispatchMenuAction(MenuAction action) {
         actionOnMenuAudioSampleRate(action);
         break;
     case Kind::RecordingPath:
+    case Kind::IQRecord:
+    case Kind::IQPlay:
     case Kind::SquelchSilence:
     case Kind::SquelchSkip:
     case Kind::SquelchAlways:
@@ -458,6 +460,20 @@ void AppFrame::actionOnMenuRecording(const MenuAction &action) {
             }
             GetCubicSDR().getConfig()->setRecordingPath(picked);
             updateRecordButtonState(demodRecordButton);
+        });
+    }
+    else if (action.kind == MenuActionKind::IQRecord) {
+        toggleIQRecording();
+    }
+    else if (action.kind == MenuActionKind::IQPlay) {
+        if (GetCubicSDR().isPlayingIQ()) {
+            GetCubicSDR().stopIQPlayback();
+            return;
+        }
+        pickOpenFile("SigMF recordings", "sigmf-meta;sigmf-data", [](std::string picked) {
+            if (!picked.empty()) {
+                GetCubicSDR().startIQPlayback(picked);
+            }
         });
     }
     else if (action.kind == MenuActionKind::SquelchSilence) {

@@ -15,10 +15,14 @@
 #include <SDL3/SDL.h>
 
 #include "AppConfig.h"
+#include "AudioDeviceMatch.h"
+#include "AudioThread.h"
 #include "CubicSDR.h"
 #include "CubicSDRDefs.h"
 #include "Frequency.h"
 #include "SDREnumerator.h"
+#include "SigMFDevice.h"
+#include "SoundCardIQ.h"
 
 namespace {
 
@@ -208,6 +212,17 @@ std::string doubleText(double value) {
     return std::string(buf);
 }
 
+unsigned int soundCardInputChannels(const std::string &name) {
+    std::vector<RtAudio::DeviceInfo> audioDevices;
+    AudioThread::enumerateDevices(audioDevices);
+    for (const RtAudio::DeviceInfo &info : audioDevices) {
+        if (info.inputChannels > 0 && audioDeviceNameMatches(name, info.name)) {
+            return info.inputChannels;
+        }
+    }
+    return 0;
+}
+
 void probeDevice(DeviceDialogState &ds, SDRDeviceInfo *selDev) {
     ds.props.clear();
     if (selDev != nullptr && selDev->isAvailable()) {
@@ -242,7 +257,11 @@ void probeDevice(DeviceDialogState &ds, SDRDeviceInfo *selDev) {
 
         long deviceSampleRate = devConfig->getSampleRate();
         if (!deviceSampleRate) {
-            deviceSampleRate = selDev->getSampleRateNear(SOAPY_SDR_RX, 0, GetCubicSDR().getSampleRate());
+            deviceSampleRate = selDev->getSampleRateNear(SOAPY_SDR_RX, 0,
+                defaultDeviceSampleRate(selDev->getDriver(), (long)GetCubicSDR().getSampleRate()));
+            if (isRadioRateDriver(selDev->getDriver())) {
+                devConfig->setSampleRate(deviceSampleRate);
+            }
         }
         std::vector<long> rateOpts = selDev->getSampleRates(SOAPY_SDR_RX, 0);
         std::vector<std::string> rateValues;
@@ -269,6 +288,15 @@ void probeDevice(DeviceDialogState &ds, SDRDeviceInfo *selDev) {
 
         args = selDev->getSoapyDevice()->getStreamArgsInfo(SOAPY_SDR_RX, 0);
         ConfigSettings devStreamOpts = devConfig->getStreamOpts();
+        if (isSoundCardDriver(selDev->getDriver())
+            && devStreamOpts.find("chan") == devStreamOpts.end()) {
+            for (auto &arg : args) {
+                if (arg.key == "chan") {
+                    arg.value = defaultSoundCardChannels(
+                        soundCardInputChannels(selDev->getName()), arg.value);
+                }
+            }
+        }
         if (!devStreamOpts.empty()) {
             for (auto &arg : args) {
                 if (devStreamOpts.find(arg.key) != devStreamOpts.end()) {
@@ -465,7 +493,8 @@ void doResetDefaults(DeviceDialogState &ds) {
     BusyCursor busyCursor;
     DeviceConfig *devConfig = GetCubicSDR().getConfig()->getDevice(ds.dev->getDeviceId());
     devConfig->resetToDefaults();
-    long defaultRate = ds.dev->getSampleRateNear(SOAPY_SDR_RX, 0, DEFAULT_SAMPLE_RATE);
+    long defaultRate = ds.dev->getSampleRateNear(SOAPY_SDR_RX, 0,
+        defaultDeviceSampleRate(ds.dev->getDriver(), DEFAULT_SAMPLE_RATE));
     devConfig->setSampleRate(defaultRate);
     if (ds.dev->isActive() || !GetCubicSDR().getDevice()) {
         GetCubicSDR().setOffset(0);
@@ -1046,7 +1075,7 @@ void drawDeviceOverlay(DeviceDialogState &ds, float ww, float wh, const DeferSin
                 ds.addModules.clear();
                 ds.addModules.push_back("SoapyRemote");
                 for (const std::string &factory : SDREnumerator::getFactories()) {
-                    if (factory != "remote" && factory != "null") {
+                    if (factory != "remote" && factory != "null" && factory != SIGMF_DRIVER) {
                         ds.addModules.push_back(factory);
                     }
                 }

@@ -5,6 +5,7 @@
 #include "SpectrumDsp.h"
 
 #include "CubicSDR.h"
+#include "SigMFDevice.h"
 #include "ui/imgui/KeyEvent.h"
 #include "Frequency.h"
 #include "FileUtil.h"
@@ -386,6 +387,8 @@ void CubicSDR::shutdown() {
         ::exit(11);
     }
 
+    stopIQRecording();
+
     std::cout << "Terminating SDR pacer thread.." << std::endl << std::flush;
     sdrPacerThread->terminate();
     terminationSequenceOK = terminationSequenceOK && sdrPacerThread->isTerminated(3000);
@@ -470,6 +473,7 @@ void CubicSDR::shutdown() {
 
     delete appframe;
     appframe = nullptr;
+    playbackDevice.reset();
 
     SDL_Quit();
 }
@@ -573,7 +577,7 @@ void CubicSDR::sdrEnumThreadNotify(SDREnumerator::SDREnumState state, std::strin
 void CubicSDR::setFrequency(long long freq) {
     long long rangeMin, rangeMax;
     if (sdrThread && sdrThread->getDeviceFrequencyRange(rangeMin, rangeMax)) {
-        freq = clampTuneFrequency(freq, coreState.getOffset(), deviceTuneFloor(rangeMin, coreState.getSampleRate()), rangeMax);
+        freq = clampDeviceTune(freq, coreState.getOffset(), rangeMin, rangeMax, coreState.getSampleRate());
     } else if (freq < coreState.getSampleRate() / 2) {
         freq = coreState.getSampleRate() / 2;
     }
@@ -692,6 +696,7 @@ void CubicSDR::stopDevice(bool store, int waitMsForTermination) {
         t_SDR->join();
         t_SDR.reset();
     }
+    stopIQRecording();
 
     // Discard unprocessed backlog so downstream stops with the device
     // instead of spooling stale frames.
@@ -713,6 +718,108 @@ void CubicSDR::stopDevice(bool store, int waitMsForTermination) {
     }
 
     sdrThread->setDevice(nullptr);
+}
+
+bool CubicSDR::isDeviceRunning() {
+    return t_SDR != nullptr && !sdrThread->isTerminated();
+}
+
+bool CubicSDR::startIQRecording() {
+    if (iqRecorder) {
+        return true;
+    }
+    if (!isDeviceRunning()) {
+        showMessage("I/Q Recording", "Start an SDR device before recording I/Q.");
+        return false;
+    }
+    if (!config.verifyRecordingPath()) {
+        return false;
+    }
+    iqRecorder = std::make_shared<IQRecorderThread>(config.getRecordingPath(), getDeviceName(),
+        "CubicSDR " CUBICSDR_VERSION, config.getRecordingFileTimeLimit());
+    t_IQRecorder = std::make_unique<std::thread>(&IQRecorderThread::threadMain, iqRecorder.get());
+    sdrThread->setIQRecorder(iqRecorder);
+    return true;
+}
+
+void CubicSDR::stopIQRecording() {
+    if (!iqRecorder) {
+        return;
+    }
+    sdrThread->setIQRecorder(nullptr);
+    iqRecorder->terminate();
+    t_IQRecorder->join();
+    t_IQRecorder.reset();
+    bool failed = iqRecorder->hasFailed();
+    iqRecorder.reset();
+    if (failed && !shuttingDown.load()) {
+        showMessage("I/Q Recording",
+            "The recording is incomplete because the file could not be written. Check the free space and the recording path.");
+    }
+}
+
+std::shared_ptr<IQRecorderThread> CubicSDR::getIQRecorder() {
+    return iqRecorder;
+}
+
+void CubicSDR::startIQPlayback(const std::string &path) {
+    auto device = std::make_unique<SDRDeviceInfo>();
+    device->setDriver(SIGMF_DRIVER);
+    device->setName("I/Q Recording");
+    device->setAvailable(true);
+    SoapySDR::Kwargs args;
+    args["driver"] = SIGMF_DRIVER;
+    args["file"] = path;
+    device->setDeviceArgs(args);
+    try {
+        device->getSoapyDevice();
+    } catch (const std::exception &e) {
+        showMessage("I/Q Playback", e.what());
+        return;
+    }
+
+    if (getDevice() != nullptr) {
+        stopDevice(false, 2000);
+    }
+    appframe->clearDeviceParams();
+    playbackDevice = std::move(device);
+    playbackName = path.substr(path.find_last_of("/\\") + 1);
+    playbackFrequency = (long long)playbackDevice->getSoapyDevice()->getFrequency(SOAPY_SDR_RX, 0, "RF");
+
+    setDeviceArgs(SoapySDR::Kwargs());
+    setStreamArgs(SoapySDR::Kwargs());
+    setDevice(playbackDevice.get(), 0);
+    appframe->updateTitle();
+}
+
+void CubicSDR::stopIQPlayback() {
+    if (!isPlayingIQ()) {
+        return;
+    }
+    stopDevice(false, 2000);
+    appframe->clearDeviceParams();
+    playbackDevice.reset();
+    appframe->updateTitle();
+}
+
+bool CubicSDR::isPlayingIQ() {
+    return playbackDevice != nullptr && getDevice() == playbackDevice.get();
+}
+
+std::string CubicSDR::getIQPlaybackName() {
+    return playbackName;
+}
+
+void CubicSDR::updateIQPlayback() {
+    if (!isPlayingIQ()) {
+        return;
+    }
+    long long frequency = (long long)playbackDevice->getSoapyDevice()->getFrequency(SOAPY_SDR_RX, 0, "RF");
+    if (frequency > 0 && frequency != playbackFrequency) {
+        playbackFrequency = frequency;
+        sdrThread->refreshDeviceFrequencyRange();
+        setFrequency(frequency + coreState.getOffset());
+    }
 }
 
 void CubicSDR::reEnumerateDevices() {
@@ -737,6 +844,7 @@ void CubicSDR::setDevice(SDRDeviceInfo *dev, int waitMsForTermination) {
        t_SDR->join();
        t_SDR.reset();
     }
+    stopIQRecording();
     
     if (sdrPacerThread && !sdrPacerThread->isTerminated()) {
         sdrPacerThread->requestFlush();
@@ -752,7 +860,10 @@ void CubicSDR::setDevice(SDRDeviceInfo *dev, int waitMsForTermination) {
     }
     sdrThread->setStreamArgs(streamArgs);
     sdrThread->setDevice(dev);
-    config.setLastDeviceId(dev->getDeviceId());
+    // The next launch should offer the radio again, not the recording.
+    if (dev != playbackDevice.get()) {
+        config.setLastDeviceId(dev->getDeviceId());
+    }
     
     DeviceConfig *devConfig = config.getDevice(dev->getDeviceId());
     

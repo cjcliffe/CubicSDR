@@ -471,6 +471,13 @@ SET (cubicsdr_sources
     src/sdr/SoapySDRThread.cpp
     src/sdr/SDRPacer.cpp
     src/sdr/SDRPacerThread.cpp
+    src/sdr/SigMFRecorder.cpp
+    src/sdr/SigMFReader.cpp
+    src/sdr/SigMFDevice.cpp
+    src/sdr/IQRecorderThread.cpp
+    src/sdr/SerialIQDevice.cpp
+    src/util/SerialPorts.cpp
+    src/util/SerialStream.cpp
     src/demod/DemodulatorPreThread.cpp
     src/demod/DemodulatorThread.cpp
     src/demod/DemodulatorWorkerThread.cpp
@@ -664,17 +671,15 @@ IF (USE_HAMLIB)
     SET (cubicsdr_headers
         ${cubicsdr_headers}
         src/rig/RigThread.h
-        src/util/SerialPorts.h
     )
     SET (cubicsdr_sources
         ${cubicsdr_sources}
         src/rig/RigThread.cpp
-        src/util/SerialPorts.cpp
     )
+ENDIF()
 
-    IF(WIN32)
-        SET(OTHER_LIBRARIES ${OTHER_LIBRARIES} setupapi)
-    ENDIF()
+IF(WIN32)
+    SET(OTHER_LIBRARIES ${OTHER_LIBRARIES} setupapi)
 ENDIF()
 
 
@@ -739,6 +744,9 @@ if(MINGW OR MSVC)
 
  SET(CMAKE_RC_COMPILE_OBJECT "<CMAKE_RC_COMPILER> -O coff <DEFINES> -i <SOURCE> -o <OBJECT>")
 endif(MINGW OR MSVC)
+if(MSVC)
+ list(APPEND RES_FILES ${PROJECT_SOURCE_DIR}/cmake/CubicSDR.manifest)
+endif()
 
 macro(cubicsdr_apply_target_settings target)
     if(CUBICSDR_COMPILE_DEFINITIONS)

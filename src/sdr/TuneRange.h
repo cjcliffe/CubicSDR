@@ -25,6 +25,13 @@ inline long long clampTuneFrequency(long long freq, long long offset, long long 
     return rf + offset;
 }
 
+// A device with a single frequency, such as a recording, cannot be tuned.
+inline long long clampDeviceTune(
+    long long freq, long long offset, long long rangeMin, long long rangeMax, long long sampleRate) {
+    long long floor = rangeMin == rangeMax ? rangeMin : deviceTuneFloor(rangeMin, sampleRate);
+    return clampTuneFrequency(freq, offset, floor, rangeMax);
+}
+
 // Keep a dragged demodulator center inside the visible view (which never
 // exceeds the data window); outside the data window the post thread
 // deactivates it.

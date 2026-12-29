@@ -192,6 +192,7 @@ AppFrame::AppFrame() : lastHandledDemod(nullptr) {
     GetCubicSDR().getSpectrumProcessor()->setup(DEFAULT_FFT_SIZE);
     GetCubicSDR().getSpectrumProcessor()->attachOutput(spectrumCanvas->getVisualDataQueue());
     peakHoldButton = makePeakHoldButton();
+    iqRecordButton = makeIQRecordButton();
     spectrumAvgMeter = makeSpectrumAvgMeter();
     waterfallCanvas = makeWaterfall();
     waterfallDataThread = new FFTVisualDataThread();
@@ -315,6 +316,7 @@ void AppFrame::buildShellLayout() {
     shell->attachPanel(SP_MUTE, demodMuteButton);
     shell->attachPanel(SP_SPECTRUM, spectrumCanvas);
     shell->attachPanel(SP_PEAK, peakHoldButton);
+    shell->attachPanel(SP_IQ_RECORD, iqRecordButton);
     shell->attachPanel(SP_AVG, spectrumAvgMeter);
     shell->attachPanel(SP_WATERFALL, waterfallCanvas);
     shell->attachPanel(SP_SPEED, waterfallSpeedMeter);
@@ -354,8 +356,11 @@ void AppFrame::buildShellLayout() {
     int pSpectrum = tree.addPanel(SP_SPECTRUM);
     int pPeak = tree.addPanel(SP_PEAK);
     int pAvg = tree.addPanel(SP_AVG);
-    int ctlTray = tree.addSplit(false, pPeak, pAvg, 1.0f / 9.0f);
-    tree.setSplitMins(ctlTray, 24.0f, 8.0f);
+    int pIQRecord = tree.addPanel(SP_IQ_RECORD);
+    int recordAvg = tree.addSplit(false, pIQRecord, pAvg, 1.0f / 8.0f);
+    tree.setSplitMins(recordAvg, 24.0f, 8.0f);
+    int ctlTray = tree.addSplit(false, pPeak, recordAvg, 1.0f / 9.0f);
+    tree.setSplitMins(ctlTray, 24.0f, 32.0f);
     int spectrumRow = tree.addSplit(true, pSpectrum, ctlTray, 0.5f);
     tree.setFixedSecond(spectrumRow, TRAY_COL_WIDTH);
 
@@ -673,6 +678,13 @@ ModeSelectorCanvas *makeToggleButton(
 ModeSelectorCanvas *AppFrame::makePeakHoldButton() {
     return makeToggleButton("PeakHold", "P", RGBA4f(0.2f, 0.8f, 0.2f),
         {"Peak Hold (P)", "Enable to hold the spectrum peak values.", {}});
+}
+
+ModeSelectorCanvas *AppFrame::makeIQRecordButton() {
+    auto *pCanvas = makeToggleButton("IQRecord", "IQ", RGBA4f(0.8f, 0.2f, 0.2f),
+        {"I/Q Record", "Enable to record the full device bandwidth to a SigMF file.", {}});
+    pCanvas->setPulseMode(true);
+    return pCanvas;
 }
 
 ModeSelectorCanvas *AppFrame::makeModemMuteButton() {
