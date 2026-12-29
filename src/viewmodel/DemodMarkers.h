@@ -71,7 +71,8 @@ inline float markerX(long long freqHz, long long viewCenterHz, long long viewSpa
 }
 
 inline Sideband sidebandForType(const std::string &demodType) {
-    if (demodType == "USB" || demodType == "FT8" || demodType == "WSPR" || demodType == "JT65") {
+    if (demodType == "USB" || demodType == "FT8" || demodType == "WSPR" || demodType == "JT65" ||
+        demodType == "JT9" || demodType == "JTTY") {
         return Sideband::UpperOnly;
     }
     if (demodType == "LSB") {
@@ -85,7 +86,8 @@ inline std::string demodTypeLabel(const std::string &type, bool locked) {
 }
 
 inline const std::vector<std::string> &demodTypeList() {
-    static const std::vector<std::string> types = {"FM", "FMS", "NBFM", "AM", "CW", "LSB", "USB", "DSB", "FT8", "WSPR", "JT65", "RTTY", "I/Q"};
+    static const std::vector<std::string> types = {"FM", "FMS", "NBFM", "AM", "CW", "LSB", "USB", "DSB", "FT8", "WSPR", "JT65",
+        "JT9", "JTTY", "RTTY", "I/Q"};
     return types;
 }
 

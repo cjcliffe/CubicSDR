@@ -60,6 +60,8 @@ add_executable(cubicsdr_tests
     test_CwDecoder.cpp
     test_Ft8Decode.cpp
     test_Jt65Decode.cpp
+    test_Jt9Decode.cpp
+    test_JttyDecode.cpp
     test_WsprDecode.cpp
     test_RttyDecode.cpp
     ${PROJECT_SOURCE_DIR}/external/minimodem/minimodem/fsk.c
@@ -67,6 +69,8 @@ add_executable(cubicsdr_tests
     ${PROJECT_SOURCE_DIR}/external/minimodem/minimodem/databits_baudot.c
     ${PROJECT_SOURCE_DIR}/src/modules/modem/soundcard/Ft8Slot.cpp
     ${PROJECT_SOURCE_DIR}/src/modules/modem/soundcard/Jt65Slot.cpp
+    ${PROJECT_SOURCE_DIR}/src/modules/modem/soundcard/Jt9Slot.cpp
+    ${PROJECT_SOURCE_DIR}/src/modules/modem/soundcard/JttySlot.cpp
     ${PROJECT_SOURCE_DIR}/src/modules/modem/soundcard/WsprSlot.cpp
     ${PROJECT_SOURCE_DIR}/src/modules/modem/soundcard/RttyEngine.cpp
     ${PROJECT_SOURCE_DIR}/src/util/Gradient.cpp

@@ -23,6 +23,8 @@ TEST_SUITE("DemodMarkers") {
     CHECK(sidebandForType("FT8") == Sideband::UpperOnly);
     CHECK(sidebandForType("WSPR") == Sideband::UpperOnly);
     CHECK(sidebandForType("JT65") == Sideband::UpperOnly);
+    CHECK(sidebandForType("JT9") == Sideband::UpperOnly);
+    CHECK(sidebandForType("JTTY") == Sideband::UpperOnly);
     CHECK(sidebandForType("RTTY") == Sideband::Both);
         CHECK(sidebandForType("LSB") == Sideband::LowerOnly);
         CHECK(sidebandForType("FM") == Sideband::Both);
@@ -173,6 +175,8 @@ TEST_SUITE("DemodMarkers") {
         bool foundFt8 = false;
         bool foundWspr = false;
         bool foundJt65 = false;
+        bool foundJt9 = false;
+        bool foundJtty = false;
         bool foundRtty = false;
         for (size_t i = 0; i < types.size(); i++) {
             CHECK(!types[i].empty());
@@ -194,10 +198,20 @@ TEST_SUITE("DemodMarkers") {
                 REQUIRE(i > 0);
                 CHECK(types[i - 1] == "WSPR");
             }
+            if (types[i] == "JT9") {
+                foundJt9 = true;
+                REQUIRE(i > 0);
+                CHECK(types[i - 1] == "JT65");
+            }
+            if (types[i] == "JTTY") {
+                foundJtty = true;
+                REQUIRE(i > 0);
+                CHECK(types[i - 1] == "JT9");
+            }
             if (types[i] == "RTTY") {
                 foundRtty = true;
                 REQUIRE(i > 0);
-                CHECK(types[i - 1] == "JT65");
+                CHECK(types[i - 1] == "JTTY");
                 REQUIRE(i + 1 < types.size());
                 CHECK(types[i + 1] == "I/Q");
             }
@@ -205,6 +219,8 @@ TEST_SUITE("DemodMarkers") {
         CHECK(foundFt8);
         CHECK(foundWspr);
         CHECK(foundJt65);
+        CHECK(foundJt9);
+        CHECK(foundJtty);
         CHECK(foundRtty);
     }
 
