@@ -155,7 +155,7 @@ void AudioFileWAV::writePayloadToFileStream(const AudioThreadInputPtr& input, si
 		}
 	}
 	else if (input->channels == 2) {
-		for (size_t i = startInputPosition, iMax = endInputPosition / 2; i < iMax; i++) {
+		for (size_t i = startInputPosition / 2, iMax = endInputPosition / 2; i < iMax; i++) {
 
 			write_word(outputFileStream, int(input->data[i * 2] * intScale), 2);
 			write_word(outputFileStream, int(input->data[i * 2 + 1] * intScale), 2);
@@ -169,7 +169,7 @@ size_t AudioFileWAV::getMaxWritableNumberOfSamples(const AudioThreadInputPtr& in
 
 	long long remainingBytesInFile = (long long)(MAX_WAV_FILE_SIZE) - currentFileSize;
 
-    return (size_t)(remainingBytesInFile / (input->channels * 2));
+    return (size_t)(remainingBytesInFile / (input->channels * 2)) * input->channels;
 	
 }
 
