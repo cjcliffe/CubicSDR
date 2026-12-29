@@ -27,6 +27,11 @@ SOAPY_TAG = "soapy-sdr-0.8.1"
 SOAPY_URL = "https://github.com/pothosware/SoapySDR.git"
 LIQUID_URL = "https://github.com/jgaeddert/liquid-dsp.git"
 LIQUID_TAG = "v1.8.3"
+# liquid-dsp's configure probes the build host's CPU and compiles every
+# source file for it, so packages built on an AVX-512 runner crash with
+# SIGILL on other machines. Cap x86 at SSE4.1; other targets ignore these.
+LIQUID_PORTABLE_FLAGS = ["ax_cv_have_avx_ext=no", "ax_cv_have_avx2_ext=no",
+                         "ax_cv_have_avx512f_ext=no"]
 HAMLIB_VERSION = "4.7.2"
 HAMLIB_URL = (
     "https://github.com/Hamlib/Hamlib/releases/download/"
@@ -763,7 +768,7 @@ def build_liquid(prefix, jobs, dry_run=False, env=None, host=None):
     Static only: nothing dlopens liquid-dsp, so a shared library would
     just be another runtime dependency for packaged builds to carry.
     """
-    flags = ["--disable-shared", "--enable-static"]
+    flags = ["--disable-shared", "--enable-static"] + LIQUID_PORTABLE_FLAGS
     stamp = "lib-liquid"
     parts = macos_stamp_parts(env, host)
     key = stamp_key([LIQUID_TAG] + flags + (parts or []))
@@ -1874,6 +1879,8 @@ def build_modules_linux(prefix, config, jobs, selected, from_source,
              # Soapy module two dirs deeper ($ORIGIN/../../lib).
              "-DCMAKE_INSTALL_RPATH=$ORIGIN;$ORIGIN/../../lib",
              "-DCMAKE_BUILD_WITH_INSTALL_RPATH=ON",
+             # Defaults to -march=native, which breaks on older CPUs.
+             "-DENABLE_SIMD_FLAGS=none",
              "-DLIBUSB_INCLUDE_DIRS:PATH=%s" % usb_inc,
              "-DLIBUSB_LIBRARIES:PATH=%s" % usb_lib,
              "-DLIBUSB_INCLUDE_DIR:PATH=%s" % usb_inc,
