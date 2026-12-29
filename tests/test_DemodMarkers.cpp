@@ -22,6 +22,7 @@ TEST_SUITE("DemodMarkers") {
         CHECK(sidebandForType("USB") == Sideband::UpperOnly);
     CHECK(sidebandForType("FT8") == Sideband::UpperOnly);
     CHECK(sidebandForType("WSPR") == Sideband::UpperOnly);
+    CHECK(sidebandForType("JT65") == Sideband::UpperOnly);
     CHECK(sidebandForType("RTTY") == Sideband::Both);
         CHECK(sidebandForType("LSB") == Sideband::LowerOnly);
         CHECK(sidebandForType("FM") == Sideband::Both);
@@ -171,6 +172,7 @@ TEST_SUITE("DemodMarkers") {
         REQUIRE(types.size() > 1);
         bool foundFt8 = false;
         bool foundWspr = false;
+        bool foundJt65 = false;
         bool foundRtty = false;
         for (size_t i = 0; i < types.size(); i++) {
             CHECK(!types[i].empty());
@@ -187,16 +189,22 @@ TEST_SUITE("DemodMarkers") {
                 REQUIRE(i > 0);
                 CHECK(types[i - 1] == "FT8");
             }
+            if (types[i] == "JT65") {
+                foundJt65 = true;
+                REQUIRE(i > 0);
+                CHECK(types[i - 1] == "WSPR");
+            }
             if (types[i] == "RTTY") {
                 foundRtty = true;
                 REQUIRE(i > 0);
-                CHECK(types[i - 1] == "WSPR");
+                CHECK(types[i - 1] == "JT65");
                 REQUIRE(i + 1 < types.size());
                 CHECK(types[i + 1] == "I/Q");
             }
         }
         CHECK(foundFt8);
         CHECK(foundWspr);
+        CHECK(foundJt65);
         CHECK(foundRtty);
     }
 

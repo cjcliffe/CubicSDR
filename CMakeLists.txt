@@ -494,6 +494,8 @@ SET (cubicsdr_sources
     src/modules/modem/analog/ModemUSB.cpp
     src/modules/modem/soundcard/ModemFT8.cpp
     src/modules/modem/soundcard/Ft8Slot.cpp
+    src/modules/modem/soundcard/ModemJT65.cpp
+    src/modules/modem/soundcard/Jt65Slot.cpp
     src/modules/modem/soundcard/ModemWSPR.cpp
     src/modules/modem/soundcard/WsprSlot.cpp
     src/modules/modem/soundcard/ModemRTTY.cpp

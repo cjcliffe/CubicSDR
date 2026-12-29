@@ -231,6 +231,7 @@ bool CubicSDR::init(int argc, char **argv) {
     Modem::addModemFactory(ModemDSB::factory, "DSB", 5400);
     Modem::addModemFactory(ModemIQ::factory, "I/Q", 48000);
     Modem::addModemFactory(ModemFT8::factory, "FT8", 12000);
+    Modem::addModemFactory(ModemJT65::factory, "JT65", 12000);
     Modem::addModemFactory(ModemWSPR::factory, "WSPR", 6000);
     Modem::addModemFactory(ModemRTTY::factory, "RTTY", 1200);
 

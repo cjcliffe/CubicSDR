@@ -39,6 +39,7 @@
 #include "ModemDSB.h"
 #include "ModemIQ.h"
 #include "ModemFT8.h"
+#include "ModemJT65.h"
 #include "ModemWSPR.h"
 #include "ModemRTTY.h"
 
