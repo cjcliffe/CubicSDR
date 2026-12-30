@@ -25,6 +25,8 @@ TEST_SUITE("DemodMarkers") {
     CHECK(sidebandForType("JT65") == Sideband::UpperOnly);
     CHECK(sidebandForType("JT9") == Sideband::UpperOnly);
     CHECK(sidebandForType("JTTY") == Sideband::UpperOnly);
+    CHECK(sidebandForType("JS8") == Sideband::UpperOnly);
+    CHECK(sidebandForType("Q65") == Sideband::UpperOnly);
     CHECK(sidebandForType("RTTY") == Sideband::Both);
         CHECK(sidebandForType("LSB") == Sideband::LowerOnly);
         CHECK(sidebandForType("FM") == Sideband::Both);
@@ -173,8 +175,10 @@ TEST_SUITE("DemodMarkers") {
         const std::vector<std::string> &types = demodTypeList();
         REQUIRE(types.size() > 1);
         bool foundFt8 = false;
+        bool foundJs8 = false;
         bool foundWspr = false;
         bool foundJt65 = false;
+        bool foundQ65 = false;
         bool foundJt9 = false;
         bool foundJtty = false;
         bool foundRtty = false;
@@ -188,20 +192,30 @@ TEST_SUITE("DemodMarkers") {
                 REQUIRE(i > 0);
                 CHECK(types[i - 1] == "DSB");
             }
+            if (types[i] == "JS8") {
+                foundJs8 = true;
+                REQUIRE(i > 0);
+                CHECK(types[i - 1] == "FT8");
+            }
             if (types[i] == "WSPR") {
                 foundWspr = true;
                 REQUIRE(i > 0);
-                CHECK(types[i - 1] == "FT8");
+                CHECK(types[i - 1] == "JS8");
             }
             if (types[i] == "JT65") {
                 foundJt65 = true;
                 REQUIRE(i > 0);
                 CHECK(types[i - 1] == "WSPR");
             }
+            if (types[i] == "Q65") {
+                foundQ65 = true;
+                REQUIRE(i > 0);
+                CHECK(types[i - 1] == "JT65");
+            }
             if (types[i] == "JT9") {
                 foundJt9 = true;
                 REQUIRE(i > 0);
-                CHECK(types[i - 1] == "JT65");
+                CHECK(types[i - 1] == "Q65");
             }
             if (types[i] == "JTTY") {
                 foundJtty = true;
@@ -217,8 +231,10 @@ TEST_SUITE("DemodMarkers") {
             }
         }
         CHECK(foundFt8);
+        CHECK(foundJs8);
         CHECK(foundWspr);
         CHECK(foundJt65);
+        CHECK(foundQ65);
         CHECK(foundJt9);
         CHECK(foundJtty);
         CHECK(foundRtty);
