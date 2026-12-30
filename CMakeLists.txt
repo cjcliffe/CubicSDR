@@ -500,6 +500,10 @@ SET (cubicsdr_sources
     src/modules/modem/soundcard/Jt9Slot.cpp
     src/modules/modem/soundcard/ModemJTTY.cpp
     src/modules/modem/soundcard/JttySlot.cpp
+    src/modules/modem/soundcard/ModemJS8.cpp
+    src/modules/modem/soundcard/Js8Slot.cpp
+    src/modules/modem/soundcard/ModemQ65.cpp
+    src/modules/modem/soundcard/Q65Slot.cpp
     src/modules/modem/soundcard/ModemWSPR.cpp
     src/modules/modem/soundcard/WsprSlot.cpp
     src/modules/modem/soundcard/ModemRTTY.cpp

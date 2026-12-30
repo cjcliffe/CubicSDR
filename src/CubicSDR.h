@@ -42,6 +42,8 @@
 #include "ModemJT65.h"
 #include "ModemJT9.h"
 #include "ModemJTTY.h"
+#include "ModemJS8.h"
+#include "ModemQ65.h"
 #include "ModemWSPR.h"
 #include "ModemRTTY.h"
 
