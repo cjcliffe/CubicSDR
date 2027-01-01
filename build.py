@@ -33,7 +33,7 @@ LIQUID_TAG = "v1.8.3"
 LIQUID_PORTABLE_FLAGS = ["ax_cv_have_avx_ext=no", "ax_cv_have_avx2_ext=no",
                          "ax_cv_have_avx512f_ext=no"]
 WSJTX_URL = "https://github.com/cjcliffe/libwsjtx.git"
-WSJTX_TAG = "v0.3.1"
+WSJTX_TAG = "v0.3.2"
 HAMLIB_VERSION = "4.7.2"
 HAMLIB_URL = (
     "https://github.com/Hamlib/Hamlib/releases/download/"
