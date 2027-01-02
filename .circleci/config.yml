@@ -187,8 +187,12 @@ jobs:
           name: Build and run unit tests
           command: |
             # Raw configure (no preset), so the preset env-to-cache mappings
-            # are passed explicitly.
+            # are passed explicitly, plus the arch pins build.py sets from
+            # --macos-arch/--macos-min-version: without them this configures
+            # native arm64 and cannot link the cross-built dependencies.
             cmake -S . -B build/macos-tests -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=Release \
+              -DCMAKE_OSX_ARCHITECTURES=x86_64 \
+              -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 \
               -DCMAKE_PREFIX_PATH="$PWD/build/deps" \
               -DSoapySDR_DIR="$(dirname "$(find build/deps -name SoapySDRConfig.cmake | head -1)")"
             cmake --build build/macos-tests --target cubicsdr_tests --parallel
