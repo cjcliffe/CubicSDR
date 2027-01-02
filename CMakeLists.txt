@@ -1109,6 +1109,14 @@ IF (WIN32 AND BUILD_INSTALLER)
 ENDIF (WIN32 AND BUILD_INSTALLER)
 
 
+IF(UNIX AND NOT APPLE AND WSJTX_LIBRARIES MATCHES "\\.so$")
+    # libwsjtx builds shared; ship it as a private library with an
+    # $ORIGIN-relative rpath. Covers both the DEB and plain installs.
+    # (A static .a skips this via the suffix test.)
+    install(FILES ${WSJTX_LIBRARIES} DESTINATION lib/cubicsdr)
+    set_target_properties(CubicSDR PROPERTIES INSTALL_RPATH "$ORIGIN/../lib/cubicsdr")
+ENDIF()
+
 IF (UNIX AND NOT APPLE AND BUILD_DEB) 
     set(CPACK_GENERATOR DEB)
     set(CPACK_PACKAGE_NAME "CubicSDR")

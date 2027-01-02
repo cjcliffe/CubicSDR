@@ -247,6 +247,7 @@ class BuildWsjtxTests(unittest.TestCase):
         self.assertIn("-b %s" % build.WSJTX_TAG, out)
         self.assertIn("-DWSJTX_BUILD_TESTS=OFF", out)
         self.assertIn("-DCMAKE_INSTALL_LIBDIR=lib", out)
+        self.assertIn("-DBUILD_SHARED_LIBS=ON", out)
 
 
 class LinuxdeployAssetTests(unittest.TestCase):

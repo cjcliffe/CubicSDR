@@ -33,7 +33,7 @@ LIQUID_TAG = "v1.8.3"
 LIQUID_PORTABLE_FLAGS = ["ax_cv_have_avx_ext=no", "ax_cv_have_avx2_ext=no",
                          "ax_cv_have_avx512f_ext=no"]
 WSJTX_URL = "https://github.com/cjcliffe/libwsjtx.git"
-WSJTX_TAG = "v0.3.2"
+WSJTX_TAG = "v0.3.3"
 HAMLIB_VERSION = "4.7.2"
 HAMLIB_URL = (
     "https://github.com/Hamlib/Hamlib/releases/download/"
@@ -909,13 +909,18 @@ def build_libwsjtx(prefix, config, jobs, arch=None, dry_run=False,
                    env=None):
     """Build libwsjtx (K1JT weak-signal decoders) into the prefix.
 
-    Static only, like liquid-dsp: the app links it and bundles
-    nothing. Tests stay off; libwsjtx verifies itself in its own CI.
+    Shared: the word tables are too large to bake into the app
+    binary, so the app links the import library and each platform
+    bundles the runtime (prefix bin glob on Windows, fixup_bundle
+    closure on macOS, prefix .so glob plus linuxdeploy on AppImage,
+    explicit private-lib install on DEB). Tests stay off; libwsjtx
+    verifies itself in its own CI.
     """
     build_clib_windows(
         "libwsjtx", WSJTX_URL, prefix, config, arch, jobs,
         ["-DCMAKE_PREFIX_PATH=%s" % prefix,
          "-DCMAKE_INSTALL_LIBDIR=lib",
+         "-DBUILD_SHARED_LIBS=ON",
          "-DWSJTX_BUILD_TESTS=OFF"],
         branch=WSJTX_TAG, dry_run=dry_run, env=env)
 
@@ -2125,9 +2130,14 @@ def build_tests(args, target, dry_run=False):
         build_cmd += ["-j", str(args.jobs)]
     run(build_cmd, dry_run=dry_run)
     ctest_cmd = ["ctest", "--test-dir", testdir, "--output-on-failure"]
+    ctest_env = None
     if target == "windows":
         ctest_cmd += ["-C", args.config]
-    run(ctest_cmd, dry_run=dry_run)
+        # The test binary links the shared libwsjtx import library;
+        # its DLL resolves from the prefix bindir at runtime.
+        ctest_env = {"PATH": os.path.join(prefix, "bin") + os.pathsep
+                     + os.environ.get("PATH", "")}
+    run(ctest_cmd, dry_run=dry_run, env=ctest_env)
 
 
 def build_linux(args, dry_run=False, preset=None):
